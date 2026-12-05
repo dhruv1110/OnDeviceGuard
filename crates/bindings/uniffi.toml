@@ -1,0 +1,8 @@
+[bindings.swift]
+module_name = "OnDeviceGuard"
+ffi_module_name = "OnDeviceGuardFFI"
+generate_module_map = true
+
+[bindings.kotlin]
+package_name = "io.github.dhruv1110.ondeviceguard"
+cdylib_name = "ondevice_guard"

@@ -1,0 +1,24 @@
+.dart_tool/
+.local/
+**/.local/
+.flutter-plugins*
+.gradle/
+**/build/
+**/.gradle/
+**/local.properties
+**/Pods/
+**/.symlinks/
+**/ephemeral/
+**/xcuserdata/
+**/.DS_Store
+example/ios/Flutter/Generated.xcconfig
+example/ios/Flutter/flutter_export_environment.sh
+example/android/gradle/wrapper/gradle-wrapper.jar
+example/android/gradlew
+example/android/gradlew.bat
+pubspec.lock
+example/pubspec.lock
+# Frameworks and OnDeviceGuard.g.swift are intentionally included in pub.
+!ios/ondevice_guard/Frameworks/
+!ios/ondevice_guard/Frameworks/**
+!ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift

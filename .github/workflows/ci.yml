@@ -1,0 +1,74 @@
+name: SDK validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Verify source, formatting, contracts and warnings
+        run: |
+          python3 tools/check_sources.py
+          tools/cargo.sh fmt --all -- --check
+          tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
+          tools/cargo.sh test --workspace --locked
+  native:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install producer toolchains
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup target add --toolchain 1.100.1 aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-linux-android x86_64-linux-android
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+          echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
+      - name: Generate and build shared artifacts
+        run: python3 tools/build_native.py all
+      - name: Verify native consumers and stage Maven
+        run: |
+          swift test
+          cd native/android
+          ./gradlew :jvm-test:test :guard:publishReleasePublicationToStagingRepository --no-daemon
+      - name: Verify Flutter and generator reproducibility
+        run: |
+          cd packages/ondevice_guard
+          flutter pub get
+          dart run pigeon --input pigeons/guard.dart
+          dart format lib/src/guard.g.dart
+          flutter analyze
+          flutter test
+          git diff --exit-code -- lib/src/guard.g.dart android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/Guard.g.kt ios/ondevice_guard/Sources/ondevice_guard/Guard.g.swift
+          cd ../..
+          python3 tools/check_sources.py --artifacts
+          git diff --exit-code -- generated
+      - name: Verify Android release packaging
+        env:
+          ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/native/android/build/maven
+        run: |
+          cd packages/ondevice_guard/example
+          flutter build apk --release --target-platform android-arm64,android-x64
+          cd ../../..
+          python3 tools/check_native.py packages/ondevice_guard/example/build/app/outputs/flutter-apk/app-release.apk
+      - name: Assemble reviewable distributions
+        run: |
+          python3 tools/third_party.py
+          python3 tools/assemble_distribution.py
+          cd packages/ondevice_guard
+          dart pub publish --dry-run
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-local-distributions
+          path: artifacts/distribution

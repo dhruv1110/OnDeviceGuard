@@ -1,0 +1,20 @@
+[package]
+name = "ondevice-guard-core"
+description = "Local deterministic identifier and credential redaction with explicit scan coverage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+readme = "README.md"
+
+[dependencies]
+serde.workspace = true
+regex = "1"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+getrandom = "0.3"
+zeroize = { version = "1", features = ["alloc"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+proptest = "1"

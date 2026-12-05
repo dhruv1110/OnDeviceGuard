@@ -1,0 +1,63 @@
+# OnDeviceGuard
+
+Local deterministic text checks and redaction, implemented once in Rust and exposed through generated Swift/Kotlin bindings and a typed Flutter bridge. Initial version: **0.1.0-beta.1**, under development; registry publication and production validation are pending.
+
+The baseline detects payment-card candidates with Luhn checks, IBAN candidates for 17 declared countries, US SSN structures, selected GitHub PAT formats, PEM private-key blocks, and bounded custom Rust regex rules. It reports explicit per-rule coverage and original UTF-8/UTF-16 spans. It contains no model, OCR, image, streaming, analytics, account, or runtime download dependency. See [coverage and limits](docs/COVERAGE.md) before integrating. A complete scan describes the configured rules, not a guarantee that text contains no sensitive data.
+
+## Flutter
+
+Until publication, use the checkout with locally built native artifacts (commands below), or the assembled local distribution. The public package is `packages/ondevice_guard`.
+
+```dart
+final guard = await OnDeviceGuard.create();
+final policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
+final snapshot = await guard.captureText(inputText);
+final job = await guard.startText(snapshot, policy); // admission, not completion
+try {
+  final result = await job.result; // shared/cached Future
+  if (result.status == GuardStatus.complete &&
+      result.action == GuardAction.redact) {
+    final redacted = await job.readRedactedText();
+    // Hand off this returned copy according to your application's policy.
+  }
+  // Other decisions require explicit application handling. Never treat a
+  // timeout, cancellation, error or incomplete result as an approval.
+} finally {
+  await job.release();
+  await snapshot.release();
+  await policy.release();
+  await guard.close();
+}
+// Another UI action can call job.cancel() while result is pending.
+```
+
+Swift uses `GuardEngine(limits: nil)`, `defaultPolicy()`, `captureUtf16(input:)`, `startText(snapshot:policy:)`, `await job.result()`, `job.readRedactedText()`, and `await engine.shutdown()`. Kotlin exposes equivalent methods, suspending `result()`/`shutdown()`, and explicit `destroy()` for native wrapper cleanup. `shutdown()` waits for worker exit; Kotlin's generated `AutoCloseable.close()` only disposes the wrapper. See [native tests](native) for runnable consumers.
+
+## Build and verify
+
+Artifact production currently requires macOS, Xcode and Android NDK **28.2.13676358**. The Rust crate itself is platform independent. Producer pins: Rust **1.100.1**, UniFFI **0.33.0**, Flutter **3.44.6** / Dart **3.12.2**, Pigeon **30.0.4**, Java **21**, Gradle **9.1.0**, AGP **9.0.1**, Kotlin **2.3.20**, JNA **5.19.1**, coroutines **1.10.2**. Rust and Dart dependency lockfiles are committed. Consumer minimums have only been validated on these toolchains; older versions need separate validation.
+
+```sh
+tools/cargo.sh test --workspace --locked
+tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
+python3 tools/build_native.py all
+swift test
+cd native/android
+./gradlew :jvm-test:test :guard:publishReleasePublicationToStagingRepository
+```
+
+The Android build requires `ANDROID_HOME` and Java 21. Install Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `x86_64-apple-ios`, `aarch64-linux-android`, `x86_64-linux-android` first. `tools/cargo.sh` uses a workspace-local Rust installation when present, otherwise the installed Cargo. No consumer build invokes Rust. Supported artifact slices: iOS 15+ arm64 and arm64/x86_64 simulator; macOS 12+ arm64 for tests; Android API 24+ arm64-v8a/x86_64. Android consumers must restrict their application's `ndk.abiFilters` to the supported set. With pinned Flutter 3.44.6, also set `disable-abi-filtering=true` in the application's Android Gradle properties to preserve that explicit selection. Check the final APK for transitive ABIs.
+
+For Flutter local Android builds set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to the absolute `native/android/build/maven` directory. This optional override is intended for local artifact validation; published consumers resolve the pinned coordinate `io.github.dhruv1110:ondevice-guard:0.1.0-beta.1` from Maven Central after it exists. Build the iOS XCFramework before using the plugin's SPM or CocoaPods integration. Then run `flutter analyze`, `flutter test`, and the example integration test on an attached device/simulator. The example requires no credentials and submits nothing.
+
+`python3 tools/check_native.py <final.apk>` inspects **all** packaged native libraries, including JNA, for supported ABIs, 16 KB ELF alignment and stored APK alignment. Passing static checks does not replace execution on a 16 KB Android device.
+
+## Documentation
+
+- [Coverage, policy and lifetime contract](docs/COVERAGE.md)
+- [Security and privacy boundaries](SECURITY.md)
+- [Third-party provenance](docs/THIRD_PARTY.md)
+
+Project-authored source is MIT OR Apache-2.0. Dependencies retain their licenses,
+including UniFFI MPL-2.0. Distribution requires complete third-party notices and
+corresponding-source access as required by their licenses.

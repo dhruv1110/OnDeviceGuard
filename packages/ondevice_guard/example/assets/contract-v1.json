@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Synthetic conformance only; not a representative accuracy benchmark. Keys and identifiers are synthetic candidates, never live credentials.",
+  "cases": [
+    {
+      "id": "plain",
+      "text": "A normal project update.",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "card",
+      "text": "Card 4111 1111 1111 1111.",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "paymentCard"
+      ],
+      "redacted": "Card [REDACTED_PAYMENT_CARD]."
+    },
+    {
+      "id": "bad-card",
+      "text": "4111 1111 1111 1112",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "zero-card",
+      "text": "0000000000000000",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "long-number",
+      "text": "141111111111111111111",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "iban-gb",
+      "text": "GB82 WEST 1234 5698 7654 32",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "iban"
+      ],
+      "redacted": "[REDACTED_IBAN]"
+    },
+    {
+      "id": "iban-de",
+      "text": "DE89370400440532013000",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "iban"
+      ],
+      "redacted": "[REDACTED_IBAN]"
+    },
+    {
+      "id": "iban-nl",
+      "text": "NL91ABNA0417164300",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "iban"
+      ],
+      "redacted": "[REDACTED_IBAN]"
+    },
+    {
+      "id": "bad-iban",
+      "text": "GB83 WEST 1234 5698 7654 32",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "ssn",
+      "text": "SSN: 123-45-6789",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "usSsn"
+      ],
+      "redacted": "SSN: [REDACTED_US_SSN]"
+    },
+    {
+      "id": "ssn-context",
+      "text": "SSN: 123456789",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "usSsn"
+      ],
+      "redacted": "SSN: [REDACTED_US_SSN]"
+    },
+    {
+      "id": "bare-nine",
+      "text": "123456789",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "invalid-ssn",
+      "text": "000-45-6789",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "invalid-ssn-area",
+      "text": "666-45-6789",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "invalid-ssn-group",
+      "text": "123-00-6789",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "ssn-adjacent",
+      "text": "x123-45-6789y",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "classic-pat",
+      "text": "ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "githubPat"
+      ],
+      "redacted": "[REDACTED_GITHUB_PAT]"
+    },
+    {
+      "id": "fine-pat",
+      "text": "github_pat_AAAAAAAAAAAAAAAAAAAAAA_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "githubPat"
+      ],
+      "redacted": "[REDACTED_GITHUB_PAT]"
+    },
+    {
+      "id": "short-pat",
+      "text": "ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "private-key",
+      "text": "-----BEGIN PRIVATE KEY-----\nQUJDREVGR0hJSktMTU5PUA==\n-----END PRIVATE KEY-----",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "privateKey"
+      ],
+      "redacted": "[REDACTED_PRIVATE_KEY]"
+    },
+    {
+      "id": "truncated-key",
+      "text": "-----BEGIN PRIVATE KEY-----\ntruncated",
+      "status": "incomplete",
+      "action": "needsReview",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "malformed-key",
+      "text": "-----BEGIN PRIVATE KEY-----\nnot a valid key!\n-----END PRIVATE KEY-----",
+      "status": "incomplete",
+      "action": "needsReview",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "public-key",
+      "text": "-----BEGIN PUBLIC KEY-----\nQUJDREVGR0hJSktMTU5PUA==\n-----END PUBLIC KEY-----",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "unicode",
+      "text": "😀 é: ４１１１​１１１１１１１１１１１１ fin",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "paymentCard"
+      ],
+      "redacted": "😀 é: [REDACTED_PAYMENT_CARD] fin"
+    },
+    {
+      "id": "multiple",
+      "text": "4111111111111111 and SSN 123-45-6789",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "paymentCard",
+        "usSsn"
+      ],
+      "redacted": "[REDACTED_PAYMENT_CARD] and SSN [REDACTED_US_SSN]"
+    },
+    {
+      "id": "unsupported-email",
+      "text": "person@example.test",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "empty",
+      "text": "",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    }
+  ]
+}
