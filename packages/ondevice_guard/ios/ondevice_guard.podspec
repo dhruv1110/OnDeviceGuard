@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.description      = <<-DESC
 Shared Rust engine with explicit coverage, bounded evaluations and safe redaction.
                        DESC
-  s.homepage         = 'https://github.com/dhruv1110'
+  s.homepage         = 'https://github.com/dhruv1110/OnDeviceGuard'
   s.license          = { :file => '../LICENSE' }
   s.author           = { 'dhruv1110' => '9786653+dhruv1110@users.noreply.github.com' }
   s.source           = { :path => '.' }
@@ -21,7 +21,7 @@ Shared Rust engine with explicit coverage, bounded evaluations and safe redactio
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
   s.vendored_frameworks = 'ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework'
-  s.resource_bundles = {'ondevice_guard_privacy' => ['ondevice_guard/Sources/ondevice_guard/PrivacyInfo.xcprivacy']}
+  s.resource_bundles = {'ondevice_guard_privacy' => ['ondevice_guard/Sources/ondevice_guard/PrivacyInfo.xcprivacy', 'ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt']}
 
   # If your plugin requires a privacy manifest, for example if it uses any
   # required reason APIs, update the PrivacyInfo.xcprivacy file to describe your

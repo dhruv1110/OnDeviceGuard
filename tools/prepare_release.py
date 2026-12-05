@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Prepare reviewable artifacts and report publication blockers. Never uploads anything."""
+import argparse
+import datetime as dt
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+
+from release_common import ROOT, archive_zip, sha256, source_fingerprint
+
+REPOSITORY = "https://github.com/dhruv1110/OnDeviceGuard"
+PUBLIC_DOCS = ["README.md", "SECURITY.md", "docs/COVERAGE.md", "docs/THIRD_PARTY.md"]
+
+
+def read_json(path):
+    return json.loads(pathlib.Path(path).read_text())
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def copy_file(source, target):
+    source, target = pathlib.Path(source), pathlib.Path(target)
+    require(source.is_file() and not source.is_symlink(), "Missing/unsafe publication input: " + source.name)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(source, target)
+
+
+def check_private_files(paths):
+    patterns_path = ROOT / ".local/publication-private-patterns.json"
+    patterns = [re.compile(p, re.I) for p in read_json(patterns_path)] if patterns_path.exists() else []
+    for path in paths:
+        path = pathlib.Path(path)
+        require(not path.is_symlink(), "Publication input may not be a symlink")
+        require(not any(p in {".local", ".git", ".tools"} for p in path.parts), "Private publication input")
+        if path.suffix.lower() in {".md", ".yaml", ".yml"}:
+            text = path.read_text()
+            require(not any(p.search(text) for p in patterns), "Private-document content detected in " + path.name)
+
+
+def validate_native_attestations():
+    fingerprint = source_fingerprint()
+    for platform in ["apple", "android"]:
+        report = read_json(ROOT / f"artifacts/{platform}-build.json")
+        require(report["sourceFingerprint"] == fingerprint, f"{platform} artifacts are stale; rebuild the candidate")
+        require(report["artifacts"], "Empty native artifact attestation")
+        artifact_root=ROOT/('artifacts/apple/OnDeviceGuardFFI.xcframework' if platform=='apple' else 'native/android/guard/src/main/jniLibs')
+        current={str(p.relative_to(ROOT)) for p in artifact_root.rglob('*') if p.is_file()}
+        require(current==set(report['artifacts']), 'Unexpected or missing native artifact files')
+        for name, digest in report["artifacts"].items():
+            path = ROOT / name
+            require(path.resolve().is_relative_to(ROOT) and not path.is_symlink(), "Invalid artifact path")
+            require(path.is_file() and sha256(path) == digest, "Native artifact changed: " + name)
+    return fingerprint
+
+
+def validate_compliance():
+    folder = ROOT / "artifacts/compliance"
+    inventory = read_json(folder / "inventory.json")
+    require(not inventory["missingLicenseTexts"], "Missing dependency licenses")
+    for name, digest in inventory["lockHashes"].items():
+        require(sha256(ROOT / name) == digest, "Dependency inventory is stale")
+    for component in inventory["components"]:
+        require(component["licenseTexts"], "Unattributed dependency")
+        for record in component["licenseTexts"] + component["sourceArchives"]:
+            path = folder / record["path"]
+            require(path.resolve().is_relative_to(folder) and not path.is_symlink(), "Invalid compliance path")
+            require(sha256(path) == record["sha256"], "Notice/source checksum mismatch")
+        if component["selectedLicense"] == "MPL-2.0":
+            require(component["sourceArchives"], "Covered source is missing")
+    return inventory
+
+
+def stage_pub(output):
+    package = ROOT / "packages/ondevice_guard"
+    stage = output / "flutter/ondevice_guard"
+    if stage.exists():
+        shutil.rmtree(stage)
+    tracked = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", str(package.relative_to(ROOT))], cwd=ROOT).decode().split("\0")
+    for name in sorted(set(n for n in tracked if n)):
+        source = ROOT / name
+        relative = source.relative_to(package)
+        if any(p.startswith(".") for p in relative.parts) and relative.name != '.pubignore' or source.suffix == ".lock":
+            continue
+        check_private_files([source])
+        copy_file(source, stage / relative)
+    # Explicit allowlist for ignored, generated publication inputs.
+    for name in ["THIRD_PARTY_NOTICES.txt", "ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift", "ios/ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt"]:
+        copy_file(package / name, stage / name)
+    for source in [package / "ThirdParty", package / "ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework"]:
+        for file in source.rglob("*"):
+            if file.is_file():
+                check_private_files([file]); copy_file(file, stage / file.relative_to(package))
+    return stage
+
+
+def maven_bundle(output, version):
+    staged = ROOT / "native/android/build/maven/io/github/dhruv1110/ondevice-guard" / version
+    attestation=read_json(ROOT/'artifacts/maven-build.json')
+    require(attestation['sourceFingerprint']==source_fingerprint(),'Maven publication is stale; run tools/stage_maven.py')
+    current={str(p.relative_to(ROOT)) for p in staged.rglob('*') if p.is_file()}
+    require(current==set(attestation['artifacts']),'Maven artifact set changed after staging')
+    for name,digest in attestation['artifacts'].items():
+        path=ROOT/name
+        require(path.resolve().is_relative_to(staged.resolve()) and not path.is_symlink() and sha256(path)==digest,'Maven artifact changed after staging')
+    name = f"ondevice-guard-{version}"
+    required = [f"{name}.aar", f"{name}.pom", f"{name}-sources.jar", f"{name}-javadoc.jar", f"{name}-third-party.zip"]
+    for file in required:
+        require((staged / file).is_file(), "Missing Maven publication artifact: " + file)
+    ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+    pom = ET.parse(staged / f"{name}.pom").getroot()
+    for field in ["groupId", "artifactId", "version", "name", "description", "url", "licenses/license/name", "developers/developer/id", "scm/connection", "scm/developerConnection", "scm/url"]:
+        require(pom.findtext("m:" + field.replace("/", "/m:"), namespaces=ns), "Missing Central POM field: " + field)
+    with zipfile.ZipFile(staged / f"{name}-javadoc.jar") as jar:
+        require("index.html" in jar.namelist() and len(jar.read("index.html")) > 1000, "Empty documentation JAR")
+    with zipfile.ZipFile(staged / f"{name}.aar") as aar:
+        require("assets/ondevice_guard/THIRD_PARTY_NOTICES.txt" in aar.namelist(), "AAR does not carry notices")
+        require(aar.read("assets/ondevice_guard/THIRD_PARTY_NOTICES.txt") == (ROOT / "artifacts/compliance/THIRD_PARTY_NOTICES.txt").read_bytes(), "AAR notice bundle is stale")
+        for abi in ["arm64-v8a", "x86_64"]:
+            expected = ROOT / f"native/android/guard/src/main/jniLibs/{abi}/libondevice_guard.so"
+            import hashlib
+            require(hashlib.sha256(aar.read(f"jni/{abi}/libondevice_guard.so")).hexdigest() == sha256(expected), "AAR native binary is stale or unexpectedly transformed")
+    bundle = output / "central"
+    if bundle.exists():
+        shutil.rmtree(bundle)
+    missing_signatures = []
+    allowed = set(required + [f'{name}.module'])
+    for source in sorted(staged.iterdir()):
+        if source.name.endswith((".md5", ".sha1", ".sha256", ".sha512")):
+            continue
+        require(source.is_file() and not source.is_symlink(), "Invalid Maven publication entry")
+        require(source.name.removesuffix('.asc') in allowed, 'Unexpected Maven publication entry')
+        copy_file(source, bundle / "io/github/dhruv1110/ondevice-guard" / version / source.name)
+        if not source.name.endswith(".asc") and not source.with_name(source.name + ".asc").exists():
+            missing_signatures.append(source.name)
+    for file in list(bundle.rglob("*")):
+        if file.is_file():
+            import hashlib
+            for algorithm in ['md5','sha1','sha256']:
+                file.with_name(file.name + '.' + algorithm).write_text(hashlib.new(algorithm,file.read_bytes()).hexdigest())
+    suffix = "unsigned" if missing_signatures else "signed"
+    return archive_zip(bundle, output / f"OnDeviceGuard-Central-{version}-{suffix}.zip"), missing_signatures
+
+
+def online_status():
+    request = urllib.request.Request("https://api.github.com/repos/dhruv1110/OnDeviceGuard/private-vulnerability-reporting", headers={"User-Agent": "OnDeviceGuard-publication-check"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)["enabled"]
+
+
+def verify_pgp(folder, public_key):
+    executable=shutil.which('gpg')
+    if not executable or not public_key:
+        return False
+    with tempfile.TemporaryDirectory(dir=ROOT/'.local/security') as home:
+        imported=subprocess.run([executable,'--batch','--homedir',home,'--import',str(public_key)],capture_output=True)
+        if imported.returncode:return False
+        files=[p for p in folder.iterdir() if p.is_file() and not p.name.endswith(('.asc','.sha256','.sha512','.sha1','.md5'))]
+        if not files:return False
+        for path in files:
+            if not path.with_name(path.name+'.asc').is_file():return False
+            result=subprocess.run([executable,'--batch','--homedir',home,'--no-auto-key-retrieve','--verify',str(path.with_name(path.name+'.asc')),str(path)],capture_output=True)
+            if result.returncode:return False
+    return True
+
+
+def prepare(online=False, verify_publication=False, pgp_public_key=None):
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    inventory = validate_compliance()
+    fingerprint = validate_native_attestations()
+    subprocess.run(["python3", str(ROOT / "tools/check_sources.py"), "--artifacts"], check=True, cwd=ROOT)
+    output = ROOT / "artifacts/distribution"
+    output.mkdir(parents=True, exist_ok=True)
+    asset = output / "binary-asset"
+    if asset.exists():
+        shutil.rmtree(asset)
+    shutil.copytree(ROOT / "artifacts/apple/OnDeviceGuardFFI.xcframework", asset / "OnDeviceGuardFFI.xcframework")
+    binary = archive_zip(asset, output / f"OnDeviceGuardFFI-{version}.xcframework.zip")
+    # Keep local developer builds working while a plain Git checkout resolves the
+    # immutable release asset after publication.
+    manifest = ROOT / "Package.swift"
+    text = manifest.read_text()
+    text, count = re.subn(r'let releaseChecksum = "[^"]*"', f'let releaseChecksum = "{binary["sha256"]}"', text)
+    require(count == 1, "Swift release checksum slot is missing")
+    if text!=manifest.read_text():manifest.write_text(text)
+    archive = stage_pub(output)
+    flutter = archive_zip(archive, output / f"ondevice_guard-{version}-pub-inputs.zip")
+    central, missing_signatures = maven_bundle(output, version)
+    blockers = []
+    signature_verification=verify_pgp(ROOT/'native/android/build/maven/io/github/dhruv1110/ondevice-guard'/version,pgp_public_key) if not missing_signatures else False
+    if not signature_verification:
+        blockers.append("Maven PGP signatures and cryptographic verification are required; candidate is deliberately unsigned")
+    enabled = online_status() if online else None
+    if enabled is not True:
+        blockers.append("GitHub private vulnerability reporting is disabled or has not been verified")
+    if subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True).strip():
+        blockers.append('Source changes must be committed before publication')
+    evidence_path = ROOT / ".local/publication-evidence.json"
+    evidence = read_json(evidence_path) if evidence_path.exists() else {}
+    for name in ["physicalIosSmoke", "physicalAndroid16kSmoke", "fullHostEgressCheck", "publishedSourceTagVerified", "swiftReleaseAssetVerified"]:
+        item = evidence.get(name, {})
+        if item.get("sourceFingerprint") != fingerprint or item.get("passed") is not True:
+            blockers.append("Missing candidate-specific evidence: " + name)
+    for name in ['mavenNamespaceVerified','pubPublisherVerified']:
+        if evidence.get(name,{}).get('passed') is not True:
+            blockers.append('Publisher authority has not been verified: '+name)
+    audit_path = ROOT / ".local/security/osv-report.json"
+    audit = read_json(audit_path)
+    require(audit.get("passed") and audit["inventorySha256"] == sha256(ROOT / "artifacts/compliance/inventory.json"), "Dependency security review is missing or stale")
+    age = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(audit["queriedAt"])
+    require(dt.timedelta(0) <= age <= dt.timedelta(days=7), "Security report is expired")
+    rustsec = read_json(ROOT / '.local/security/rustsec-evidence.json')
+    require(rustsec['passed'] and rustsec['lockSha256'] == sha256(ROOT/'Cargo.lock'), 'RustSec review is missing or stale')
+    age = dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(rustsec['checkedAt'])
+    require(dt.timedelta(0) <= age <= dt.timedelta(days=7), 'RustSec review is expired')
+    privacy = read_json(ROOT / '.local/security/privacy/report.json')
+    require(privacy['passed'] and privacy['sourceFingerprint'] == fingerprint, 'Core privacy probe is missing or stale')
+    report = dict(schemaVersion=1, version=version, status="prepared-unpublished", sourceFingerprint=fingerprint,
+        sourceCommit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        artifacts=[binary, flutter, central], dependencyComponents=len(inventory["components"]),
+        localPreparationPassed=True, publicationReady=not blockers, publicationBlockers=blockers,
+        privateVulnerabilityReporting=enabled, published=False)
+    report['pgpCryptographicallyVerified']=signature_verification
+    (output / "publication-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+    private = ROOT / ".local/publication-readiness.json"
+    private.parent.mkdir(exist_ok=True)
+    private.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+    return not verify_publication or not blockers
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--online", action="store_true", help="Verify public GitHub reporting status; performs read-only requests")
+    parser.add_argument("--verify-publication", action="store_true", help="Fail unless all publication gates pass; still never uploads")
+    parser.add_argument('--pgp-public-key',type=pathlib.Path,help='Public verification key only; never a signing secret')
+    args = parser.parse_args()
+    raise SystemExit(0 if prepare(args.online, args.verify_publication,args.pgp_public_key) else 1)

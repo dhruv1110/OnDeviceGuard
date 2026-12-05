@@ -18,7 +18,7 @@ class OndeviceGuardPlugin : FlutterPlugin {
         bridge?.detach(); bridge = null
     }
 }
-private class Session(val engine: GuardEngine) {
+private class Session(val engine: GuardEngine, val maxInputBytes: Int) {
     val mutex=Mutex(); var closing=false
     val snapshots=mutableMapOf<String,TextSnapshot>()
     val policies=mutableMapOf<String,ValidatedPolicy>()
@@ -42,15 +42,17 @@ private class GuardBridge : GuardHostApi {
         if(detached) error("Closed"); if(!android.os.Process.is64Bit()) error("UnsupportedCapability"); if(sessions.size>=4) error("ResourceLimit")
         fun checked(n:Long):UInt { if(n<0 || n>UInt.MAX_VALUE.toLong()) error("InvalidConfiguration");return n.toUInt() }
         val options=limits?.let{Limits(checked(it.maxInputBytes),checked(it.maxNormalizedBytes),checked(it.maxFindings),checked(it.maxSnapshots),checked(it.maxRetainedBytes),checked(it.maxQueuedJobs),checked(it.deadlineMs))}
-        val e=GuardEngine(options);val id=UUID.randomUUID().toString();sessions[id]=Session(e)
+        val e=GuardEngine(options);val id=UUID.randomUUID().toString();sessions[id]=Session(e,(options?.maxInputBytes ?: 262144u).toInt())
         GuardCreated(id,capabilities(e.capabilities()))
     } }
     override suspend fun validatePolicy(engineId:String,policy:GuardPolicy):String = safe { access(engineId) { s ->
         if(s.policies.size>=64) error("ResourceLimit")
+        if(policy.rules.isEmpty() || policy.rules.size>64) error("InvalidPolicy")
         val p=Policy(policy.id,policy.version,policy.rules.map{Rule(it.id,Detector.entries[it.detector.ordinal],it.required,Action.entries[it.onMatch.ordinal],Unavailable.entries[it.onUnavailable.ordinal],it.pattern,it.allowlist)})
         val id=UUID.randomUUID().toString();s.policies[id]=s.engine.validatePolicy(p);id
     } }
     override suspend fun captureText(engineId:String,utf16:List<Long>):String = safe { access(engineId) { s ->
+        if(utf16.size>s.maxInputBytes) error("InputTooLarge")
         val data=utf16.map { if(it<0 || it>65535) error("InvalidEncoding");it.toUShort() }
         val snapshot=s.engine.captureUtf16(data);val id=snapshot.id();s.snapshots[id]=snapshot;id
     } }

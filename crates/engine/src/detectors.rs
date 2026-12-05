@@ -94,6 +94,14 @@ impl ValidatedPolicy {
                 if pattern.is_empty() || pattern.len() > 4096 || pattern_bytes > 65_536 {
                     return Err(Error::InvalidRegex);
                 }
+                // A zero-width rule cannot produce a redactable finding. Checking
+                // only is_match("") misses contextual assertions such as \b.
+                let hir = regex_syntax::Parser::new()
+                    .parse(pattern)
+                    .map_err(|_| Error::InvalidRegex)?;
+                if !hir.properties().minimum_len().is_some_and(|n| n > 0) {
+                    return Err(Error::InvalidRegex);
+                }
                 let regex = RegexBuilder::new(pattern)
                     .size_limit(1_048_576 / custom_count)
                     .dfa_size_limit(131_072 / custom_count)
@@ -159,11 +167,12 @@ pub fn valid_iban(iban: &str) -> bool {
     if !iban.bytes().all(|b| b == b' ' || b.is_ascii_alphanumeric()) {
         return false;
     }
-    let data: Vec<u8> = iban
-        .bytes()
-        .filter(|b| *b != b' ')
-        .map(|b| b.to_ascii_uppercase())
-        .collect();
+    let data = zeroize::Zeroizing::new(
+        iban.bytes()
+            .filter(|b| *b != b' ')
+            .map(|b| b.to_ascii_uppercase())
+            .collect::<Vec<u8>>(),
+    );
     if data.len() < 4
         || !data[..2].iter().all(u8::is_ascii_alphabetic)
         || !data[2..4].iter().all(u8::is_ascii_digit)
@@ -235,7 +244,12 @@ pub(crate) fn scan(
     match detector {
         Detector::PaymentCard => {
             for m in CARD.find_iter(&view.text) {
-                let digits: String = m.as_str().chars().filter(char::is_ascii_digit).collect();
+                let digits = zeroize::Zeroizing::new(
+                    m.as_str()
+                        .chars()
+                        .filter(char::is_ascii_digit)
+                        .collect::<String>(),
+                );
                 if luhn(&digits) {
                     add(m.start(), m.end(), false)?;
                 }
@@ -243,7 +257,7 @@ pub(crate) fn scan(
         }
         Detector::UsSsn => {
             for m in SSN.find_iter(&view.text) {
-                if valid_ssn(&m.as_str().replace('-', "")) {
+                if valid_ssn(&zeroize::Zeroizing::new(m.as_str().replace('-', ""))) {
                     add(m.start(), m.end(), false)?;
                 }
             }
@@ -261,7 +275,7 @@ pub(crate) fn scan(
                 else {
                     continue;
                 };
-                let mut compact = String::new();
+                let mut compact = zeroize::Zeroizing::new(String::new());
                 let mut end = head.start();
                 for (i, c) in view.text[head.start()..].char_indices().take(100) {
                     if c == ' ' {

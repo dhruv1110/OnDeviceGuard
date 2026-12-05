@@ -58,10 +58,41 @@ struct Completed {
     result: EvaluationResult,
     artifact: Option<Zeroizing<String>>,
 }
+
+#[derive(Default)]
+struct Waiter(Mutex<Option<Waker>>);
+
+fn register_waiter(
+    waiters: &mut Vec<Weak<Waiter>>,
+    waiter: &Arc<Waiter>,
+    cx: &Context<'_>,
+    limit: Option<usize>,
+) -> Result<(), Error> {
+    waiters.retain(|w| w.strong_count() > 0);
+    let weak = Arc::downgrade(waiter);
+    if !waiters.iter().any(|w| w.ptr_eq(&weak)) {
+        if limit.is_some_and(|limit| waiters.len() >= limit) {
+            return Err(Error::ResourceLimit);
+        }
+        waiters.push(weak);
+    }
+    *lock(&waiter.0) = Some(cx.waker().clone());
+    Ok(())
+}
+
+fn wake_waiters(waiters: Vec<Weak<Waiter>>) {
+    for waiter in waiters.into_iter().filter_map(|w| w.upgrade()) {
+        let waker = lock(&waiter.0).take();
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
 #[derive(Default)]
 struct Completion {
     value: Option<Completed>,
-    waiters: Vec<Waker>,
+    waiters: Vec<Weak<Waiter>>,
 }
 struct JobData {
     id: String,
@@ -115,9 +146,7 @@ impl JobData {
             c.value = Some(completed);
             std::mem::take(&mut c.waiters)
         };
-        for w in waiters {
-            w.wake();
-        }
+        wake_waiters(waiters);
         true
     }
     fn cancel(&self) -> CancelAck {
@@ -133,9 +162,7 @@ impl JobData {
             });
             std::mem::take(&mut c.waiters)
         };
-        for w in waiters {
-            w.wake();
-        }
+        wake_waiters(waiters);
         CancelAck::Requested
     }
     fn interrupted(&self, limits: &Limits) -> bool {
@@ -167,6 +194,7 @@ impl EvaluationHandle {
     pub fn completion(&self) -> ResultFuture {
         ResultFuture {
             data: self.data.clone(),
+            waiter: Arc::new(Waiter::default()),
         }
     }
     pub fn read_redacted_text(&self) -> Result<String, Error> {
@@ -193,6 +221,7 @@ impl EvaluationHandle {
 
 pub struct ResultFuture {
     data: Arc<JobData>,
+    waiter: Arc<Waiter>,
 }
 impl Future for ResultFuture {
     type Output = Result<EvaluationResult, Error>;
@@ -207,8 +236,8 @@ impl Future for ResultFuture {
         if let Some(value) = &c.value {
             return Poll::Ready(Ok(value.result.clone()));
         }
-        if !c.waiters.iter().any(|w| w.will_wake(cx.waker())) {
-            c.waiters.push(cx.waker().clone());
+        if let Err(error) = register_waiter(&mut c.waiters, &self.waiter, cx, Some(64)) {
+            return Poll::Ready(Err(error));
         }
         Poll::Pending
     }
@@ -224,7 +253,7 @@ struct Shared {
     sender: Mutex<Option<mpsc::SyncSender<Arc<JobData>>>>,
     snapshots: Mutex<Vec<Weak<TextSnapshot>>>,
     jobs: Mutex<Vec<Weak<JobData>>>,
-    close_waiters: Mutex<Vec<Waker>>,
+    close_waiters: Mutex<Vec<Weak<Waiter>>>,
     completed: AtomicU64,
     total_micros: AtomicU64,
 }
@@ -243,6 +272,7 @@ pub struct GuardEngine {
 }
 pub struct CloseFuture {
     shared: Arc<Shared>,
+    waiter: Arc<Waiter>,
 }
 impl Future for CloseFuture {
     type Output = ();
@@ -251,9 +281,9 @@ impl Future for CloseFuture {
         if self.shared.closed.load(Ordering::Acquire) {
             return Poll::Ready(());
         }
-        if !waiters.iter().any(|w| w.will_wake(cx.waker())) {
-            waiters.push(cx.waker().clone());
-        }
+        // Shutdown futures are caller-owned; dropped futures release their waker
+        // immediately. Re-polling replaces the same registration.
+        let _ = register_waiter(&mut waiters, &self.waiter, cx, None);
         Poll::Pending
     }
 }
@@ -335,9 +365,7 @@ impl GuardEngine {
                         owner.closed.store(true, Ordering::Release);
                         std::mem::take(&mut *w)
                     };
-                    for w in waiters {
-                        w.wake();
-                    }
+                    wake_waiters(waiters);
                 }
             })
             .map_err(|_| Error::InternalFailure)?;
@@ -363,6 +391,10 @@ impl GuardEngine {
             images: false,
             streaming: false,
         }
+    }
+
+    pub fn max_input_bytes(&self) -> u32 {
+        self.shared.limits.max_input_bytes
     }
 
     pub fn validate_policy(&self, policy: Policy) -> Result<Arc<ValidatedPolicy>, Error> {
@@ -492,6 +524,7 @@ impl GuardEngine {
         }
         CloseFuture {
             shared: self.shared.clone(),
+            waiter: Arc::new(Waiter::default()),
         }
     }
 
@@ -654,6 +687,39 @@ fn redact_text(original: &str, mut findings: Vec<Finding>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dropped_waits_release_wakers_and_repolls_replace_registration() {
+        let mut registrations = Vec::new();
+        for _ in 0..1000 {
+            let waiter = Arc::new(Waiter::default());
+            let context = Context::from_waker(Waker::noop());
+            register_waiter(&mut registrations, &waiter, &context, Some(64)).unwrap();
+            register_waiter(&mut registrations, &waiter, &context, Some(64)).unwrap();
+            assert_eq!(registrations.len(), 1);
+        }
+        assert!(registrations[0].upgrade().is_none());
+        let live = (0..64)
+            .map(|_| Arc::new(Waiter::default()))
+            .collect::<Vec<_>>();
+        for waiter in &live {
+            register_waiter(
+                &mut registrations,
+                waiter,
+                &Context::from_waker(Waker::noop()),
+                Some(64),
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            register_waiter(
+                &mut registrations,
+                &Arc::new(Waiter::default()),
+                &Context::from_waker(Waker::noop()),
+                Some(64)
+            ),
+            Err(Error::ResourceLimit)
+        );
+    }
     #[test]
     fn expired_job_never_produces_an_artifact() {
         let job = JobData {

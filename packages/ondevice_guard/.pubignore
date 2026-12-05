@@ -22,3 +22,7 @@ example/pubspec.lock
 !ios/ondevice_guard/Frameworks/
 !ios/ondevice_guard/Frameworks/**
 !ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift
+!ios/ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt
+!THIRD_PARTY_NOTICES.txt
+!ThirdParty/
+!ThirdParty/**

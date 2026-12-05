@@ -1,0 +1,12 @@
+{
+  "reviewedInformationalAdvisories": [
+    {
+      "id": "RUSTSEC-2026-0374",
+      "purl": "pkg:cargo/basic-toml@0.1.10",
+      "kind": "unmaintained",
+      "runtimeAllowed": false,
+      "expires": "2027-03-04",
+      "reason": "UniFFI 0.33.0 bindgen CLI -> Askama proc-macro uses basic-toml during producer compilation. It is absent from default mobile runtime dependency graphs. No unmaintained or vulnerable runtime dependency is exempted. Reassess when updating UniFFI/Askama."
+    }
+  ]
+}

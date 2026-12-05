@@ -1,6 +1,18 @@
 import XCTest
 @testable import OnDeviceGuard
 final class ContractTests: XCTestCase {
+    func testTextPreflight() async throws {
+        let engine = try GuardEngine(limits: nil)
+        XCTAssertThrowsError(try engine.captureText(String(repeating: "€", count: 100000)))
+        let snapshot = try engine.captureText("😀 4111111111111111")
+        snapshot.release(); await engine.shutdown()
+    }
+    func testBundledNotices() throws {
+        let text = try thirdPartyNotices()
+        XCTAssertTrue(text.contains("OnDeviceGuard third-party notices"))
+        XCTAssertTrue(text.contains("MPL-2.0"))
+    }
+
     func testSharedCorpus() async throws {
         struct Corpus: Decodable { let cases: [Case] }
         struct Case: Decodable { let id: String; let text: String; let status: String; let action: String; let detectors: [String]; let redacted: String? }

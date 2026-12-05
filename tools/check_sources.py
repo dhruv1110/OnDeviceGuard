@@ -14,9 +14,13 @@ require((root/'generated/PrivacyInfo.xcprivacy').read_bytes()==(root/'packages/o
 for name in ['LICENSE-MIT','LICENSE-APACHE']:
     require((root/name).read_bytes()==(root/'crates/engine'/name).read_bytes(),'Packaged Rust license drifted: '+name)
 require('getPlatformVersion' not in ''.join(p.read_text() for p in (root/'packages/ondevice_guard/lib').rglob('*.dart')),'Template API remains.')
+bindings=(root/'generated/io/github/dhruv1110/ondeviceguard/ondevice_guard.kt').read_text()
+require('Native.register(' in bindings,'JNA direct-mapping assumption changed: repeat first-use FFI type safety review.')
 for name in ['ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift','ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework/Info.plist']:
     if '--artifacts' in sys.argv:require((root/'packages/ondevice_guard'/name).exists(),'Missing Flutter native artifact: '+name)
 if '--artifacts' in sys.argv:
+    for relative in ['generated/ThirdPartyNotices.txt','packages/ondevice_guard/THIRD_PARTY_NOTICES.txt','packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt']:
+        require((root/relative).read_bytes()==(root/'artifacts/compliance/THIRD_PARTY_NOTICES.txt').read_bytes(),'Packaged notices drifted: '+relative)
     def tree_hashes(folder):
         return {str(p.relative_to(folder)): hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.rglob('*') if p.is_file()}
     require(tree_hashes(root/'artifacts/apple/OnDeviceGuardFFI.xcframework')==tree_hashes(root/'packages/ondevice_guard/ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework'),'Packaged XCFramework drifted or contains stale files.')

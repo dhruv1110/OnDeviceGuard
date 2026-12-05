@@ -113,4 +113,35 @@ void main() {
     expect(calls.where((m) => m == 'releaseSnapshot'), isEmpty);
     expect(calls.where((m) => m == 'releasePolicy'), isEmpty);
   });
+  test('Oversized text is rejected before channel serialization', () async {
+    final guard = await OnDeviceGuard.create();
+    await expectLater(
+      guard.captureText('x' * 262145),
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'InputTooLarge'),
+      ),
+    );
+    expect(calls.contains('captureText'), false);
+    await guard.close();
+  });
+  test('Oversized policy is rejected before native conversion', () async {
+    final guard = await OnDeviceGuard.create();
+    final rule = supportedPiiAndSecretsPolicy().rules.first;
+    await expectLater(
+      guard.validatePolicy(
+        GuardPolicy(id: 'large', version: '1', rules: List.filled(65, rule)),
+      ),
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'InvalidPolicy'),
+      ),
+    );
+    expect(calls.contains('validatePolicy'), false);
+    await guard.close();
+  });
+  test('Bundled third-party notices are available offline', () async {
+    final text = await OnDeviceGuard.thirdPartyNotices();
+    expect(text, contains('OnDeviceGuard third-party notices'));
+    expect(text, contains('MPL-2.0'));
+    expect(text, contains('Covered source:'));
+  });
 }

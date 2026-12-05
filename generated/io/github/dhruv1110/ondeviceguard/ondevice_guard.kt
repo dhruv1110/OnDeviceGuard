@@ -760,6 +760,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_diagnostics(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_shutdown(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_start_text(
@@ -821,6 +823,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_diagnostics(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_ondevice_guard_fn_method_guardengine_shutdown(`ptr`: Long,
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_start_text(`ptr`: Long,`snapshot`: Long,`policy`: Long,uniffi_out_err: Pointer, 
@@ -988,6 +992,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() and 0xFFFF) != 43696) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() and 0xFFFF) != 59715) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_shutdown() and 0xFFFF) != 35027) {
@@ -1815,6 +1822,8 @@ public interface GuardEngineInterface {
     
     fun `diagnostics`(): Diagnostics
     
+    fun `maxInputBytes`(): kotlin.UInt
+    
     suspend fun `shutdown`()
     
     fun `startText`(`snapshot`: TextSnapshot, `policy`: ValidatedPolicy): EvaluationHandle
@@ -1987,6 +1996,19 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_diagnostics(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `maxInputBytes`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(
         it,
         _status)
 }

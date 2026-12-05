@@ -800,6 +800,8 @@ public protocol GuardEngineProtocol: AnyObject, Sendable {
     
     func diagnostics()  -> Diagnostics
     
+    func maxInputBytes()  -> UInt32
+    
     func shutdown() async 
     
     func startText(snapshot: TextSnapshot, policy: ValidatedPolicy) throws  -> EvaluationHandle
@@ -902,6 +904,15 @@ open func diagnostics() -> Diagnostics  {
     return try!  FfiConverterTypeDiagnostics_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_ondevice_guard_fn_method_guardengine_diagnostics(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func maxInputBytes() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -2751,6 +2762,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() != 43696) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() != 59715) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_shutdown() != 35027) {

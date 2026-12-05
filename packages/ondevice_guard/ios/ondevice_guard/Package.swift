@@ -23,6 +23,7 @@ let package = Package(
             ],
             resources: [
                 .process("PrivacyInfo.xcprivacy"),
+                .process("ThirdPartyNotices.txt"),
                 // If your plugin requires a privacy manifest, for example if it uses any required
                 // reason APIs, update the PrivacyInfo.xcprivacy file to describe your plugin's
                 // privacy impact, and then uncomment these lines. For more information, see

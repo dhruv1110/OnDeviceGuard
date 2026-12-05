@@ -334,6 +334,9 @@ pub struct GuardEngine {
 }
 #[uniffi::export]
 impl GuardEngine {
+    pub fn max_input_bytes(&self) -> u32 {
+        self.inner.max_input_bytes()
+    }
     #[uniffi::constructor]
     pub fn new(limits: Option<Limits>) -> Result<Self, GuardError> {
         Ok(Self {

@@ -4,6 +4,9 @@ artifacts/
 packages/ondevice_guard/ios/Frameworks/
 packages/ondevice_guard/ios/ondevice_guard/Frameworks/
 packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift
+packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt
+packages/ondevice_guard/ThirdParty/
+packages/ondevice_guard/THIRD_PARTY_NOTICES.txt
 native/android/guard/src/main/kotlin/ondevice_guard.kt
 .local/
 target/

@@ -1,16 +1,22 @@
 # Third-party provenance
 
-`Cargo.lock` and the Flutter lockfiles pin resolved dependencies. UniFFI is exactly 0.33.0; Pigeon is exactly 30.0.4. Kotlin's native bridge uses JNA 5.19.1 and coroutines 1.10.2. Stable UniFFI/JNA is intentional; experimental kotlin-jni is not used. The regex rules in this repository are original implementations and no Gitleaks rules or model weights are vendored.
+Project-authored source is MIT OR Apache-2.0. Dependencies keep their own terms. UniFFI is MPL-2.0; JNA is distributed under its Apache-2.0 alternative, with its embedded libffi notices retained. No Gitleaks rules or model weights are vendored.
 
-Run `python3 tools/third_party.py` to export a Cargo resolution inventory and available license texts under `artifacts/compliance`. The inventory includes development/build dependencies and explicitly says so; it is not a complete runtime-only mobile SBOM. Maven/Flutter transitive dependencies and license notices require separate final-distribution review before publication. No clean-license/security assertion is made merely because an inventory exists.
+`tools/third_party.py` collects the locked Cargo graph (including generators and tests), the resolved Android Maven runtime closure, and Flutter's resolved Pub graph. It produces `artifacts/compliance/inventory.json`, a CycloneDX 1.6 component inventory, complete notice files, and the original MPL-covered `.crate` source archives verified against Cargo.lock. Runtime and producer dependencies are distinguished. The inventory also preserves Rust standard-library notices, the JNA-embedded libffi provenance and conservative composite Android NDK producer/support notices. Host-provided Flutter engine notices are marked separately. This is a component inventory, not a complete native link-map SBOM.
 
-Primary upstream sources:
+The producer verifies downloaded upstream notice hashes against `third_party/upstream-notices.json` and rejects unreviewed license expressions or missing license texts. `--record-pins` is an explicit maintainer review operation; existing hashes must still match. Maven runtime artifacts are hashed. Notice collection does not establish the absence of vulnerabilities or settle every legal interpretation.
 
-- [UniFFI source and MPL-2.0 license](https://github.com/mozilla/uniffi-rs), [async semantics](https://mozilla.github.io/uniffi-rs/latest/futures.html), [Kotlin/JNA setup](https://mozilla.github.io/uniffi-rs/latest/kotlin/gradle.html).
-- [Pigeon package and generator](https://pub.dev/packages/pigeon), [Flutter source and licenses](https://github.com/flutter/flutter).
-- [JNA source/licenses](https://github.com/java-native-access/jna), [pinned Maven artifact](https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.19.1/).
-- [JNA Android shrinker guidance](https://github.com/java-native-access/jna/blob/master/www/FrequentlyAskedQuestions.md#jna-on-android): the consumer rules preserve reflected bridge types and suppress only optional desktop AWT references absent on Android.
-- [Kotlin coroutines source/license](https://github.com/Kotlin/kotlinx.coroutines), [Kotlin source/license](https://github.com/JetBrains/kotlin).
-- [Android 16 KB requirements and validation](https://developer.android.com/guide/practices/page-sizes).
+Every SDK carries offline third-party notices. Swift exposes `thirdPartyNotices()`, Flutter exposes `OnDeviceGuard.thirdPartyNotices()`, and Android carries `assets/ondevice_guard/THIRD_PARTY_NOTICES.txt`. Full notice/source bundles accompany the Swift XCFramework, Flutter package and Maven `third-party` classifier. Preserve these bundles when redistributing the SDK. Flutter hosts remain responsible for their own engine notices.
 
-Preserve upstream copyright/license notices. Do not relabel dependency code as project-authored MIT/Apache code. MPL-covered corresponding source must remain available under MPL when distributing covered artifacts. Release owners must review the exact dependency versions, generated-code obligations and any optional license choices before public distribution.
+`tools/security_scan.py` queries OSV using resolved public package coordinates only. `tools/rustsec_audit.py` also records the RustSec database revision and lockfile hash. SDKs and vendored/implicit native components are explicitly excluded from hosted package queries and require separate review. The only maintenance review currently permits an expiring producer-only `basic-toml` warning; it does not exempt runtime vulnerabilities.
+
+JNA's [first-use by-value structure issue](https://github.com/java-native-access/jna/issues/1752) was reviewed against pinned JNA 5.19.1 and UniFFI 0.33.0. This generator uses direct mapping: JVM class initialization serializes `Native.register`, which prepares native call interfaces before exposing them. A fresh-JVM concurrent first-use test checks that the exported native by-value types are initialized. This assessment is specific to these generated bindings; it is not a claim that all JNA users or callback patterns are unaffected. Repeat the review when changing the generator/backend or exported FFI types.
+
+Primary references:
+
+- [MPL 2.0 text](https://www.mozilla.org/en-US/MPL/2.0/) and [Mozilla's distribution FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
+- [UniFFI 0.33.0 source](https://github.com/mozilla/uniffi-rs/tree/v0.33.0), [Kotlin/JNA integration](https://mozilla.github.io/uniffi-rs/latest/kotlin/gradle.html).
+- [JNA 5.19.1 license](https://github.com/java-native-access/jna/blob/5.19.1/LICENSE), [native registration implementation](https://github.com/java-native-access/jna/blob/5.19.1/native/dispatch.c), [embedded libffi license](https://github.com/java-native-access/jna/blob/5.19.1/native/libffi/LICENSE).
+- [Pigeon](https://pub.dev/packages/pigeon), [Flutter licenses](https://github.com/flutter/flutter/blob/master/LICENSE), [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines).
+- [OSV batch API](https://google.github.io/osv.dev/post-v1-querybatch/), [RustSec advisory database](https://github.com/RustSec/advisory-db).
+- [Maven Central publication requirements](https://central.sonatype.org/publish/requirements/), [Android 16 KB validation](https://developer.android.com/guide/practices/page-sizes).

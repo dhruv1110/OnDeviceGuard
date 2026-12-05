@@ -7,6 +7,31 @@ use std::sync::{
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 
+#[test]
+fn zero_width_custom_rules_are_rejected_before_evaluation() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    for pattern in [r"\b", r"^", r"a*", r"(?m)$", r"a|\b"] {
+        let policy = Policy {
+            id: "invalid".into(),
+            version: "1".into(),
+            rules: vec![Rule {
+                id: "custom".into(),
+                detector: Detector::CustomRegex,
+                required: true,
+                on_match: Action::Redact,
+                on_unavailable: Unavailable::NeedsReview,
+                pattern: Some(pattern.into()),
+                allowlist: vec![],
+            }],
+        };
+        assert!(
+            matches!(engine.validate_policy(policy), Err(Error::InvalidRegex)),
+            "{pattern}"
+        );
+    }
+    wait(engine.close());
+}
+
 #[derive(serde::Deserialize)]
 struct Corpus {
     cases: Vec<CorpusCase>,

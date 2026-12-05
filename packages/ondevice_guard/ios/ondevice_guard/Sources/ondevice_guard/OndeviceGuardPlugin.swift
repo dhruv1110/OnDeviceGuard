@@ -15,11 +15,12 @@ public final class OndeviceGuardPlugin: NSObject, FlutterPlugin {
 }
 private final class Session {
     let engine: GuardEngine
+    let maxInputBytes: Int
     var snapshots: [String: TextSnapshot] = [:]
     var policies: [String: ValidatedPolicy] = [:]
     var jobs: [String: EvaluationHandle] = [:]
     var closing = false
-    init(_ engine: GuardEngine) { self.engine = engine }
+    init(_ engine: GuardEngine, maxInputBytes: Int) { self.engine = engine; self.maxInputBytes = maxInputBytes }
 }
 private actor GuardBridge: GuardHostApi {
     private var sessions: [String: Session] = [:]
@@ -49,13 +50,14 @@ private actor GuardBridge: GuardHostApi {
             guard sessions.count < 4 else { throw failure("ResourceLimit") }
             let options = try limits.map { try Limits(maxInputBytes: u32($0.maxInputBytes), maxNormalizedBytes: u32($0.maxNormalizedBytes), maxFindings: u32($0.maxFindings), maxSnapshots: u32($0.maxSnapshots), maxRetainedBytes: u32($0.maxRetainedBytes), maxQueuedJobs: u32($0.maxQueuedJobs), deadlineMs: u32($0.deadlineMs)) }
             let engine = try GuardEngine(limits: options); let id = UUID().uuidString
-            sessions[id] = Session(engine); let c = engine.capabilities()
+            sessions[id] = Session(engine, maxInputBytes: Int(options?.maxInputBytes ?? 262144)); let c = engine.capabilities()
             return GuardCreated(engineId: id, capabilities: GuardCapabilities(schemaVersion: Int64(c.schemaVersion), coreVersion: c.coreVersion, profile: c.profile, detectors: c.detectors.map { GuardDetector(rawValue: detectors.firstIndex(of: $0)!)! }, ibanCountries: c.ibanCountries, models: c.models, ocr: c.ocr, images: c.images, streaming: c.streaming))
         }
     }
     func validatePolicy(engineId: String, policy: GuardPolicy) async throws -> String {
         try safe {
             let s = try session(engineId); guard s.policies.count < 64 else { throw failure("ResourceLimit") }
+            guard !policy.rules.isEmpty && policy.rules.count <= 64 else { throw failure("InvalidPolicy") }
             let p = Policy(id: policy.id, version: policy.version, rules: policy.rules.map { Rule(id: $0.id, detector: detectors[$0.detector.rawValue], required: $0.required, onMatch: actions[$0.onMatch.rawValue], onUnavailable: unavailable[$0.onUnavailable.rawValue], pattern: $0.pattern, allowlist: $0.allowlist) })
             let id = UUID().uuidString; s.policies[id] = try s.engine.validatePolicy(policy: p); return id
         }
@@ -63,6 +65,7 @@ private actor GuardBridge: GuardHostApi {
     func captureText(engineId: String, utf16: [Int64]) async throws -> String {
         try safe {
             let s = try session(engineId)
+            guard utf16.count <= s.maxInputBytes else { throw failure("InputTooLarge") }
             let units = try utf16.map { value -> UInt16 in guard let n = UInt16(exactly: value) else { throw failure("InvalidEncoding") }; return n }
             let snapshot = try s.engine.captureUtf16(input: units); let id = snapshot.id(); s.snapshots[id] = snapshot; return id
         }

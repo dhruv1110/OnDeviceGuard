@@ -1,36 +1,34 @@
 #!/usr/bin/env python3
-"""Assemble local, inspectable prebuilt SDK distributions. Never uploads anything."""
-import hashlib, json, pathlib, shutil, subprocess, zipfile
-root=pathlib.Path(__file__).resolve().parents[1]
-version='0.1.0-beta.1'
-subprocess.run(['python3',str(root/'tools/check_sources.py'),'--artifacts'],check=True)
-output=root/'artifacts/distribution';output.mkdir(parents=True,exist_ok=True)
-spm=output/'spm/OnDeviceGuard'
-if spm.exists():shutil.rmtree(spm)
-for name in ['Package.swift','README.md','LICENSE-MIT','LICENSE-APACHE']:
-    target=spm/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy(root/name,target)
-for name in ['generated','native/apple/Tests','fixtures']:
-    shutil.copytree(root/name,spm/name,dirs_exist_ok=True)
-for name in ['docs/COVERAGE.md','docs/THIRD_PARTY.md']:
-    target=spm/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy(root/name,target)
-shutil.copytree(root/'artifacts/apple/OnDeviceGuardFFI.xcframework',spm/'artifacts/apple/OnDeviceGuardFFI.xcframework',dirs_exist_ok=True)
-compliance=root/'artifacts/compliance'
-if not (compliance/'cargo-inventory.json').exists():raise SystemExit('Run tools/third_party.py first.')
-shutil.copytree(compliance,spm/'ThirdParty',dirs_exist_ok=True)
-files=[]
-def archive(folder,name):
-    path=output/name
-    with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-        for f in sorted(folder.rglob('*')):
-            if f.is_file():z.write(f,f.relative_to(folder))
-    files.append(dict(name=name,bytes=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-archive(spm,f'OnDeviceGuard-SPM-{version}.zip')
-maven=root/'native/android/build/maven'
-if not maven.exists():raise SystemExit('Stage the Maven publication before assembling distributions.')
-archive(maven,f'OnDeviceGuard-Maven-{version}.zip')
-source_fingerprint=hashlib.sha256()
-for f in sorted([root/'Cargo.lock',root/'Cargo.toml',*list((root/'crates').rglob('*.rs')),*list((root/'crates').rglob('Cargo.toml'))]):
-    source_fingerprint.update(str(f.relative_to(root)).encode());source_fingerprint.update(f.read_bytes())
-manifest=dict(schemaVersion=1,version=version,status='local-unpublished',coreSourceFingerprint=source_fingerprint.hexdigest(),artifacts=files,limitations=['Not a production qualification','Physical-device/16 KB execution and minimum-OS gates remain separate','Maven/Flutter license review and registry ownership are required before publication'])
-(output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
-print(json.dumps(manifest,indent=2))
+"""Prepare registry inputs and a self-contained, inspectable Swift SDK. Never uploads."""
+import argparse
+import json
+import shutil
+from prepare_release import ROOT, PUBLIC_DOCS, check_private_files, copy_file, prepare
+from release_common import archive_zip
+
+
+def assemble(online=False):
+    prepare(online=online)
+    output=ROOT/'artifacts/distribution'
+    manifest=json.loads((output/'publication-manifest.json').read_text())
+    stage=output/'spm/OnDeviceGuard'
+    if stage.exists():shutil.rmtree(stage)
+    files=['Package.swift','LICENSE-MIT','LICENSE-APACHE',*PUBLIC_DOCS,
+        'generated/OnDeviceGuard.swift','generated/TextAccess.swift','generated/NoticeAccess.swift',
+        'generated/PrivacyInfo.xcprivacy','generated/ThirdPartyNotices.txt',
+        'generated/OnDeviceGuardFFI.h','generated/OnDeviceGuardFFI.modulemap',
+        'native/apple/Tests/ContractTests.swift','fixtures/contract-v1.json','fixtures/contract-v1.sha256']
+    for name in files:
+        check_private_files([ROOT/name]);copy_file(ROOT/name,stage/name)
+    for source,destination in [(ROOT/'artifacts/apple/OnDeviceGuardFFI.xcframework',stage/'artifacts/apple/OnDeviceGuardFFI.xcframework'),
+        (ROOT/'artifacts/compliance',stage/'ThirdParty')]:
+        check_private_files(list(source.rglob('*')));shutil.copytree(source,destination)
+    manifest['artifacts'].append(archive_zip(stage,output/f"OnDeviceGuard-SPM-{manifest['version']}.zip"))
+    (output/'publication-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    (ROOT/'.local/publication-readiness.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    print('Self-contained SPM candidate prepared.')
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--online',action='store_true')
+    assemble(parser.parse_args().online)

@@ -1,14 +1,16 @@
 name: ondevice_guard
 description: Local deterministic text PII and credential checks, explicit coverage and safe redaction, powered by a shared Rust engine.
 version: 0.1.0-beta.1
-homepage: https://github.com/dhruv1110
+homepage: https://github.com/dhruv1110/OnDeviceGuard
+repository: https://github.com/dhruv1110/OnDeviceGuard
+issue_tracker: https://github.com/dhruv1110/OnDeviceGuard/issues
 false_secrets:
   # Locked synthetic candidate corpus; contains no usable private key.
   - /example/assets/contract-v1.json
 
 environment:
   sdk: ^3.12.2
-  flutter: '>=3.3.0'
+  flutter: '>=3.44.6'
 
 dependencies:
   meta: ^1.18.0
@@ -26,6 +28,8 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  assets:
+    - THIRD_PARTY_NOTICES.txt
   # This section identifies this Flutter project as a plugin project.
   # The 'pluginClass' specifies the class (in Java, Kotlin, Swift, Objective-C, etc.)
   # which should be registered in the plugin registry. This is required for

@@ -2,6 +2,13 @@ import io.github.dhruv1110.ondeviceguard.*
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 class ContractTest {
+    @Test fun textPreflight() = runBlocking {
+        val e=GuardEngine(null)
+        assertFailsWith<GuardException.InputTooLarge>{e.captureText("€".repeat(100000))}
+        assertFailsWith<GuardException.InvalidEncoding>{e.captureText("\ud800")}
+        val s=e.captureText("😀 4111111111111111");s.release();s.destroy();e.shutdown();e.destroy()
+    }
+
     @Test fun sharedCorpus() = runBlocking {
         val corpus=org.json.JSONObject(java.io.File(System.getProperty("guard.corpus")).readText()).getJSONArray("cases")
         val e=GuardEngine(null);val p=e.validatePolicy(defaultPolicy())

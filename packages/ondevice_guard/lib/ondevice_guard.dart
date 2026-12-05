@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'src/guard.g.dart';
 export 'src/guard.g.dart'
     show
@@ -37,15 +38,26 @@ GuardPolicy supportedPiiAndSecretsPolicy() => GuardPolicy(
 
 /// Runtime checks are local. Integrators own consent, policy and submission.
 final class OnDeviceGuard {
-  OnDeviceGuard._(this._api, this._id, this.capabilities);
+  OnDeviceGuard._(this._api, this._id, this.capabilities, this._maxInputBytes);
   final GuardHostApi _api;
   final String _id;
   final GuardCapabilities capabilities;
+  final int _maxInputBytes;
   Future<void>? _closing;
+
+  /// Bundled attributions for the host application's licenses screen.
+  static Future<String> thirdPartyNotices() =>
+      rootBundle.loadString('packages/ondevice_guard/THIRD_PARTY_NOTICES.txt');
   static Future<OnDeviceGuard> create({GuardLimits? limits}) async {
     final api = GuardHostApi();
+    final maxInputBytes = limits?.maxInputBytes ?? 262144;
     final created = await api.createEngine(limits);
-    return OnDeviceGuard._(api, created.engineId, created.capabilities);
+    return OnDeviceGuard._(
+      api,
+      created.engineId,
+      created.capabilities,
+      maxInputBytes,
+    );
   }
 
   void _checkOpen() {
@@ -54,12 +66,20 @@ final class OnDeviceGuard {
 
   Future<GuardTextSnapshot> captureText(String text) async {
     _checkOpen();
+    // UTF-16 units never exceed the UTF-8 bytes of a valid string. Reject
+    // oversized inputs before constructing a channel list or native copies.
+    if (text.length > _maxInputBytes) {
+      throw PlatformException(code: 'InputTooLarge');
+    }
     final id = await _api.captureText(_id, text.codeUnits);
     return GuardTextSnapshot._(this, id);
   }
 
   Future<GuardValidatedPolicy> validatePolicy(GuardPolicy policy) async {
     _checkOpen();
+    if (policy.rules.isEmpty || policy.rules.length > 64) {
+      throw PlatformException(code: 'InvalidPolicy');
+    }
     return GuardValidatedPolicy._(this, await _api.validatePolicy(_id, policy));
   }
 
