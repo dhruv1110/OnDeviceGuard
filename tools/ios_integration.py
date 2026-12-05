@@ -14,16 +14,29 @@ from release_common import ROOT, sha256, source_fingerprint
 from release_validation import require
 
 
-def runtime_identifier(runtimes):
-    available = [
-        runtime
-        for runtime in runtimes
-        if runtime.get("isAvailable") is True and ".iOS-" in runtime["identifier"]
-    ]
-    require(available, "Install an available iOS simulator runtime before this check")
-    return max(
-        available, key=lambda runtime: tuple(map(int, re.findall(r"\d+", runtime["version"])))
-    )["identifier"]
+def simulator_configuration(runtimes):
+    """Select an available runtime and a phone type that runtime actually supports."""
+    preferred = "com.apple.CoreSimulator.SimDeviceType.iPhone-16"
+    available = []
+    for runtime in runtimes:
+        if runtime.get("isAvailable") is not True or ".iOS-" not in runtime["identifier"]:
+            continue
+        phones = [
+            device["identifier"]
+            for device in runtime.get("supportedDeviceTypes", [])
+            if device.get("productFamily") == "iPhone"
+        ]
+        if phones:
+            available.append((runtime, preferred if preferred in phones else phones[0]))
+    require(available, "Install an available iOS simulator runtime with a supported phone type")
+    runtime, device_type = max(
+        available,
+        key=lambda pair: (
+            tuple(map(int, re.findall(r"\d+", pair[0]["version"]))),
+            pair[1] == preferred,
+        ),
+    )
+    return runtime["identifier"], device_type
 
 
 def run(flutter, output):
@@ -31,14 +44,14 @@ def run(flutter, output):
     runtimes = json.loads(
         subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "--json"], text=True)
     )["runtimes"]
-    runtime = runtime_identifier(runtimes)
+    runtime, device_type = simulator_configuration(runtimes)
     device = subprocess.check_output(
         [
             "xcrun",
             "simctl",
             "create",
             "OnDeviceGuard-qualification",
-            "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
+            device_type,
             runtime,
         ],
         text=True,
@@ -71,6 +84,7 @@ def run(flutter, output):
         checkedAt=dt.datetime.now(dt.timezone.utc).isoformat(),
         sourceFingerprint=fingerprint,
         runtime=runtime,
+        simulatorDeviceType=device_type,
         deviceClass="simulator",
         logSha256=sha256(log),
         passed=result is not None
