@@ -106,6 +106,19 @@ jobs:
           cd ../..
           python3 tools/check_sources.py --artifacts
           git diff --exit-code -- generated
+      - name: Probe privacy and release generated compiler caches
+        run: |
+          python3 tools/run_privacy_probe.py
+          python3 - <<'PYCODE'
+          import pathlib, shutil
+          root=pathlib.Path.cwd()
+          for path in [root/'target',root/'.build']:
+              if path.exists():
+                  assert not path.is_symlink()
+                  shutil.rmtree(path)
+          PYCODE
+      - name: Verify actual Flutter iOS transport on an owned simulator
+        run: python3 tools/ios_integration.py
       - name: Verify Android release packaging
         env:
           ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/native/android/build/maven
@@ -114,9 +127,10 @@ jobs:
           flutter build apk --release --target-platform android-arm64,android-x64
           cd ../../..
           python3 tools/check_native.py packages/ondevice_guard/example/build/app/outputs/flutter-apk/app-release.apk
+          cd packages/ondevice_guard/example/android
+          ./gradlew :ondevice_guard:testDebugUnitTest --no-daemon
       - name: Assemble reviewable distributions
         run: |
-          python3 tools/run_privacy_probe.py
           python3 tools/assemble_distribution.py --online
           cd packages/ondevice_guard
           dart pub publish --dry-run
@@ -124,3 +138,75 @@ jobs:
         with:
           name: sdk-local-distributions
           path: artifacts/distribution
+  core-sanitizers:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check AddressSanitizer and ThreadSanitizer with positive controls
+        run: |
+          python3 tools/sanitizers.py --kind address --install
+          python3 tools/sanitizers.py --kind thread
+  android-runtime:
+    if: github.event_name == 'workflow_dispatch'
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sdk-local-distributions
+          path: artifacts/distribution
+      - name: Resolve the attested native producer output
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, zipfile
+          root=pathlib.Path('artifacts/distribution')
+          manifest=json.loads((root/'publication-manifest.json').read_text())
+          artifact=next(item for item in manifest['artifacts'] if item['name'].startswith('OnDeviceGuard-Central-'))
+          path=root/artifact['name']
+          assert hashlib.sha256(path.read_bytes()).hexdigest()==artifact['sha256']
+          with zipfile.ZipFile(path) as archive:
+              for name in archive.namelist():
+                  parsed=pathlib.PurePosixPath(name)
+                  assert not parsed.is_absolute() and '..' not in parsed.parts
+              archive.extractall('artifacts/maven')
+          PY
+          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+          test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
+          echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the release consumer and prepare the 16 KB runtime
+        env:
+          ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/artifacts/maven
+        run: |
+          python3 tools/prepare_flutter_source_tests.py
+          cd packages/ondevice_guard/example
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --target-platform android-arm64,android-x64
+          cd ../../..
+          sdkmanager 'emulator' 'system-images;android-36;google_apis_ps16k;x86_64'
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo no | avdmanager create avd -n ondeviceguard_16k -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 2048 > /tmp/ondeviceguard-emulator.log 2>&1 &
+          adb -s emulator-5584 wait-for-device
+          for attempt in $(seq 1 120); do
+            test "$(adb -s emulator-5584 shell getprop sys.boot_completed | tr -d '\r')" = 1 && break
+            sleep 2
+          done
+          test "$(adb -s emulator-5584 shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+      - name: Exercise the actual release bridge on 16 KB pages
+        run: python3 tools/android_runtime.py --device emulator-5584
+      - name: Stop this job's emulator
+        if: always()
+        run: adb -s emulator-5584 emu kill || true

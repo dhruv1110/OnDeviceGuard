@@ -1,0 +1,84 @@
+# SDK qualification
+
+Source tests and runtime qualification answer different questions. No phone is needed to
+contribute code, run source CI, or exercise the SDK on an emulator. A simulator/emulator
+result does not establish physical-device behavior or real-world detection accuracy.
+
+## Hosted checks
+
+Pushes and pull requests run Rust/Python and mocked Flutter source checks. Manually run
+**SDK validation** from GitHub Actions to also execute:
+
+- `native`: pinned producer builds, licenses/advisories, Swift/JVM consumers, the actual
+  Flutter iOS simulator corpus, minified Android packaging and bridge unit tests.
+- `android-runtime`: consumes the attested Maven artifacts from `native`, builds the
+  release example, boots the official Android API 36 16 KB x86_64 image and exercises
+  redaction through the actual Flutter/Kotlin/JNA/Rust path.
+- `core-sanitizers`: AddressSanitizer and ThreadSanitizer core contracts, including an
+  instrumented standard library and deliberate-fault positive controls.
+
+The diagnostic compiler is `nightly-2026-12-04`; SDK production stays on Rust 1.100.1.
+Sanitized executables are never included in SDK distributions. The controls intentionally
+contain a bug in an isolated generated test program so a missing diagnostic runtime cannot
+produce a false passing qualification.
+
+The public release verifier requires a passing source run and all three manual jobs for
+the exact candidate commit. It also resolves the source tag to that commit and downloads
+the public Swift binary asset to verify its size and SHA-256. A maintainer-provided success
+flag cannot replace these remote observations. Missing resources, skipped jobs and unavailable
+verification keep publication blocked.
+
+## Local diagnostic and simulator checks
+
+```sh
+python3 tools/sanitizers.py --kind address --install
+python3 tools/sanitizers.py --kind thread
+python3 tools/ios_integration.py --flutter /absolute/path/to/flutter
+```
+
+The sanitizer command isolates compilation under `.tools/sanitizer-target`; it does not
+change the default Rust toolchain. The iOS command creates its own simulator from an
+available runtime, runs the shared synthetic corpus and deletes only that simulator in
+cleanup. These checks do not qualify minimum OS support or an entire integrating host app.
+
+## Android runtime checks
+
+Use an explicitly selected test emulator running the official 16 KB image. Confirm the
+kernel, rather than relying on the image name:
+
+```sh
+adb -s emulator-5584 shell getconf PAGE_SIZE  # must print 16384
+python3 tools/android_runtime.py --device emulator-5584
+```
+
+The default APK and candidate manifest come from the producer recipe. `--apk`,
+`--candidate-manifest` and `--adb` accept explicit paths when testing extracted producer
+artifacts. The check requires a matching source commit and native engine digest, exercises
+the release example with synthetic data, and inspects app-PID logs for those synthetic
+markers. It records `deviceClass`, actual page size, ABI and artifact hashes. Reported
+Android Activity launch time is not SDK incremental latency or time to first Flutter frame.
+No full-host network assurance is inferred from this smoke test.
+
+A physical test device is used only when explicitly selected with `--allow-physical`.
+Connect one when ready for hardware qualification, not during ordinary development. The
+command installs/runs the synthetic example on that selected device; do not select a device
+whose existing example-app data must be preserved.
+
+## Evidence and promotion
+
+Local diagnostic logs and qualification receipts stay in ignored `.local/`. Candidate
+artifacts and distribution manifests stay under ignored `artifacts/`. Keep internal plans,
+private datasets and adoption evidence out of public source and CI artifact uploads.
+
+`tools/prepare_release.py --online` prepares local inputs and records unresolved checks;
+`--verify-publication` fails until every applicable publication gate is verified. Neither
+command uploads. Review and commit the prepared Swift checksum before promotion.
+
+Account authority, OpenPGP signing, physical iOS/Android execution and the final integrating
+host's egress/log review require their own evidence. Representative annotated data and
+independent pilots are separate evaluation work. Do not infer those results from a synthetic
+corpus, sanitizer run, emulator, static alignment audit or source CI.
+
+References: [Android 16 KB testing](https://developer.android.com/guide/practices/page-sizes#test),
+[Rust sanitizer support](https://doc.rust-lang.org/unstable-book/compiler-flags/sanitizer.html),
+[pub.dev automated publishing](https://dart.dev/tools/pub/automated-publishing).

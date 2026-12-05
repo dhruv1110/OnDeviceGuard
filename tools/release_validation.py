@@ -16,10 +16,9 @@ CANDIDATE_EVIDENCE = (
     "physicalIosSmoke",
     "physicalAndroid16kSmoke",
     "fullHostEgressCheck",
-    "publishedSourceTagVerified",
-    "swiftReleaseAssetVerified",
 )
 PUBLISHER_EVIDENCE = ("mavenNamespaceVerified", "pubPublisherVerified")
+REMOTE_EVIDENCE = ("hostedSourceCi", "hostedNativeCi", "publishedSourceTag", "swiftReleaseAsset")
 
 
 def require(condition: object, message: str) -> None:
@@ -79,11 +78,13 @@ def publication_blockers(
     signatures_verified: bool,
     private_reporting: bool | None,
     source_dirty: bool,
+    remote_checks: Mapping | None = None,
 ) -> list[str]:
     """Evaluate maintainer evidence without I/O or inventing a passing qualification.
 
-    Device, full-host privacy, and published-asset records must refer to this
-    candidate. Publisher authority is a separate account-level attestation.
+    Device and full-host privacy records must refer to this candidate. Source,
+    CI and published assets require read-only remote verification, rather than
+    caller-provided success flags. Publisher authority is an account attestation.
     """
     blockers = []
     if not signatures_verified:
@@ -104,4 +105,7 @@ def publication_blockers(
     for name in PUBLISHER_EVIDENCE:
         if evidence.get(name, {}).get("passed") is not True:
             blockers.append("Publisher authority has not been verified: " + name)
+    for name in REMOTE_EVIDENCE:
+        if not remote_checks or remote_checks.get(name, {}).get("passed") is not True:
+            blockers.append("Remote release check has not passed: " + name)
     return blockers

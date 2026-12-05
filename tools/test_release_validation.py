@@ -12,6 +12,7 @@ from release_common import sha256, source_fingerprint
 from release_validation import (
     CANDIDATE_EVIDENCE,
     PUBLISHER_EVIDENCE,
+    REMOTE_EVIDENCE,
     publication_blockers,
     require_recent_report,
     verify_attested_files,
@@ -221,7 +222,12 @@ class PublicationEvidenceTests(unittest.TestCase):
         }
 
     def evaluate(self, evidence, **overrides):
-        flags = dict(signatures_verified=True, private_reporting=True, source_dirty=False)
+        flags = dict(
+            signatures_verified=True,
+            private_reporting=True,
+            source_dirty=False,
+            remote_checks={name: {"passed": True} for name in REMOTE_EVIDENCE},
+        )
         return publication_blockers("candidate", evidence, **{**flags, **overrides})
 
     def test_all_verified_evidence_passes(self):
@@ -241,12 +247,28 @@ class PublicationEvidenceTests(unittest.TestCase):
 
     def test_missing_authority_and_external_gates_remain_separate(self):
         blockers = self.evaluate(
-            {}, signatures_verified=False, private_reporting=None, source_dirty=True
+            {},
+            signatures_verified=False,
+            private_reporting=None,
+            source_dirty=True,
+            remote_checks=None,
         )
-        self.assertEqual(len(blockers), 10)
+        self.assertEqual(len(blockers), 12)
         self.assertTrue(any("signatures" in item for item in blockers))
         self.assertTrue(any("mavenNamespaceVerified" in item for item in blockers))
         self.assertTrue(any("pubPublisherVerified" in item for item in blockers))
+
+    def test_manual_tag_and_asset_flags_cannot_replace_remote_verification(self):
+        evidence = self.complete_evidence()
+        evidence.update(
+            {
+                "publishedSourceTagVerified": {"passed": True},
+                "swiftReleaseAssetVerified": {"passed": True},
+            }
+        )
+        blockers = self.evaluate(evidence, remote_checks={})
+        self.assertEqual(len(blockers), 4)
+        self.assertTrue(all("Remote release check" in item for item in blockers))
 
 
 class ToolImportTests(unittest.TestCase):

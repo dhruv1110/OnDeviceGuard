@@ -126,3 +126,5 @@ device or release qualification still pending. Preserve the committed dependency
 and pinned toolchains; generator/dependency updates include regenerated outputs and renewed
 license/security evidence. Public documentation belongs in the tracked guides; private
 working notes and local evidence stay in ignored `.local/`.
+
+For hosted native/runtime and sanitizer checks, see [qualification](docs/QUALIFICATION.md). No physical device is needed for these automated lanes.

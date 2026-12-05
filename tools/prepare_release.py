@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from release_common import ROOT, archive_zip, sha256, source_fingerprint
+from release_remote import verify_remote
 from release_validation import (
     publication_blockers,
     require,
@@ -30,6 +31,7 @@ PUBLIC_DOCS = [
     "docs/ARCHITECTURE.md",
     "docs/COVERAGE.md",
     "docs/THIRD_PARTY.md",
+    "docs/QUALIFICATION.md",
 ]
 
 
@@ -349,12 +351,15 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
     )
     evidence_path = ROOT / ".local/publication-evidence.json"
     evidence = read_json(evidence_path) if evidence_path.exists() else {}
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    remote_checks = verify_remote(version, commit, binary) if online else {}
     blockers = publication_blockers(
         fingerprint,
         evidence,
         signatures_verified=signature_verification,
         private_reporting=enabled,
         source_dirty=source_dirty,
+        remote_checks=remote_checks,
     )
     validate_security_evidence(fingerprint)
     report = dict(
@@ -362,9 +367,7 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
         version=version,
         status="prepared-unpublished",
         sourceFingerprint=fingerprint,
-        sourceCommit=subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip(),
+        sourceCommit=commit,
         artifacts=[binary, flutter, central],
         dependencyComponents=len(inventory["components"]),
         localPreparationPassed=True,
@@ -374,6 +377,11 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
         published=False,
     )
     report["pgpCryptographicallyVerified"] = signature_verification
+    report["remoteChecks"] = remote_checks
+    report["androidNativeHashes"] = {
+        abi: sha256(ROOT / f"native/android/guard/src/main/jniLibs/{abi}/libondevice_guard.so")
+        for abi in ("arm64-v8a", "x86_64")
+    }
     (output / "publication-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     private = ROOT / ".local/publication-readiness.json"
     private.parent.mkdir(exist_ok=True)
@@ -387,7 +395,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--online",
         action="store_true",
-        help="Verify public GitHub reporting status; performs read-only requests",
+        help="Verify public GitHub reporting, CI, source tag and Swift asset; read-only requests",
     )
     parser.add_argument(
         "--verify-publication",

@@ -89,6 +89,7 @@ For Flutter local Android builds set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to the ab
 - [Coverage, policy and lifetime contract](docs/COVERAGE.md)
 - [Security and privacy boundaries](SECURITY.md)
 - [Third-party provenance](docs/THIRD_PARTY.md)
+- [Runtime qualification and release evidence](docs/QUALIFICATION.md)
 - [Architecture and source ownership](docs/ARCHITECTURE.md)
 - [Contributor checks](CONTRIBUTING.md)
 
