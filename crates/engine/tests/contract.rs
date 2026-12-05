@@ -111,7 +111,14 @@ fn run(
     Arc<EvaluationHandle>,
     EvaluationResult,
 ) {
-    let engine = GuardEngine::new(Limits::default()).unwrap();
+    // These assertions qualify text semantics, not latency. Instrumented builds
+    // on a busy host can legitimately exhaust the SDK's one-second default;
+    // deadline enforcement has its own dedicated regression in engine.rs.
+    let engine = GuardEngine::new(Limits {
+        deadline_ms: 60_000,
+        ..Limits::default()
+    })
+    .unwrap();
     let snapshot = engine.capture_text(text).unwrap();
     let policy = engine.validate_policy(Policy::default()).unwrap();
     let job = engine.start_text(&snapshot, policy).unwrap();
@@ -158,6 +165,7 @@ fn full_baseline_redacts_and_caches_completion() {
 fn unicode_offsets_preserve_original_and_expand_clusters() {
     let input = "😀 e\u{301}: ４１１１\u{200b}１１１１１１１１１１１１ fin";
     let (_e, _s, j, r) = run(input);
+    assert_eq!(r.status, Status::Complete, "{:?}", r.warnings);
     let f = &r.findings[0];
     let slice = &input[f.start_utf8 as usize..f.end_utf8 as usize];
     assert!(slice.starts_with('４'));

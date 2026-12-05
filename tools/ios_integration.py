@@ -62,11 +62,13 @@ def run(flutter, output):
     result = None
     try:
         subprocess.run(["xcrun", "simctl", "boot", device], check=True)
+        subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=240)
         with log.open("w") as stream:
             result = subprocess.run(
                 [
                     str(flutter),
                     "test",
+                    "--verbose",
                     "integration_test/plugin_integration_test.dart",
                     "-d",
                     device,
