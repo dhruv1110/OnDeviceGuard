@@ -95,6 +95,19 @@ class RemoteReleaseTests(unittest.TestCase):
         checks = self.verify(fetch=missing)
         self.assertTrue(all(check["passed"] is False for check in checks.values()))
 
+    def test_main_push_can_qualify_but_source_only_push_cannot(self):
+        def pushed(path):
+            result = self.fetch(path)
+            if path.startswith("/actions/workflows/"):
+                result["workflow_runs"][0]["event"] = "push"
+            return result
+
+        self.assertTrue(self.verify(fetch=pushed)["hostedNativeCi"]["passed"])
+        for job in self.jobs:
+            if job["name"] in NATIVE_JOBS:
+                job["conclusion"] = "skipped"
+        self.assertFalse(self.verify(fetch=pushed)["hostedNativeCi"]["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

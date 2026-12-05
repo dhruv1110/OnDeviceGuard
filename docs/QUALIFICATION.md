@@ -6,8 +6,9 @@ result does not establish physical-device behavior or real-world detection accur
 
 ## Hosted checks
 
-Pushes and pull requests run Rust/Python and mocked Flutter source checks. Manually run
-**SDK validation** from GitHub Actions to also execute:
+Pushes and pull requests run Rust/Python and mocked Flutter source checks. Pushes to
+`main` also run full SDK qualification. Manually running **SDK validation** from GitHub
+Actions runs the same additional lanes:
 
 - `native`: pinned producer builds, licenses/advisories, Swift/JVM consumers, the actual
   Flutter iOS simulator corpus, minified Android packaging and bridge unit tests.
@@ -22,7 +23,7 @@ Sanitized executables are never included in SDK distributions. The controls inte
 contain a bug in an isolated generated test program so a missing diagnostic runtime cannot
 produce a false passing qualification.
 
-The public release verifier requires a passing source run and all three manual jobs for
+The public release verifier requires a passing source run and all three qualification jobs for
 the exact candidate commit. It also resolves the source tag to that commit and downloads
 the public Swift binary asset to verify its size and SHA-256. A maintainer-provided success
 flag cannot replace these remote observations. Missing resources, skipped jobs and unavailable

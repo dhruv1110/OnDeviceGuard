@@ -83,8 +83,14 @@ def ci_checks(commit, fetch):
                 runUrl=run["html_url"],
                 headCommit=commit,
             )
-        # A push's skipped native jobs must not hide a manually dispatched run.
-        applicable = run.get("event") == "workflow_dispatch"
+        # Source-only runs must not hide a full qualification run. Main pushes
+        # now qualify automatically; manual dispatch still supports rechecking.
+        applicable = run.get("event") == "workflow_dispatch" or (
+            run.get("event") == "push"
+            and any(
+                name in jobs and jobs[name].get("conclusion") != "skipped" for name in NATIVE_JOBS
+            )
+        )
         if not native_seen and applicable:
             native_seen = True
             native = dict(

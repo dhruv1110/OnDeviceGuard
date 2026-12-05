@@ -102,7 +102,7 @@ The staging override must be an absolute path. These plugin tests differ from th
 lease tests** in `native/android/jvm-test/src/test/kotlin/OwnedEvaluationTest.kt`; the latter
 run with `:jvm-test:test` alongside the direct generated-Kotlin consumer suites.
 
-The manually dispatched `native` CI job installs the pinned macOS/Android producer stack,
+On `main` pushes and manual dispatch, the `native` CI job installs the pinned macOS/Android producer stack,
 collects dependency licenses, runs advisory checks, rebuilds bindings/binaries, checks native
 consumers and final APK packaging, and assembles inspectable distributions. Preserve this
 qualification when changing dependencies, generators or packaging. Changing an FFI backend or
