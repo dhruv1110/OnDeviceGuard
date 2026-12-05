@@ -23,6 +23,10 @@ Sanitized executables are never included in SDK distributions. The controls inte
 contain a bug in an isolated generated test program so a missing diagnostic runtime cannot
 produce a false passing qualification.
 
+Apple production uses `strip -D` to normalize static-archive metadata and sorts the
+XCFramework's library descriptors before attestation. This prevents timestamps and Xcode's
+descriptor ordering from changing the checksum between builds on the same producer stack.
+
 Cargo builds the selected test executables without running them. The diagnostic runner
 executes those binaries directly and requires nonempty, unfiltered test results, so a
 configured Cargo target runner cannot silently skip the contracts.

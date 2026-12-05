@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import pathlib
+import plistlib
 import shutil
 import subprocess
 
@@ -109,8 +110,9 @@ def apple():
         ("target/aarch64-apple-ios/release/libondevice_guard.a", "libios.a"),
         (f"target/{host}/release/libondevice_guard.a", "libmacos.a"),
     ]:
-        run("xcrun", "strip", "-S", "-o", str(output / name), source)
-    run("xcrun", "strip", "-S", str(output / "libsimulator.a"))
+        # Preserve deterministic archive headers; strip otherwise timestamps SYMDEF.
+        run("xcrun", "strip", "-D", "-S", "-o", str(output / name), source)
+    run("xcrun", "strip", "-D", "-S", str(output / "libsimulator.a"))
     xc = output / "OnDeviceGuardFFI.xcframework"
     if xc.exists():
         shutil.rmtree(xc)
@@ -122,6 +124,12 @@ def apple():
     ]:
         args += ["-library", library, "-headers", str(headers)]
     run(*args, "-output", str(xc))
+    # xcodebuild can emit the same slices in a different order on each invocation.
+    # Canonicalize only container metadata; library bytes and slice selection stay intact.
+    info_path = xc / "Info.plist"
+    info = plistlib.loads(info_path.read_bytes())
+    info["AvailableLibraries"].sort(key=lambda item: item["LibraryIdentifier"])
+    info_path.write_bytes(plistlib.dumps(info, sort_keys=True))
     shutil.copytree(ROOT / "artifacts/compliance", xc / "ThirdParty")
     notices = ROOT / "artifacts/compliance/THIRD_PARTY_NOTICES.txt"
     shutil.copy(notices, ROOT / "generated/ThirdPartyNotices.txt")
