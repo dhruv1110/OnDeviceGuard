@@ -623,19 +623,48 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+/**
+ * Admitted evaluation. Dropping a language task does not guarantee cancellation;
+ * cancel explicitly, await terminal metadata, then release retained resources.
+ */
 public protocol EvaluationHandleProtocol: AnyObject, Sendable {
     
+    /**
+     * Competes with terminal publication. Requested publishes canceled metadata
+     * immediately; worker interruption is cooperative. Repeated calls are safe.
+     */
     func cancel()  -> CancelAck
     
+    /**
+     * Random content-independent reference identifier.
+     */
     func id()  -> String
     
+    /**
+     * Copies the artifact only for complete/redact. Returns ArtifactUnavailable
+     * otherwise, ReleasedReference after release, or Closed after shutdown starts.
+     * The returned host string is outside SDK zeroization and lifetime control.
+     */
     func readRedactedText() throws  -> String
     
+    /**
+     * Idempotently invalidates future result/artifact reads, cancels unfinished
+     * work, and drops retained metadata/artifacts. Host-owned copies remain.
+     */
     func release() 
     
+    /**
+     * Awaits shared terminal metadata. Repeated reads return the same result
+     * until release; at most 64 live pending waits are registered per job.
+     * Task disposal is not cancellation; explicit release yields ReleasedReference.
+     */
     func result() async throws  -> EvaluationResult
     
 }
+/**
+ * Admitted evaluation. Dropping a language task does not guarantee cancellation;
+ * cancel explicitly, await terminal metadata, then release retained resources.
+ */
 open class EvaluationHandle: EvaluationHandleProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -689,6 +718,10 @@ open class EvaluationHandle: EvaluationHandleProtocol, @unchecked Sendable {
     
 
     
+    /**
+     * Competes with terminal publication. Requested publishes canceled metadata
+     * immediately; worker interruption is cooperative. Repeated calls are safe.
+     */
 open func cancel() -> CancelAck  {
     return try!  FfiConverterTypeCancelAck_lift(try! rustCall() {
         uniffiCallStatus in
@@ -698,6 +731,9 @@ open func cancel() -> CancelAck  {
 })
 }
     
+    /**
+     * Random content-independent reference identifier.
+     */
 open func id() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -707,6 +743,11 @@ open func id() -> String  {
 })
 }
     
+    /**
+     * Copies the artifact only for complete/redact. Returns ArtifactUnavailable
+     * otherwise, ReleasedReference after release, or Closed after shutdown starts.
+     * The returned host string is outside SDK zeroization and lifetime control.
+     */
 open func readRedactedText()throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
         uniffiCallStatus in
@@ -716,6 +757,10 @@ open func readRedactedText()throws  -> String  {
 })
 }
     
+    /**
+     * Idempotently invalidates future result/artifact reads, cancels unfinished
+     * work, and drops retained metadata/artifacts. Host-owned copies remain.
+     */
 open func release()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_ondevice_guard_fn_method_evaluationhandle_release(
@@ -724,6 +769,11 @@ open func release()  {try! rustCall() {
 }
 }
     
+    /**
+     * Awaits shared terminal metadata. Repeated reads return the same result
+     * until release; at most 64 live pending waits are registered per job.
+     * Task disposal is not cancellation; explicit release yields ReleasedReference.
+     */
 open func result()async throws  -> EvaluationResult  {
     return
         try  await uniffiRustCallAsync(
@@ -790,25 +840,69 @@ public func FfiConverterTypeEvaluationHandle_lift(_ handle: UInt64) throws -> Ev
 
 
 
+/**
+ * Bounded local engine with one worker. Await shutdown for worker exit;
+ * disposing a language wrapper alone is not a wait for shutdown.
+ */
 public protocol GuardEngineProtocol: AnyObject, Sendable {
     
+    /**
+     * Fixed supported checks and explicit IBAN subset; readable after shutdown.
+     */
     func capabilities()  -> Capabilities
     
+    /**
+     * Converts well-formed UTF-16 and captures a UTF-8 copy within the byte budget.
+     * Too many code units or converted bytes yield InputTooLarge; unpaired
+     * surrogates yield InvalidEncoding. Host adapters should bound before FFI conversion.
+     */
     func captureUtf16(input: [UInt16]) throws  -> TextSnapshot
     
+    /**
+     * Checks UTF-8 encoding and the input byte budget, then captures a copy.
+     * Preflight InvalidEncoding/InputTooLarge can precede the Closed check.
+     * ResourceLimit covers retained original allocation and byte quotas.
+     */
     func captureUtf8(input: Data) throws  -> TextSnapshot
     
+    /**
+     * Samples aggregate counters and fixed identifiers, including after shutdown.
+     * No input, hashes, snapshot IDs, policy/rule labels, or patterns are included.
+     */
     func diagnostics()  -> Diagnostics
     
+    /**
+     * Configured capture UTF-8 byte budget; remains readable after shutdown.
+     */
     func maxInputBytes()  -> UInt32
     
+    /**
+     * Once polled, closes admission, cancels unfinished work, revokes artifact
+     * reads, and awaits worker exit. Idempotent; existing completed metadata is
+     * retained until job release. Host-owned copies are outside SDK control.
+     */
     func shutdown() async 
     
+    /**
+     * Admits a job before completion; deadline includes queue wait. Snapshots
+     * must belong to this engine and be unreleased. Policies may be shared.
+     * Busy means a full queue; ResourceLimit means 64 unreleased jobs. Closed,
+     * InvalidReference, and ReleasedReference reject unusable captures.
+     */
     func startText(snapshot: TextSnapshot, policy: ValidatedPolicy) throws  -> EvaluationHandle
     
+    /**
+     * Validates 1–64 rules and shared custom-regex budgets. Invalid configuration
+     * yields InvalidPolicy/InvalidRegex; observing shutdown first yields Closed.
+     * Labels/patterns/allowlists are caller data and are not diagnostic-safe.
+     */
     func validatePolicy(policy: Policy) throws  -> ValidatedPolicy
     
 }
+/**
+ * Bounded local engine with one worker. Await shutdown for worker exit;
+ * disposing a language wrapper alone is not a wait for shutdown.
+ */
 open class GuardEngine: GuardEngineProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -848,6 +942,10 @@ open class GuardEngine: GuardEngineProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_ondevice_guard_fn_clone_guardengine(self.handle, $0) }
     }
+    /**
+     * Starts one worker with validated limits; None selects core defaults.
+     * Invalid bounds yield InvalidConfiguration; startup can yield InternalFailure.
+     */
 public convenience init(limits: Limits?)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeGuardError_lift) {
@@ -871,6 +969,9 @@ public convenience init(limits: Limits?)throws  {
     
 
     
+    /**
+     * Fixed supported checks and explicit IBAN subset; readable after shutdown.
+     */
 open func capabilities() -> Capabilities  {
     return try!  FfiConverterTypeCapabilities_lift(try! rustCall() {
         uniffiCallStatus in
@@ -880,6 +981,11 @@ open func capabilities() -> Capabilities  {
 })
 }
     
+    /**
+     * Converts well-formed UTF-16 and captures a UTF-8 copy within the byte budget.
+     * Too many code units or converted bytes yield InputTooLarge; unpaired
+     * surrogates yield InvalidEncoding. Host adapters should bound before FFI conversion.
+     */
 open func captureUtf16(input: [UInt16])throws  -> TextSnapshot  {
     return try  FfiConverterTypeTextSnapshot_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
         uniffiCallStatus in
@@ -890,6 +996,11 @@ open func captureUtf16(input: [UInt16])throws  -> TextSnapshot  {
 })
 }
     
+    /**
+     * Checks UTF-8 encoding and the input byte budget, then captures a copy.
+     * Preflight InvalidEncoding/InputTooLarge can precede the Closed check.
+     * ResourceLimit covers retained original allocation and byte quotas.
+     */
 open func captureUtf8(input: Data)throws  -> TextSnapshot  {
     return try  FfiConverterTypeTextSnapshot_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
         uniffiCallStatus in
@@ -900,6 +1011,10 @@ open func captureUtf8(input: Data)throws  -> TextSnapshot  {
 })
 }
     
+    /**
+     * Samples aggregate counters and fixed identifiers, including after shutdown.
+     * No input, hashes, snapshot IDs, policy/rule labels, or patterns are included.
+     */
 open func diagnostics() -> Diagnostics  {
     return try!  FfiConverterTypeDiagnostics_lift(try! rustCall() {
         uniffiCallStatus in
@@ -909,6 +1024,9 @@ open func diagnostics() -> Diagnostics  {
 })
 }
     
+    /**
+     * Configured capture UTF-8 byte budget; remains readable after shutdown.
+     */
 open func maxInputBytes() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -918,6 +1036,11 @@ open func maxInputBytes() -> UInt32  {
 })
 }
     
+    /**
+     * Once polled, closes admission, cancels unfinished work, revokes artifact
+     * reads, and awaits worker exit. Idempotent; existing completed metadata is
+     * retained until job release. Host-owned copies are outside SDK control.
+     */
 open func shutdown()async   {
     return
         try!  await uniffiRustCallAsync(
@@ -935,6 +1058,12 @@ open func shutdown()async   {
         )
 }
     
+    /**
+     * Admits a job before completion; deadline includes queue wait. Snapshots
+     * must belong to this engine and be unreleased. Policies may be shared.
+     * Busy means a full queue; ResourceLimit means 64 unreleased jobs. Closed,
+     * InvalidReference, and ReleasedReference reject unusable captures.
+     */
 open func startText(snapshot: TextSnapshot, policy: ValidatedPolicy)throws  -> EvaluationHandle  {
     return try  FfiConverterTypeEvaluationHandle_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
         uniffiCallStatus in
@@ -946,6 +1075,11 @@ open func startText(snapshot: TextSnapshot, policy: ValidatedPolicy)throws  -> E
 })
 }
     
+    /**
+     * Validates 1–64 rules and shared custom-regex budgets. Invalid configuration
+     * yields InvalidPolicy/InvalidRegex; observing shutdown first yields Closed.
+     * Labels/patterns/allowlists are caller data and are not diagnostic-safe.
+     */
 open func validatePolicy(policy: Policy)throws  -> ValidatedPolicy  {
     return try  FfiConverterTypeValidatedPolicy_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
         uniffiCallStatus in
@@ -1006,13 +1140,28 @@ public func FfiConverterTypeGuardEngine_lift(_ handle: UInt64) throws -> GuardEn
 
 
 
+/**
+ * Immutable engine-owned captured text. Explicit release prevents new jobs;
+ * already-admitted jobs retain their own input reference until worker cleanup.
+ */
 public protocol TextSnapshotProtocol: AnyObject, Sendable {
     
+    /**
+     * Random content-independent reference identifier.
+     */
     func id()  -> String
     
+    /**
+     * Idempotently invalidates this snapshot for new jobs. Admitted jobs can
+     * retain its original allocation until their cooperative worker cleanup.
+     */
     func release() 
     
 }
+/**
+ * Immutable engine-owned captured text. Explicit release prevents new jobs;
+ * already-admitted jobs retain their own input reference until worker cleanup.
+ */
 open class TextSnapshot: TextSnapshotProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -1066,6 +1215,9 @@ open class TextSnapshot: TextSnapshotProtocol, @unchecked Sendable {
     
 
     
+    /**
+     * Random content-independent reference identifier.
+     */
 open func id() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -1075,6 +1227,10 @@ open func id() -> String  {
 })
 }
     
+    /**
+     * Idempotently invalidates this snapshot for new jobs. Admitted jobs can
+     * retain its original allocation until their cooperative worker cleanup.
+     */
 open func release()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_ondevice_guard_fn_method_textsnapshot_release(
@@ -1133,9 +1289,17 @@ public func FfiConverterTypeTextSnapshot_lift(_ handle: UInt64) throws -> TextSn
 
 
 
+/**
+ * Shareable immutable policy validated and compiled by the core.
+ * It owns no snapshot text; dispose its language wrapper when no longer needed.
+ */
 public protocol ValidatedPolicyProtocol: AnyObject, Sendable {
     
 }
+/**
+ * Shareable immutable policy validated and compiled by the core.
+ * It owns no snapshot text; dispose its language wrapper when no longer needed.
+ */
 open class ValidatedPolicy: ValidatedPolicyProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -1237,20 +1401,77 @@ public func FfiConverterTypeValidatedPolicy_lift(_ handle: UInt64) throws -> Val
 
 
 
+/**
+ * Fixed capability declaration for this implementation; not an accuracy claim.
+ */
 public struct Capabilities: Equatable, Hashable {
+    /**
+     * Metadata schema version, currently 1.
+     */
     public var schemaVersion: UInt32
+    /**
+     * Version of the compiled Rust core.
+     */
     public var coreVersion: String
+    /**
+     * Fixed execution profile, currently strictLocal.
+     */
     public var profile: String
+    /**
+     * Supported detector kinds; custom rules require their own patterns.
+     */
     public var detectors: [Detector]
+    /**
+     * Declared IBAN country subset.
+     */
     public var ibanCountries: [String]
+    /**
+     * Whether model-based detection is implemented (false).
+     */
     public var models: Bool
+    /**
+     * Whether OCR is implemented (false).
+     */
     public var ocr: Bool
+    /**
+     * Whether image inputs are implemented (false).
+     */
     public var images: Bool
+    /**
+     * Whether streaming inputs are implemented (false).
+     */
     public var streaming: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(schemaVersion: UInt32, coreVersion: String, profile: String, detectors: [Detector], ibanCountries: [String], models: Bool, ocr: Bool, images: Bool, streaming: Bool) {
+    public init(
+        /**
+         * Metadata schema version, currently 1.
+         */schemaVersion: UInt32, 
+        /**
+         * Version of the compiled Rust core.
+         */coreVersion: String, 
+        /**
+         * Fixed execution profile, currently strictLocal.
+         */profile: String, 
+        /**
+         * Supported detector kinds; custom rules require their own patterns.
+         */detectors: [Detector], 
+        /**
+         * Declared IBAN country subset.
+         */ibanCountries: [String], 
+        /**
+         * Whether model-based detection is implemented (false).
+         */models: Bool, 
+        /**
+         * Whether OCR is implemented (false).
+         */ocr: Bool, 
+        /**
+         * Whether image inputs are implemented (false).
+         */images: Bool, 
+        /**
+         * Whether streaming inputs are implemented (false).
+         */streaming: Bool) {
         self.schemaVersion = schemaVersion
         self.coreVersion = coreVersion
         self.profile = profile
@@ -1319,17 +1540,56 @@ public func FfiConverterTypeCapabilities_lift(_ buf: RustBuffer) throws -> Capab
 }
 
 
+/**
+ * Coverage for one selected rule, including content-free unavailability reasons.
+ */
 public struct Coverage: Equatable, Hashable {
+    /**
+     * Caller-supplied rule identifier, echoed unchanged.
+     */
     public var ruleId: String
+    /**
+     * Selected detector kind.
+     */
     public var detector: Detector
+    /**
+     * Whether unavailability must make overall required coverage incomplete.
+     */
     public var required: Bool
+    /**
+     * Completion state of this rule.
+     */
     public var state: CoverageState
+    /**
+     * Original bytes processed; zero when complete coverage is unavailable.
+     */
     public var processedUtf8Bytes: UInt32
+    /**
+     * Fixed content-free reason token when unavailable; otherwise None.
+     */
     public var reason: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(ruleId: String, detector: Detector, required: Bool, state: CoverageState, processedUtf8Bytes: UInt32, reason: String?) {
+    public init(
+        /**
+         * Caller-supplied rule identifier, echoed unchanged.
+         */ruleId: String, 
+        /**
+         * Selected detector kind.
+         */detector: Detector, 
+        /**
+         * Whether unavailability must make overall required coverage incomplete.
+         */required: Bool, 
+        /**
+         * Completion state of this rule.
+         */state: CoverageState, 
+        /**
+         * Original bytes processed; zero when complete coverage is unavailable.
+         */processedUtf8Bytes: UInt32, 
+        /**
+         * Fixed content-free reason token when unavailable; otherwise None.
+         */reason: String?) {
         self.ruleId = ruleId
         self.detector = detector
         self.required = required
@@ -1389,19 +1649,71 @@ public func FfiConverterTypeCoverage_lift(_ buf: RustBuffer) throws -> Coverage 
 }
 
 
+/**
+ * Aggregate diagnostics without input, input hashes, snapshot IDs, policy labels,
+ * patterns, or matched values. Counters are sampled and need not form one atomic snapshot.
+ */
 public struct Diagnostics: Equatable, Hashable {
+    /**
+     * Diagnostics schema version, currently 1.
+     */
     public var schemaVersion: UInt32
+    /**
+     * Version of the compiled core.
+     */
     public var coreVersion: String
+    /**
+     * Fixed execution profile, currently strictLocal.
+     */
     public var profile: String
+    /**
+     * Worker-dequeued evaluations, including canceled/released jobs.
+     */
     public var completedEvaluations: UInt64
+    /**
+     * Aggregate measured execution microseconds, excluding queue wait.
+     */
     public var totalExecutionMicros: UInt64
+    /**
+     * Bytes in retained original allocations, including job-held captures.
+     */
     public var retainedInputBytes: UInt64
+    /**
+     * Retained original allocations, including job-held captures.
+     */
     public var retainedSnapshots: UInt64
+    /**
+     * Whether admission is closed; does not by itself imply worker exit.
+     */
     public var closing: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(schemaVersion: UInt32, coreVersion: String, profile: String, completedEvaluations: UInt64, totalExecutionMicros: UInt64, retainedInputBytes: UInt64, retainedSnapshots: UInt64, closing: Bool) {
+    public init(
+        /**
+         * Diagnostics schema version, currently 1.
+         */schemaVersion: UInt32, 
+        /**
+         * Version of the compiled core.
+         */coreVersion: String, 
+        /**
+         * Fixed execution profile, currently strictLocal.
+         */profile: String, 
+        /**
+         * Worker-dequeued evaluations, including canceled/released jobs.
+         */completedEvaluations: UInt64, 
+        /**
+         * Aggregate measured execution microseconds, excluding queue wait.
+         */totalExecutionMicros: UInt64, 
+        /**
+         * Bytes in retained original allocations, including job-held captures.
+         */retainedInputBytes: UInt64, 
+        /**
+         * Retained original allocations, including job-held captures.
+         */retainedSnapshots: UInt64, 
+        /**
+         * Whether admission is closed; does not by itself imply worker exit.
+         */closing: Bool) {
         self.schemaVersion = schemaVersion
         self.coreVersion = coreVersion
         self.profile = profile
@@ -1467,21 +1779,85 @@ public func FfiConverterTypeDiagnostics_lift(_ buf: RustBuffer) throws -> Diagno
 }
 
 
+/**
+ * Shared terminal metadata. Policy/rule labels are caller-controlled and can
+ * contain caller data; this record is not the aggregate-only diagnostics API.
+ */
 public struct EvaluationResult: Equatable, Hashable {
+    /**
+     * Random content-independent evaluation identifier.
+     */
     public var evaluationId: String
+    /**
+     * Random identifier binding this result to the captured immutable input.
+     */
     public var snapshotId: String
+    /**
+     * Caller-supplied policy identifier.
+     */
     public var policyId: String
+    /**
+     * Caller-supplied policy version.
+     */
     public var policyVersion: String
+    /**
+     * Terminal required-coverage state.
+     */
     public var status: Status
+    /**
+     * Strongest decision after match and unavailability fallbacks.
+     */
     public var action: Action
+    /**
+     * Candidate metadata sorted by original byte range and rule identifier.
+     */
     public var findings: [Finding]
+    /**
+     * One entry per selected rule, in policy order.
+     */
     public var coverage: [Coverage]
+    /**
+     * Fixed content-free reason tokens; may repeat across rules.
+     */
     public var warnings: [String]
+    /**
+     * Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
+     */
     public var elapsedMicros: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(evaluationId: String, snapshotId: String, policyId: String, policyVersion: String, status: Status, action: Action, findings: [Finding], coverage: [Coverage], warnings: [String], elapsedMicros: UInt64) {
+    public init(
+        /**
+         * Random content-independent evaluation identifier.
+         */evaluationId: String, 
+        /**
+         * Random identifier binding this result to the captured immutable input.
+         */snapshotId: String, 
+        /**
+         * Caller-supplied policy identifier.
+         */policyId: String, 
+        /**
+         * Caller-supplied policy version.
+         */policyVersion: String, 
+        /**
+         * Terminal required-coverage state.
+         */status: Status, 
+        /**
+         * Strongest decision after match and unavailability fallbacks.
+         */action: Action, 
+        /**
+         * Candidate metadata sorted by original byte range and rule identifier.
+         */findings: [Finding], 
+        /**
+         * One entry per selected rule, in policy order.
+         */coverage: [Coverage], 
+        /**
+         * Fixed content-free reason tokens; may repeat across rules.
+         */warnings: [String], 
+        /**
+         * Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
+         */elapsedMicros: UInt64) {
         self.evaluationId = evaluationId
         self.snapshotId = snapshotId
         self.policyId = policyId
@@ -1553,19 +1929,71 @@ public func FfiConverterTypeEvaluationResult_lift(_ buf: RustBuffer) throws -> E
 }
 
 
+/**
+ * A candidate span in the immutable original input. Ranges are half-open and
+ * conservatively expanded to extended grapheme boundaries. No matched text is copied.
+ */
 public struct Finding: Equatable, Hashable {
+    /**
+     * Inclusive original UTF-8 byte offset.
+     */
     public var startUtf8: UInt32
+    /**
+     * Exclusive original UTF-8 byte offset.
+     */
     public var endUtf8: UInt32
+    /**
+     * Inclusive original UTF-16 code-unit offset.
+     */
     public var startUtf16: UInt32
+    /**
+     * Exclusive original UTF-16 code-unit offset.
+     */
     public var endUtf16: UInt32
+    /**
+     * Selected detector kind.
+     */
     public var detector: Detector
+    /**
+     * Caller-supplied rule identifier, echoed unchanged.
+     */
     public var ruleId: String
+    /**
+     * Fixed detector category; does not contain matched text.
+     */
     public var category: String
+    /**
+     * Fixed evidence label, currently deterministicPattern.
+     */
     public var evidence: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(startUtf8: UInt32, endUtf8: UInt32, startUtf16: UInt32, endUtf16: UInt32, detector: Detector, ruleId: String, category: String, evidence: String) {
+    public init(
+        /**
+         * Inclusive original UTF-8 byte offset.
+         */startUtf8: UInt32, 
+        /**
+         * Exclusive original UTF-8 byte offset.
+         */endUtf8: UInt32, 
+        /**
+         * Inclusive original UTF-16 code-unit offset.
+         */startUtf16: UInt32, 
+        /**
+         * Exclusive original UTF-16 code-unit offset.
+         */endUtf16: UInt32, 
+        /**
+         * Selected detector kind.
+         */detector: Detector, 
+        /**
+         * Caller-supplied rule identifier, echoed unchanged.
+         */ruleId: String, 
+        /**
+         * Fixed detector category; does not contain matched text.
+         */category: String, 
+        /**
+         * Fixed evidence label, currently deterministicPattern.
+         */evidence: String) {
         self.startUtf8 = startUtf8
         self.endUtf8 = endUtf8
         self.startUtf16 = startUtf16
@@ -1631,18 +2059,64 @@ public func FfiConverterTypeFinding_lift(_ buf: RustBuffer) throws -> Finding {
 }
 
 
+/**
+ * Per-engine resource budgets. These bound admission and cooperative work, not
+ * total process memory, FFI/caller copies, or hard real-time execution.
+ */
 public struct Limits: Equatable, Hashable {
+    /**
+     * Maximum captured UTF-8 bytes: 1–1,048,576; default 262,144.
+     */
     public var maxInputBytes: UInt32
+    /**
+     * Normalized UTF-8 bytes: at least max_input_bytes, at most 4,194,304; default 1,048,576.
+     */
     public var maxNormalizedBytes: UInt32
+    /**
+     * Total findings per evaluation: 1–16,384; default 4,096.
+     */
     public var maxFindings: UInt32
+    /**
+     * Retained original allocations, including job-held snapshots: 1–64; default 8.
+     */
     public var maxSnapshots: UInt32
+    /**
+     * Retained original UTF-8 bytes: at least max_input_bytes, at most 16,777,216; default 1,048,576.
+     */
     public var maxRetainedBytes: UInt32
+    /**
+     * Waiting jobs in addition to one active worker job: 1–32; default 4.
+     */
     public var maxQueuedJobs: UInt32
+    /**
+     * Cooperative deadline including queue wait: 1–60,000 milliseconds; default 1,000.
+     */
     public var deadlineMs: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(maxInputBytes: UInt32, maxNormalizedBytes: UInt32, maxFindings: UInt32, maxSnapshots: UInt32, maxRetainedBytes: UInt32, maxQueuedJobs: UInt32, deadlineMs: UInt32) {
+    public init(
+        /**
+         * Maximum captured UTF-8 bytes: 1–1,048,576; default 262,144.
+         */maxInputBytes: UInt32, 
+        /**
+         * Normalized UTF-8 bytes: at least max_input_bytes, at most 4,194,304; default 1,048,576.
+         */maxNormalizedBytes: UInt32, 
+        /**
+         * Total findings per evaluation: 1–16,384; default 4,096.
+         */maxFindings: UInt32, 
+        /**
+         * Retained original allocations, including job-held snapshots: 1–64; default 8.
+         */maxSnapshots: UInt32, 
+        /**
+         * Retained original UTF-8 bytes: at least max_input_bytes, at most 16,777,216; default 1,048,576.
+         */maxRetainedBytes: UInt32, 
+        /**
+         * Waiting jobs in addition to one active worker job: 1–32; default 4.
+         */maxQueuedJobs: UInt32, 
+        /**
+         * Cooperative deadline including queue wait: 1–60,000 milliseconds; default 1,000.
+         */deadlineMs: UInt32) {
         self.maxInputBytes = maxInputBytes
         self.maxNormalizedBytes = maxNormalizedBytes
         self.maxFindings = maxFindings
@@ -1705,14 +2179,35 @@ public func FfiConverterTypeLimits_lift(_ buf: RustBuffer) throws -> Limits {
 }
 
 
+/**
+ * Ordered rule specification with caller-defined identifiers; validate before admission.
+ */
 public struct Policy: Equatable, Hashable {
+    /**
+     * Caller-supplied identifier: 1–128 UTF-8 bytes; echoed unchanged in results.
+     */
     public var id: String
+    /**
+     * Caller-supplied version: 1–64 UTF-8 bytes; echoed unchanged in results.
+     */
     public var version: String
+    /**
+     * Rules in evaluation order; an earlier blocking match skips later scans.
+     */
     public var rules: [Rule]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, version: String, rules: [Rule]) {
+    public init(
+        /**
+         * Caller-supplied identifier: 1–128 UTF-8 bytes; echoed unchanged in results.
+         */id: String, 
+        /**
+         * Caller-supplied version: 1–64 UTF-8 bytes; echoed unchanged in results.
+         */version: String, 
+        /**
+         * Rules in evaluation order; an earlier blocking match skips later scans.
+         */rules: [Rule]) {
         self.id = id
         self.version = version
         self.rules = rules
@@ -1763,18 +2258,67 @@ public func FfiConverterTypePolicy_lift(_ buf: RustBuffer) throws -> Policy {
 }
 
 
+/**
+ * One rule specification. Validation rejects incompatible fields and unsafe fallbacks.
+ */
 public struct Rule: Equatable, Hashable {
+    /**
+     * Caller-supplied identifier: 1–128 UTF-8 bytes; echoed unchanged in results.
+     */
     public var id: String
+    /**
+     * Selected detector kind.
+     */
     public var detector: Detector
+    /**
+     * Whether unavailability must make overall required coverage incomplete.
+     */
     public var required: Bool
+    /**
+     * Match decision; validation accepts warn, redact, or block.
+     */
     public var onMatch: Action
+    /**
+     * Explicit fallback when the selected scan cannot complete.
+     */
     public var onUnavailable: Unavailable
+    /**
+     * Required only for customRegex; scans original text and must have positive minimum width.
+     */
     public var pattern: String?
+    /**
+     * Exact, case-sensitive detector-view matches scoped to this rule. Identifier terms must
+     * already be normalized; separators remain significant. Each term is 1–4,096
+     * UTF-8 bytes, with at most 64 terms per rule and 256 KiB total per policy.
+     */
     public var allowlist: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, detector: Detector, required: Bool, onMatch: Action, onUnavailable: Unavailable, pattern: String?, allowlist: [String]) {
+    public init(
+        /**
+         * Caller-supplied identifier: 1–128 UTF-8 bytes; echoed unchanged in results.
+         */id: String, 
+        /**
+         * Selected detector kind.
+         */detector: Detector, 
+        /**
+         * Whether unavailability must make overall required coverage incomplete.
+         */required: Bool, 
+        /**
+         * Match decision; validation accepts warn, redact, or block.
+         */onMatch: Action, 
+        /**
+         * Explicit fallback when the selected scan cannot complete.
+         */onUnavailable: Unavailable, 
+        /**
+         * Required only for customRegex; scans original text and must have positive minimum width.
+         */pattern: String?, 
+        /**
+         * Exact, case-sensitive detector-view matches scoped to this rule. Identifier terms must
+         * already be normalized; separators remain significant. Each term is 1–4,096
+         * UTF-8 bytes, with at most 64 terms per rule and 256 KiB total per policy.
+         */allowlist: [String]) {
         self.id = id
         self.detector = detector
         self.required = required
@@ -1837,13 +2381,32 @@ public func FfiConverterTypeRule_lift(_ buf: RustBuffer) throws -> Rule {
 }
 
 
+/**
+ * A policy decision, combined by precedence: block, needsReview, redact, warn, allow.
+ * A decision is not approval to transmit input; callers must handle status and coverage too.
+ */
 
 public enum Action: Equatable, Hashable {
     
+    /**
+     * No configured rule requested a stronger decision.
+     */
     case allow
+    /**
+     * A configured match or optional unavailability requested warning handling.
+     */
     case warn
+    /**
+     * A transformed copy is available only when status is also complete.
+     */
     case redact
+    /**
+     * Automated release is withheld pending application review.
+     */
     case needsReview
+    /**
+     * A rule requires the application to block the content.
+     */
     case block
 
 
@@ -1924,10 +2487,19 @@ public func FfiConverterTypeAction_lift(_ buf: RustBuffer) throws -> Action {
 
 
 
+/**
+ * Outcome of competing with terminal publication. Repeated cancellation is safe.
+ */
 
 public enum CancelAck: Equatable, Hashable {
     
+    /**
+     * Cancellation published the terminal canceled result.
+     */
     case requested
+    /**
+     * A terminal result or explicit release already won.
+     */
     case alreadyTerminal
 
 
@@ -1990,13 +2562,31 @@ public func FfiConverterTypeCancelAck_lift(_ buf: RustBuffer) throws -> CancelAc
 
 
 
+/**
+ * Whether a selected rule completed or why its coverage is unavailable.
+ */
 
 public enum CoverageState: Equatable, Hashable {
     
+    /**
+     * The rule scanned the full input within its configured bounds.
+     */
     case completed
+    /**
+     * An earlier blocking match short-circuited this rule.
+     */
     case skipped
+    /**
+     * A resource budget, interruption, or deadline prevented completion.
+     */
     case limitExceeded
+    /**
+     * The supported private-key structure was malformed or unterminated.
+     */
     case failed
+    /**
+     * The evaluation was canceled before this rule completed.
+     */
     case canceled
 
 
@@ -2077,14 +2667,35 @@ public func FfiConverterTypeCoverageState_lift(_ buf: RustBuffer) throws -> Cove
 
 
 
+/**
+ * Supported deterministic candidate checks; none verifies issuance or account existence.
+ */
 
 public enum Detector: Equatable, Hashable {
     
+    /**
+     * Nonzero normalized 13–19 digit candidates passing the Luhn checksum.
+     */
     case paymentCard
+    /**
+     * Normalized IBAN length/checksum checks for the declared country subset.
+     */
     case iban
+    /**
+     * Normalized formatted or explicitly labeled US SSN structures.
+     */
     case usSsn
+    /**
+     * Selected case-sensitive GitHub PAT shapes in original text.
+     */
     case githubPat
+    /**
+     * Supported PEM private-key headers, matching footers, and base64-shaped bodies.
+     */
     case privateKey
+    /**
+     * A bounded Rust regex scanning original text without normalization.
+     */
     case customRegex
 
 
@@ -2171,23 +2782,65 @@ public func FfiConverterTypeDetector_lift(_ buf: RustBuffer) throws -> Detector 
 
 
 
+/**
+ * Content-free admission, reference, and artifact errors. Errors never include input or compiler text.
+ */
 public 
 enum GuardError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
+    /**
+     * Engine limits violate a supported bound or cross-field constraint.
+     */
     case InvalidConfiguration
+    /**
+     * Policy structure, labels, allowlists, or fallback combinations are invalid.
+     */
     case InvalidPolicy
+    /**
+     * Custom regex syntax, width, or compilation budgets are unsupported.
+     */
     case InvalidRegex
+    /**
+     * The requested capability is not supported.
+     */
     case UnsupportedCapability
+    /**
+     * Input is malformed UTF-8 or contains unpaired UTF-16 surrogates.
+     */
     case InvalidEncoding
+    /**
+     * Input exceeds the configured capture byte budget.
+     */
     case InputTooLarge
+    /**
+     * Retained input, snapshot, handle, or live result-waiter quota is exhausted.
+     */
     case ResourceLimit
+    /**
+     * The bounded worker queue is full; no evaluation was admitted.
+     */
     case Busy
+    /**
+     * Engine shutdown has started or its owner no longer exists.
+     */
     case Closed
+    /**
+     * The snapshot belongs to a different engine.
+     */
     case InvalidReference
+    /**
+     * The referenced snapshot or evaluation was explicitly released.
+     */
     case ReleasedReference
+    /**
+     * No complete/redact artifact exists yet or for this terminal decision.
+     */
     case ArtifactUnavailable
+    /**
+     * Engine initialization could not complete.
+     */
     case InternalFailure
 
     
@@ -2314,12 +2967,28 @@ public func FfiConverterTypeGuardError_lift(_ buf: RustBuffer) throws -> GuardEr
 }
 
 
+/**
+ * Terminal evaluation state. Complete describes required rule coverage, not the
+ * absence of all sensitive information or credential validity.
+ */
 
 public enum Status: Equatable, Hashable {
     
+    /**
+     * Every required rule completed; optional rules may still have warnings.
+     */
     case complete
+    /**
+     * At least one required rule or final deadline check was unavailable.
+     */
     case incomplete
+    /**
+     * Explicit cancellation won the terminal-result race.
+     */
     case canceled
+    /**
+     * An internal failure prevented evaluation.
+     */
     case failed
 
 
@@ -2394,11 +3063,23 @@ public func FfiConverterTypeStatus_lift(_ buf: RustBuffer) throws -> Status {
 
 
 
+/**
+ * Policy fallback when a rule cannot complete; required rules cannot record only a warning.
+ */
 
 public enum Unavailable: Equatable, Hashable {
     
+    /**
+     * Escalates to warn for an optional unavailable rule.
+     */
     case recordWarning
+    /**
+     * Escalates to needsReview when this rule is unavailable.
+     */
     case needsReview
+    /**
+     * Escalates to block when this rule is unavailable.
+     */
     case block
 
 
@@ -2711,6 +3392,10 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
         print("uniffiFutureContinuationCallback invalid handle")
     }
 }
+/**
+ * Returns the five required built-in rules with redact-on-match and
+ * needsReview-on-unavailability. Custom regexes are opt-in.
+ */
 public func defaultPolicy() -> Policy  {
     return try!  FfiConverterTypePolicy_lift(try! rustCall() {
         uniffiCallStatus in
@@ -2734,55 +3419,55 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_ondevice_guard_checksum_func_default_policy() != 12866) {
+    if (uniffi_ondevice_guard_checksum_func_default_policy() != 62662) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() != 2676) {
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() != 7233) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_id() != 1441) {
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_id() != 7268) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_read_redacted_text() != 57599) {
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_read_redacted_text() != 31695) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_release() != 33429) {
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_release() != 16202) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_result() != 65131) {
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_result() != 43984) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_capabilities() != 16781) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_capabilities() != 8834) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_capture_utf16() != 40512) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_capture_utf16() != 33078) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_capture_utf8() != 26388) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_capture_utf8() != 59288) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() != 43696) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() != 60859) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() != 59715) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() != 7358) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_shutdown() != 35027) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_shutdown() != 23380) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_start_text() != 62868) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_start_text() != 9812) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() != 53469) {
+    if (uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() != 52571) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_textsnapshot_id() != 33454) {
+    if (uniffi_ondevice_guard_checksum_method_textsnapshot_id() != 12762) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_method_textsnapshot_release() != 30454) {
+    if (uniffi_ondevice_guard_checksum_method_textsnapshot_release() != 58998) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_ondevice_guard_checksum_constructor_guardengine_new() != 17201) {
+    if (uniffi_ondevice_guard_checksum_constructor_guardengine_new() != 5694) {
         return InitializationResult.apiChecksumMismatch
     }
 

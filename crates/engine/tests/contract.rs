@@ -251,13 +251,25 @@ fn snapshot_is_immutable_and_diagnostics_are_content_free() {
     let mut input = String::from("4111111111111111");
     let s = e.capture_text(&input).unwrap();
     input.clear();
+    let mut policy = Policy {
+        id: "synthetic-policy-label".into(),
+        version: "synthetic-version-label".into(),
+        ..Policy::default()
+    };
+    policy.rules[0].id = "synthetic-rule-label".into();
     let j = e
-        .start_text(&s, e.validate_policy(Policy::default()).unwrap())
+        .start_text(&s, e.validate_policy(policy).unwrap())
         .unwrap();
-    assert_eq!(wait(j.completion()).unwrap().findings.len(), 1);
+    let result = wait(j.completion()).unwrap();
+    assert_eq!(result.findings.len(), 1);
+    // Results deliberately echo caller labels; diagnostics must not copy them.
+    assert_eq!(result.policy_id, "synthetic-policy-label");
+    assert_eq!(result.policy_version, "synthetic-version-label");
+    assert_eq!(result.findings[0].rule_id, "synthetic-rule-label");
     let json = serde_json::to_string(&e.diagnostics()).unwrap();
     assert!(!json.contains("4111"));
     assert!(!json.contains(s.id()));
+    assert!(!json.contains("synthetic-"));
     wait(e.close());
     assert_eq!(j.read_redacted_text().unwrap_err(), Error::Closed);
     assert!(matches!(e.capture_text("x"), Err(Error::Closed)));
@@ -347,4 +359,53 @@ fn retained_jobs_are_bounded_and_release_restores_admission() {
     let j = e.start_text(&s, p).unwrap();
     assert_eq!(wait(j.completion()).unwrap().status, Status::Complete);
     wait(e.close());
+}
+
+#[test]
+fn many_original_findings_preserve_unicode_offsets_and_untouched_text() {
+    let engine = GuardEngine::new(Limits {
+        // The assertion concerns exact behavior, not producer-host scheduling.
+        deadline_ms: 60_000,
+        ..Limits::default()
+    })
+    .unwrap();
+    let prefix = format!("😀{} ", "x".repeat(65_000));
+    let count = 1024;
+    let input = format!("{prefix}{}", "e\u{301} ".repeat(count));
+    let snapshot = engine.capture_text(&input).unwrap();
+    let policy = engine
+        .validate_policy(Policy {
+            id: "manyOriginalFindings".into(),
+            version: "1".into(),
+            rules: vec![Rule {
+                id: "custom".into(),
+                detector: Detector::CustomRegex,
+                required: true,
+                on_match: Action::Redact,
+                on_unavailable: Unavailable::NeedsReview,
+                pattern: Some("e".into()),
+                allowlist: vec![],
+            }],
+        })
+        .unwrap();
+    let job = engine.start_text(&snapshot, policy).unwrap();
+    let result = wait(job.completion()).unwrap();
+    assert_eq!(result.status, Status::Complete);
+    assert_eq!(result.findings.len(), count);
+    for (index, finding) in result.findings.iter().enumerate() {
+        assert_eq!(finding.start_utf8 as usize, prefix.len() + 4 * index);
+        assert_eq!(finding.end_utf8 - finding.start_utf8, 3);
+        assert_eq!(
+            finding.start_utf16 as usize,
+            prefix.encode_utf16().count() + 3 * index
+        );
+        assert_eq!(finding.end_utf16 - finding.start_utf16, 2);
+    }
+    assert_eq!(
+        job.read_redacted_text().unwrap(),
+        format!("{prefix}{}", "[REDACTED_CUSTOM] ".repeat(count))
+    );
+    job.release();
+    snapshot.release();
+    wait(engine.close());
 }

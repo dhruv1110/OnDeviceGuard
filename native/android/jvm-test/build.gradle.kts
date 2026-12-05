@@ -2,6 +2,10 @@ plugins { id("org.jetbrains.kotlin.jvm") }
 kotlin { jvmToolchain(21) }
 sourceSets.main { kotlin.srcDir("../../../generated/io") }
 sourceSets.main { kotlin.srcDir("../shared/src/main/kotlin") }
+// Exercise the bridge's ownership helper without Flutter or an Android runtime.
+sourceSets.main {
+    kotlin.srcDir("../../../packages/ondevice_guard/android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/lifecycle")
+}
 dependencies {
     implementation("net.java.dev.jna:jna:5.19.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

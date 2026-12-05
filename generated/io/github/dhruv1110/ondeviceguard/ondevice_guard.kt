@@ -964,55 +964,55 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_ondevice_guard_checksum_func_default_policy() and 0xFFFF) != 12866) {
+    if ((lib.uniffi_ondevice_guard_checksum_func_default_policy() and 0xFFFF) != 62662) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() and 0xFFFF) != 2676) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() and 0xFFFF) != 7233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_id() and 0xFFFF) != 1441) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_id() and 0xFFFF) != 7268) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_read_redacted_text() and 0xFFFF) != 57599) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_read_redacted_text() and 0xFFFF) != 31695) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_release() and 0xFFFF) != 33429) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_release() and 0xFFFF) != 16202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_result() and 0xFFFF) != 65131) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_result() and 0xFFFF) != 43984) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capabilities() and 0xFFFF) != 16781) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capabilities() and 0xFFFF) != 8834) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capture_utf16() and 0xFFFF) != 40512) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capture_utf16() and 0xFFFF) != 33078) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capture_utf8() and 0xFFFF) != 26388) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capture_utf8() and 0xFFFF) != 59288) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() and 0xFFFF) != 43696) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() and 0xFFFF) != 60859) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() and 0xFFFF) != 59715) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() and 0xFFFF) != 7358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_shutdown() and 0xFFFF) != 35027) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_shutdown() and 0xFFFF) != 23380) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_start_text() and 0xFFFF) != 62868) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_start_text() and 0xFFFF) != 9812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() and 0xFFFF) != 53469) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() and 0xFFFF) != 52571) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_textsnapshot_id() and 0xFFFF) != 33454) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_textsnapshot_id() and 0xFFFF) != 12762) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_method_textsnapshot_release() and 0xFFFF) != 30454) {
+    if ((lib.uniffi_ondevice_guard_checksum_method_textsnapshot_release() and 0xFFFF) != 58998) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_ondevice_guard_checksum_constructor_guardengine_new() and 0xFFFF) != 17201) {
+    if ((lib.uniffi_ondevice_guard_checksum_constructor_guardengine_new() and 0xFFFF) != 5694) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1484,21 +1484,50 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 //
 
 
+/**
+ * Admitted evaluation. Dropping a language task does not guarantee cancellation;
+ * cancel explicitly, await terminal metadata, then release retained resources.
+ */
 public interface EvaluationHandleInterface {
     
+    /**
+     * Competes with terminal publication. Requested publishes canceled metadata
+     * immediately; worker interruption is cooperative. Repeated calls are safe.
+     */
     fun `cancel`(): CancelAck
     
+    /**
+     * Random content-independent reference identifier.
+     */
     fun `id`(): kotlin.String
     
+    /**
+     * Copies the artifact only for complete/redact. Returns ArtifactUnavailable
+     * otherwise, ReleasedReference after release, or Closed after shutdown starts.
+     * The returned host string is outside SDK zeroization and lifetime control.
+     */
     fun `readRedactedText`(): kotlin.String
     
+    /**
+     * Idempotently invalidates future result/artifact reads, cancels unfinished
+     * work, and drops retained metadata/artifacts. Host-owned copies remain.
+     */
     fun `release`()
     
+    /**
+     * Awaits shared terminal metadata. Repeated reads return the same result
+     * until release; at most 64 live pending waits are registered per job.
+     * Task disposal is not cancellation; explicit release yields ReleasedReference.
+     */
     suspend fun `result`(): EvaluationResult
     
     companion object
 }
 
+/**
+ * Admitted evaluation. Dropping a language task does not guarantee cancellation;
+ * cancel explicitly, await terminal metadata, then release retained resources.
+ */
 open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterface
 {
 
@@ -1605,7 +1634,11 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
         }
     }
 
-    override fun `cancel`(): CancelAck {
+    
+    /**
+     * Competes with terminal publication. Requested publishes canceled metadata
+     * immediately; worker interruption is cooperative. Repeated calls are safe.
+     */override fun `cancel`(): CancelAck {
             return FfiConverterTypeCancelAck.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -1618,7 +1651,10 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     }
     
 
-    override fun `id`(): kotlin.String {
+    
+    /**
+     * Random content-independent reference identifier.
+     */override fun `id`(): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -1632,6 +1668,11 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     
 
     
+    /**
+     * Copies the artifact only for complete/redact. Returns ArtifactUnavailable
+     * otherwise, ReleasedReference after release, or Closed after shutdown starts.
+     * The returned host string is outside SDK zeroization and lifetime control.
+     */
     @Throws(GuardException::class)override fun `readRedactedText`(): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -1645,7 +1686,11 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     }
     
 
-    override fun `release`()
+    
+    /**
+     * Idempotently invalidates future result/artifact reads, cancels unfinished
+     * work, and drops retained metadata/artifacts. Host-owned copies remain.
+     */override fun `release`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -1658,6 +1703,11 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     
 
     
+    /**
+     * Awaits shared terminal metadata. Repeated reads return the same result
+     * until release; at most 64 live pending waits are registered per job.
+     * Task disposal is not cancellation; explicit release yields ReleasedReference.
+     */
     @Throws(GuardException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `result`() : EvaluationResult {
@@ -1812,27 +1862,71 @@ public object FfiConverterTypeEvaluationHandle: FfiConverter<EvaluationHandle, L
 //
 
 
+/**
+ * Bounded local engine with one worker. Await shutdown for worker exit;
+ * disposing a language wrapper alone is not a wait for shutdown.
+ */
 public interface GuardEngineInterface {
     
+    /**
+     * Fixed supported checks and explicit IBAN subset; readable after shutdown.
+     */
     fun `capabilities`(): Capabilities
     
+    /**
+     * Converts well-formed UTF-16 and captures a UTF-8 copy within the byte budget.
+     * Too many code units or converted bytes yield InputTooLarge; unpaired
+     * surrogates yield InvalidEncoding. Host adapters should bound before FFI conversion.
+     */
     fun `captureUtf16`(`input`: List<kotlin.UShort>): TextSnapshot
     
+    /**
+     * Checks UTF-8 encoding and the input byte budget, then captures a copy.
+     * Preflight InvalidEncoding/InputTooLarge can precede the Closed check.
+     * ResourceLimit covers retained original allocation and byte quotas.
+     */
     fun `captureUtf8`(`input`: kotlin.ByteArray): TextSnapshot
     
+    /**
+     * Samples aggregate counters and fixed identifiers, including after shutdown.
+     * No input, hashes, snapshot IDs, policy/rule labels, or patterns are included.
+     */
     fun `diagnostics`(): Diagnostics
     
+    /**
+     * Configured capture UTF-8 byte budget; remains readable after shutdown.
+     */
     fun `maxInputBytes`(): kotlin.UInt
     
+    /**
+     * Once polled, closes admission, cancels unfinished work, revokes artifact
+     * reads, and awaits worker exit. Idempotent; existing completed metadata is
+     * retained until job release. Host-owned copies are outside SDK control.
+     */
     suspend fun `shutdown`()
     
+    /**
+     * Admits a job before completion; deadline includes queue wait. Snapshots
+     * must belong to this engine and be unreleased. Policies may be shared.
+     * Busy means a full queue; ResourceLimit means 64 unreleased jobs. Closed,
+     * InvalidReference, and ReleasedReference reject unusable captures.
+     */
     fun `startText`(`snapshot`: TextSnapshot, `policy`: ValidatedPolicy): EvaluationHandle
     
+    /**
+     * Validates 1–64 rules and shared custom-regex budgets. Invalid configuration
+     * yields InvalidPolicy/InvalidRegex; observing shutdown first yields Closed.
+     * Labels/patterns/allowlists are caller data and are not diagnostic-safe.
+     */
     fun `validatePolicy`(`policy`: Policy): ValidatedPolicy
     
     companion object
 }
 
+/**
+ * Bounded local engine with one worker. Await shutdown for worker exit;
+ * disposing a language wrapper alone is not a wait for shutdown.
+ */
 open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
 {
 
@@ -1857,6 +1951,10 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
         this.handle = 0
         this.cleanable = null
     }
+    /**
+     * Starts one worker with validated limits; None selects core defaults.
+     * Invalid bounds yield InvalidConfiguration; startup can yield InternalFailure.
+     */
     constructor(`limits`: Limits?) :
         this(UniffiWithHandle, 
     uniffiRustCallWithError(GuardException) { _status ->
@@ -1948,7 +2046,10 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
         }
     }
 
-    override fun `capabilities`(): Capabilities {
+    
+    /**
+     * Fixed supported checks and explicit IBAN subset; readable after shutdown.
+     */override fun `capabilities`(): Capabilities {
             return FfiConverterTypeCapabilities.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -1962,6 +2063,11 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     
 
     
+    /**
+     * Converts well-formed UTF-16 and captures a UTF-8 copy within the byte budget.
+     * Too many code units or converted bytes yield InputTooLarge; unpaired
+     * surrogates yield InvalidEncoding. Host adapters should bound before FFI conversion.
+     */
     @Throws(GuardException::class)override fun `captureUtf16`(`input`: List<kotlin.UShort>): TextSnapshot {
             return FfiConverterTypeTextSnapshot.lift(
     callWithHandle {
@@ -1977,6 +2083,11 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     
 
     
+    /**
+     * Checks UTF-8 encoding and the input byte budget, then captures a copy.
+     * Preflight InvalidEncoding/InputTooLarge can precede the Closed check.
+     * ResourceLimit covers retained original allocation and byte quotas.
+     */
     @Throws(GuardException::class)override fun `captureUtf8`(`input`: kotlin.ByteArray): TextSnapshot {
             return FfiConverterTypeTextSnapshot.lift(
     callWithHandle {
@@ -1991,7 +2102,11 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     }
     
 
-    override fun `diagnostics`(): Diagnostics {
+    
+    /**
+     * Samples aggregate counters and fixed identifiers, including after shutdown.
+     * No input, hashes, snapshot IDs, policy/rule labels, or patterns are included.
+     */override fun `diagnostics`(): Diagnostics {
             return FfiConverterTypeDiagnostics.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -2004,7 +2119,10 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     }
     
 
-    override fun `maxInputBytes`(): kotlin.UInt {
+    
+    /**
+     * Configured capture UTF-8 byte budget; remains readable after shutdown.
+     */override fun `maxInputBytes`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -2018,6 +2136,11 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     
 
     
+    /**
+     * Once polled, closes admission, cancels unfinished work, revokes artifact
+     * reads, and awaits worker exit. Idempotent; existing completed metadata is
+     * retained until job release. Host-owned copies are outside SDK control.
+     */
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `shutdown`() {
         return uniffiRustCallAsync(
@@ -2039,6 +2162,12 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     }
 
     
+    /**
+     * Admits a job before completion; deadline includes queue wait. Snapshots
+     * must belong to this engine and be unreleased. Policies may be shared.
+     * Busy means a full queue; ResourceLimit means 64 unreleased jobs. Closed,
+     * InvalidReference, and ReleasedReference reject unusable captures.
+     */
     @Throws(GuardException::class)override fun `startText`(`snapshot`: TextSnapshot, `policy`: ValidatedPolicy): EvaluationHandle {
             return FfiConverterTypeEvaluationHandle.lift(
     callWithHandle {
@@ -2055,6 +2184,11 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     
 
     
+    /**
+     * Validates 1–64 rules and shared custom-regex budgets. Invalid configuration
+     * yields InvalidPolicy/InvalidRegex; observing shutdown first yields Closed.
+     * Labels/patterns/allowlists are caller data and are not diagnostic-safe.
+     */
     @Throws(GuardException::class)override fun `validatePolicy`(`policy`: Policy): ValidatedPolicy {
             return FfiConverterTypeValidatedPolicy.lift(
     callWithHandle {
@@ -2203,15 +2337,30 @@ public object FfiConverterTypeGuardEngine: FfiConverter<GuardEngine, Long> {
 //
 
 
+/**
+ * Immutable engine-owned captured text. Explicit release prevents new jobs;
+ * already-admitted jobs retain their own input reference until worker cleanup.
+ */
 public interface TextSnapshotInterface {
     
+    /**
+     * Random content-independent reference identifier.
+     */
     fun `id`(): kotlin.String
     
+    /**
+     * Idempotently invalidates this snapshot for new jobs. Admitted jobs can
+     * retain its original allocation until their cooperative worker cleanup.
+     */
     fun `release`()
     
     companion object
 }
 
+/**
+ * Immutable engine-owned captured text. Explicit release prevents new jobs;
+ * already-admitted jobs retain their own input reference until worker cleanup.
+ */
 open class TextSnapshot: Disposable, AutoCloseable, TextSnapshotInterface
 {
 
@@ -2318,7 +2467,10 @@ open class TextSnapshot: Disposable, AutoCloseable, TextSnapshotInterface
         }
     }
 
-    override fun `id`(): kotlin.String {
+    
+    /**
+     * Random content-independent reference identifier.
+     */override fun `id`(): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -2331,7 +2483,11 @@ open class TextSnapshot: Disposable, AutoCloseable, TextSnapshotInterface
     }
     
 
-    override fun `release`()
+    
+    /**
+     * Idempotently invalidates this snapshot for new jobs. Admitted jobs can
+     * retain its original allocation until their cooperative worker cleanup.
+     */override fun `release`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -2477,11 +2633,19 @@ public object FfiConverterTypeTextSnapshot: FfiConverter<TextSnapshot, Long> {
 //
 
 
+/**
+ * Shareable immutable policy validated and compiled by the core.
+ * It owns no snapshot text; dispose its language wrapper when no longer needed.
+ */
 public interface ValidatedPolicyInterface {
     
     companion object
 }
 
+/**
+ * Shareable immutable policy validated and compiled by the core.
+ * It owns no snapshot text; dispose its language wrapper when no longer needed.
+ */
 open class ValidatedPolicy: Disposable, AutoCloseable, ValidatedPolicyInterface
 {
 
@@ -2628,23 +2792,53 @@ public object FfiConverterTypeValidatedPolicy: FfiConverter<ValidatedPolicy, Lon
 
 
 
+/**
+ * Fixed capability declaration for this implementation; not an accuracy claim.
+ */
 data class Capabilities (
+    /**
+     * Metadata schema version, currently 1.
+     */
     var `schemaVersion`: kotlin.UInt
     , 
+    /**
+     * Version of the compiled Rust core.
+     */
     var `coreVersion`: kotlin.String
     , 
+    /**
+     * Fixed execution profile, currently strictLocal.
+     */
     var `profile`: kotlin.String
     , 
+    /**
+     * Supported detector kinds; custom rules require their own patterns.
+     */
     var `detectors`: List<Detector>
     , 
+    /**
+     * Declared IBAN country subset.
+     */
     var `ibanCountries`: List<kotlin.String>
     , 
+    /**
+     * Whether model-based detection is implemented (false).
+     */
     var `models`: kotlin.Boolean
     , 
+    /**
+     * Whether OCR is implemented (false).
+     */
     var `ocr`: kotlin.Boolean
     , 
+    /**
+     * Whether image inputs are implemented (false).
+     */
     var `images`: kotlin.Boolean
     , 
+    /**
+     * Whether streaming inputs are implemented (false).
+     */
     var `streaming`: kotlin.Boolean
     
 ){
@@ -2701,17 +2895,38 @@ public object FfiConverterTypeCapabilities: FfiConverterRustBuffer<Capabilities>
 
 
 
+/**
+ * Coverage for one selected rule, including content-free unavailability reasons.
+ */
 data class Coverage (
+    /**
+     * Caller-supplied rule identifier, echoed unchanged.
+     */
     var `ruleId`: kotlin.String
     , 
+    /**
+     * Selected detector kind.
+     */
     var `detector`: Detector
     , 
+    /**
+     * Whether unavailability must make overall required coverage incomplete.
+     */
     var `required`: kotlin.Boolean
     , 
+    /**
+     * Completion state of this rule.
+     */
     var `state`: CoverageState
     , 
+    /**
+     * Original bytes processed; zero when complete coverage is unavailable.
+     */
     var `processedUtf8Bytes`: kotlin.UInt
     , 
+    /**
+     * Fixed content-free reason token when unavailable; otherwise None.
+     */
     var `reason`: kotlin.String?
     
 ){
@@ -2759,21 +2974,49 @@ public object FfiConverterTypeCoverage: FfiConverterRustBuffer<Coverage> {
 
 
 
+/**
+ * Aggregate diagnostics without input, input hashes, snapshot IDs, policy labels,
+ * patterns, or matched values. Counters are sampled and need not form one atomic snapshot.
+ */
 data class Diagnostics (
+    /**
+     * Diagnostics schema version, currently 1.
+     */
     var `schemaVersion`: kotlin.UInt
     , 
+    /**
+     * Version of the compiled core.
+     */
     var `coreVersion`: kotlin.String
     , 
+    /**
+     * Fixed execution profile, currently strictLocal.
+     */
     var `profile`: kotlin.String
     , 
+    /**
+     * Worker-dequeued evaluations, including canceled/released jobs.
+     */
     var `completedEvaluations`: kotlin.ULong
     , 
+    /**
+     * Aggregate measured execution microseconds, excluding queue wait.
+     */
     var `totalExecutionMicros`: kotlin.ULong
     , 
+    /**
+     * Bytes in retained original allocations, including job-held captures.
+     */
     var `retainedInputBytes`: kotlin.ULong
     , 
+    /**
+     * Retained original allocations, including job-held captures.
+     */
     var `retainedSnapshots`: kotlin.ULong
     , 
+    /**
+     * Whether admission is closed; does not by itself imply worker exit.
+     */
     var `closing`: kotlin.Boolean
     
 ){
@@ -2827,25 +3070,59 @@ public object FfiConverterTypeDiagnostics: FfiConverterRustBuffer<Diagnostics> {
 
 
 
+/**
+ * Shared terminal metadata. Policy/rule labels are caller-controlled and can
+ * contain caller data; this record is not the aggregate-only diagnostics API.
+ */
 data class EvaluationResult (
+    /**
+     * Random content-independent evaluation identifier.
+     */
     var `evaluationId`: kotlin.String
     , 
+    /**
+     * Random identifier binding this result to the captured immutable input.
+     */
     var `snapshotId`: kotlin.String
     , 
+    /**
+     * Caller-supplied policy identifier.
+     */
     var `policyId`: kotlin.String
     , 
+    /**
+     * Caller-supplied policy version.
+     */
     var `policyVersion`: kotlin.String
     , 
+    /**
+     * Terminal required-coverage state.
+     */
     var `status`: Status
     , 
+    /**
+     * Strongest decision after match and unavailability fallbacks.
+     */
     var `action`: Action
     , 
+    /**
+     * Candidate metadata sorted by original byte range and rule identifier.
+     */
     var `findings`: List<Finding>
     , 
+    /**
+     * One entry per selected rule, in policy order.
+     */
     var `coverage`: List<Coverage>
     , 
+    /**
+     * Fixed content-free reason tokens; may repeat across rules.
+     */
     var `warnings`: List<kotlin.String>
     , 
+    /**
+     * Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
+     */
     var `elapsedMicros`: kotlin.ULong
     
 ){
@@ -2905,21 +3182,49 @@ public object FfiConverterTypeEvaluationResult: FfiConverterRustBuffer<Evaluatio
 
 
 
+/**
+ * A candidate span in the immutable original input. Ranges are half-open and
+ * conservatively expanded to extended grapheme boundaries. No matched text is copied.
+ */
 data class Finding (
+    /**
+     * Inclusive original UTF-8 byte offset.
+     */
     var `startUtf8`: kotlin.UInt
     , 
+    /**
+     * Exclusive original UTF-8 byte offset.
+     */
     var `endUtf8`: kotlin.UInt
     , 
+    /**
+     * Inclusive original UTF-16 code-unit offset.
+     */
     var `startUtf16`: kotlin.UInt
     , 
+    /**
+     * Exclusive original UTF-16 code-unit offset.
+     */
     var `endUtf16`: kotlin.UInt
     , 
+    /**
+     * Selected detector kind.
+     */
     var `detector`: Detector
     , 
+    /**
+     * Caller-supplied rule identifier, echoed unchanged.
+     */
     var `ruleId`: kotlin.String
     , 
+    /**
+     * Fixed detector category; does not contain matched text.
+     */
     var `category`: kotlin.String
     , 
+    /**
+     * Fixed evidence label, currently deterministicPattern.
+     */
     var `evidence`: kotlin.String
     
 ){
@@ -2973,19 +3278,44 @@ public object FfiConverterTypeFinding: FfiConverterRustBuffer<Finding> {
 
 
 
+/**
+ * Per-engine resource budgets. These bound admission and cooperative work, not
+ * total process memory, FFI/caller copies, or hard real-time execution.
+ */
 data class Limits (
+    /**
+     * Maximum captured UTF-8 bytes: 1–1,048,576; default 262,144.
+     */
     var `maxInputBytes`: kotlin.UInt
     , 
+    /**
+     * Normalized UTF-8 bytes: at least max_input_bytes, at most 4,194,304; default 1,048,576.
+     */
     var `maxNormalizedBytes`: kotlin.UInt
     , 
+    /**
+     * Total findings per evaluation: 1–16,384; default 4,096.
+     */
     var `maxFindings`: kotlin.UInt
     , 
+    /**
+     * Retained original allocations, including job-held snapshots: 1–64; default 8.
+     */
     var `maxSnapshots`: kotlin.UInt
     , 
+    /**
+     * Retained original UTF-8 bytes: at least max_input_bytes, at most 16,777,216; default 1,048,576.
+     */
     var `maxRetainedBytes`: kotlin.UInt
     , 
+    /**
+     * Waiting jobs in addition to one active worker job: 1–32; default 4.
+     */
     var `maxQueuedJobs`: kotlin.UInt
     , 
+    /**
+     * Cooperative deadline including queue wait: 1–60,000 milliseconds; default 1,000.
+     */
     var `deadlineMs`: kotlin.UInt
     
 ){
@@ -3036,11 +3366,23 @@ public object FfiConverterTypeLimits: FfiConverterRustBuffer<Limits> {
 
 
 
+/**
+ * Ordered rule specification with caller-defined identifiers; validate before admission.
+ */
 data class Policy (
+    /**
+     * Caller-supplied identifier: 1–128 UTF-8 bytes; echoed unchanged in results.
+     */
     var `id`: kotlin.String
     , 
+    /**
+     * Caller-supplied version: 1–64 UTF-8 bytes; echoed unchanged in results.
+     */
     var `version`: kotlin.String
     , 
+    /**
+     * Rules in evaluation order; an earlier blocking match skips later scans.
+     */
     var `rules`: List<Rule>
     
 ){
@@ -3079,19 +3421,45 @@ public object FfiConverterTypePolicy: FfiConverterRustBuffer<Policy> {
 
 
 
+/**
+ * One rule specification. Validation rejects incompatible fields and unsafe fallbacks.
+ */
 data class Rule (
+    /**
+     * Caller-supplied identifier: 1–128 UTF-8 bytes; echoed unchanged in results.
+     */
     var `id`: kotlin.String
     , 
+    /**
+     * Selected detector kind.
+     */
     var `detector`: Detector
     , 
+    /**
+     * Whether unavailability must make overall required coverage incomplete.
+     */
     var `required`: kotlin.Boolean
     , 
+    /**
+     * Match decision; validation accepts warn, redact, or block.
+     */
     var `onMatch`: Action
     , 
+    /**
+     * Explicit fallback when the selected scan cannot complete.
+     */
     var `onUnavailable`: Unavailable
     , 
+    /**
+     * Required only for customRegex; scans original text and must have positive minimum width.
+     */
     var `pattern`: kotlin.String?
     , 
+    /**
+     * Exact, case-sensitive detector-view matches scoped to this rule. Identifier terms must
+     * already be normalized; separators remain significant. Each term is 1–4,096
+     * UTF-8 bytes, with at most 64 terms per rule and 256 KiB total per policy.
+     */
     var `allowlist`: List<kotlin.String>
     
 ){
@@ -3142,13 +3510,32 @@ public object FfiConverterTypeRule: FfiConverterRustBuffer<Rule> {
 
 
 
+/**
+ * A policy decision, combined by precedence: block, needsReview, redact, warn, allow.
+ * A decision is not approval to transmit input; callers must handle status and coverage too.
+ */
 
 enum class Action {
     
+    /**
+     * No configured rule requested a stronger decision.
+     */
     ALLOW,
+    /**
+     * A configured match or optional unavailability requested warning handling.
+     */
     WARN,
+    /**
+     * A transformed copy is available only when status is also complete.
+     */
     REDACT,
+    /**
+     * Automated release is withheld pending application review.
+     */
     NEEDS_REVIEW,
+    /**
+     * A rule requires the application to block the content.
+     */
     BLOCK;
 
     
@@ -3179,10 +3566,19 @@ public object FfiConverterTypeAction: FfiConverterRustBuffer<Action> {
 
 
 
+/**
+ * Outcome of competing with terminal publication. Repeated cancellation is safe.
+ */
 
 enum class CancelAck {
     
+    /**
+     * Cancellation published the terminal canceled result.
+     */
     REQUESTED,
+    /**
+     * A terminal result or explicit release already won.
+     */
     ALREADY_TERMINAL;
 
     
@@ -3213,13 +3609,31 @@ public object FfiConverterTypeCancelAck: FfiConverterRustBuffer<CancelAck> {
 
 
 
+/**
+ * Whether a selected rule completed or why its coverage is unavailable.
+ */
 
 enum class CoverageState {
     
+    /**
+     * The rule scanned the full input within its configured bounds.
+     */
     COMPLETED,
+    /**
+     * An earlier blocking match short-circuited this rule.
+     */
     SKIPPED,
+    /**
+     * A resource budget, interruption, or deadline prevented completion.
+     */
     LIMIT_EXCEEDED,
+    /**
+     * The supported private-key structure was malformed or unterminated.
+     */
     FAILED,
+    /**
+     * The evaluation was canceled before this rule completed.
+     */
     CANCELED;
 
     
@@ -3250,14 +3664,35 @@ public object FfiConverterTypeCoverageState: FfiConverterRustBuffer<CoverageStat
 
 
 
+/**
+ * Supported deterministic candidate checks; none verifies issuance or account existence.
+ */
 
 enum class Detector {
     
+    /**
+     * Nonzero normalized 13–19 digit candidates passing the Luhn checksum.
+     */
     PAYMENT_CARD,
+    /**
+     * Normalized IBAN length/checksum checks for the declared country subset.
+     */
     IBAN,
+    /**
+     * Normalized formatted or explicitly labeled US SSN structures.
+     */
     US_SSN,
+    /**
+     * Selected case-sensitive GitHub PAT shapes in original text.
+     */
     GITHUB_PAT,
+    /**
+     * Supported PEM private-key headers, matching footers, and base64-shaped bodies.
+     */
     PRIVATE_KEY,
+    /**
+     * A bounded Rust regex scanning original text without normalization.
+     */
     CUSTOM_REGEX;
 
     
@@ -3290,80 +3725,122 @@ public object FfiConverterTypeDetector: FfiConverterRustBuffer<Detector> {
 
 
 
+/**
+ * Content-free admission, reference, and artifact errors. Errors never include input or compiler text.
+ */
 sealed class GuardException: kotlin.Exception() {
     
+    /**
+     * Engine limits violate a supported bound or cross-field constraint.
+     */
     class InvalidConfiguration(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Policy structure, labels, allowlists, or fallback combinations are invalid.
+     */
     class InvalidPolicy(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Custom regex syntax, width, or compilation budgets are unsupported.
+     */
     class InvalidRegex(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * The requested capability is not supported.
+     */
     class UnsupportedCapability(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Input is malformed UTF-8 or contains unpaired UTF-16 surrogates.
+     */
     class InvalidEncoding(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Input exceeds the configured capture byte budget.
+     */
     class InputTooLarge(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Retained input, snapshot, handle, or live result-waiter quota is exhausted.
+     */
     class ResourceLimit(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * The bounded worker queue is full; no evaluation was admitted.
+     */
     class Busy(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Engine shutdown has started or its owner no longer exists.
+     */
     class Closed(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * The snapshot belongs to a different engine.
+     */
     class InvalidReference(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * The referenced snapshot or evaluation was explicitly released.
+     */
     class ReleasedReference(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * No complete/redact artifact exists yet or for this terminal decision.
+     */
     class ArtifactUnavailable(
         ) : GuardException() {
         override val message
             get() = ""
     }
     
+    /**
+     * Engine initialization could not complete.
+     */
     class InternalFailure(
         ) : GuardException() {
         override val message
@@ -3524,12 +4001,28 @@ public object FfiConverterTypeGuardError : FfiConverterRustBuffer<GuardException
 
 
 
+/**
+ * Terminal evaluation state. Complete describes required rule coverage, not the
+ * absence of all sensitive information or credential validity.
+ */
 
 enum class Status {
     
+    /**
+     * Every required rule completed; optional rules may still have warnings.
+     */
     COMPLETE,
+    /**
+     * At least one required rule or final deadline check was unavailable.
+     */
     INCOMPLETE,
+    /**
+     * Explicit cancellation won the terminal-result race.
+     */
     CANCELED,
+    /**
+     * An internal failure prevented evaluation.
+     */
     FAILED;
 
     
@@ -3560,11 +4053,23 @@ public object FfiConverterTypeStatus: FfiConverterRustBuffer<Status> {
 
 
 
+/**
+ * Policy fallback when a rule cannot complete; required rules cannot record only a warning.
+ */
 
 enum class Unavailable {
     
+    /**
+     * Escalates to warn for an optional unavailable rule.
+     */
     RECORD_WARNING,
+    /**
+     * Escalates to needsReview when this rule is unavailable.
+     */
     NEEDS_REVIEW,
+    /**
+     * Escalates to block when this rule is unavailable.
+     */
     BLOCK;
 
     
@@ -3831,7 +4336,11 @@ public object FfiConverterSequenceTypeDetector: FfiConverterRustBuffer<List<Dete
 
 
 
- fun `defaultPolicy`(): Policy {
+
+        /**
+         * Returns the five required built-in rules with redact-on-match and
+         * needsReview-on-unavailability. Custom regexes are opt-in.
+         */ fun `defaultPolicy`(): Policy {
             return FfiConverterTypePolicy.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_ondevice_guard_fn_func_default_policy(

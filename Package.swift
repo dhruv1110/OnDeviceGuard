@@ -2,7 +2,7 @@
 import PackageDescription
 import Foundation
 let releaseVersion = "0.1.0-beta.1"
-let releaseChecksum = "e6eb7507837ad0e9a958aea9b54ac831f535557de3f105901e64fab463b1ab37"
+let releaseChecksum = "8ba1238752d7dab5d8bb2678d4c2524a995e066dc0d8db945ee9637e09a69c36"
 let localArtifact = "artifacts/apple/OnDeviceGuardFFI.xcframework"
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let languageExcludes = FileManager.default.fileExists(atPath: root.appendingPathComponent("generated/io").path) ? ["io"] : []

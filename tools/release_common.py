@@ -1,6 +1,8 @@
 """Shared deterministic producer helpers; paths and metadata never include private plans."""
+
 import hashlib
 import pathlib
+import re
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -14,28 +16,76 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def source_fingerprint():
-    patterns = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/**/*.rs", "crates/**/*.toml",
-        "generated/*.swift", "generated/*.h", "generated/*.modulemap", "generated/*.xcprivacy", "generated/io/**/*.kt",
-        "native/android/**/*.gradle.kts", "native/android/**/src/**/*.kt", "tools/*.py", "tools/*.c", ".cargo/*.toml",
-        "packages/ondevice_guard/lib/**/*.dart", "packages/ondevice_guard/pigeons/*.dart",
-        "packages/ondevice_guard/pubspec.yaml", "packages/ondevice_guard/pubspec.lock",
-        "packages/ondevice_guard/android/src/**/*.kt", "packages/ondevice_guard/android/*.kts",
-        "packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/*.swift", "third_party/*.json",
-        "packages/ondevice_guard/ios/ondevice_guard/Package.swift", "packages/ondevice_guard/ios/*.podspec",
-        "native/android/guard/*.pro", "native/android/gradle/wrapper/*.properties"]
+def source_fingerprint(root=ROOT):
+    """Hash authored producer/runtime inputs and the resolved compliance inventory.
+
+    Copied UniFFI bindings are represented by their canonical generated sources.
+    Only SwiftPM's post-build checksum slot is normalized; all other manifest
+    behavior participates in the fingerprint. This avoids a checksum cycle while
+    ensuring a manifest edit invalidates old producer attestations.
+    """
+    root = pathlib.Path(root)
+    patterns = [
+        "Cargo.toml",
+        "Cargo.lock",
+        "Package.swift",
+        "pyproject.toml",
+        "requirements-dev.txt",
+        "rust-toolchain.toml",
+        "crates/**/*.rs",
+        "crates/**/*.toml",
+        "generated/*.swift",
+        "generated/*.h",
+        "generated/*.modulemap",
+        "generated/*.xcprivacy",
+        "generated/io/**/*.kt",
+        "native/android/**/*.gradle.kts",
+        "native/android/**/src/**/*.kt",
+        "tools/*.py",
+        "tools/*.c",
+        "tools/*.sh",
+        ".cargo/*.toml",
+        "packages/ondevice_guard/lib/**/*.dart",
+        "packages/ondevice_guard/pigeons/*.dart",
+        "packages/ondevice_guard/pubspec.yaml",
+        "packages/ondevice_guard/pubspec.lock",
+        "packages/ondevice_guard/android/src/**/*.kt",
+        "packages/ondevice_guard/android/*.kts",
+        "packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/*.swift",
+        "third_party/*.json",
+        "packages/ondevice_guard/ios/ondevice_guard/Package.swift",
+        "packages/ondevice_guard/ios/*.podspec",
+        "native/android/guard/*.pro",
+        "native/android/gradle/wrapper/*.properties",
+    ]
     files = set()
     for pattern in patterns:
-        files.update(p for p in ROOT.glob(pattern) if p.is_file())
+        files.update(p for p in root.glob(pattern) if p.is_file())
+    copied_bindings = {
+        "native/android/guard/src/main/kotlin/ondevice_guard.kt",
+        "packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift",
+    }
     digest = hashlib.sha256()
     for path in sorted(files):
-        relative = path.relative_to(ROOT).as_posix()
-        if "/build/" in "/" + relative or path.name in {"OnDeviceGuard.g.swift", "ondevice_guard.kt"} and not relative.startswith("generated/"):
+        relative = path.relative_to(root).as_posix()
+        if "/build/" in "/" + relative or relative in copied_bindings:
             continue
         if path.is_symlink():
             raise ValueError("Build input cannot be a symlink: " + relative)
-        digest.update(relative.encode()); digest.update(b"\0"); digest.update(path.read_bytes()); digest.update(b"\0")
-    inventory = ROOT / "artifacts/compliance/inventory.json"
+        digest.update(relative.encode())
+        digest.update(b"\0")
+        content = path.read_bytes()
+        if relative == "Package.swift":
+            content, slots = re.subn(
+                rb'(?m)^let releaseChecksum = "[^"\r\n]*"$',
+                b'let releaseChecksum = "POST_BUILD_CHECKSUM"',
+                content,
+            )
+            if slots != 1:
+                raise ValueError("Swift release checksum slot is missing or ambiguous")
+        digest.update(content)
+        digest.update(b"\0")
+    inventory = root / "artifacts/compliance/inventory.json"
     if inventory.exists():
         digest.update(inventory.read_bytes())
     return digest.hexdigest()

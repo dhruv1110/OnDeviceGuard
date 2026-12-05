@@ -53,9 +53,9 @@ android {
 
     testOptions {
         unitTests {
-            isIncludeAndroidResources = true
             all {
-                it.useJUnitPlatform()
+                // These transport/lifecycle tests need neither Android resources nor a device.
+                it.useJUnit()
 
                 it.outputs.upToDateWhen { false }
 
@@ -77,5 +77,4 @@ kotlin {
 dependencies {
     implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.1")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
-    testImplementation("org.mockito:mockito-core:5.0.0")
 }

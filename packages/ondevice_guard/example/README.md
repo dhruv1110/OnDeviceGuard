@@ -1,17 +1,67 @@
-# ondevice_guard_example
+# OnDeviceGuard example
 
-Demonstrates how to use the ondevice_guard plugin.
+The demo checks synthetic text on the device and shows the result status/action. It never
+submits text and needs no account or credentials. Only a complete/redact result exposes a
+redacted copy; other outcomes require application handling. The demo illustrates the
+supported baseline, not comprehensive PII detection. See [coverage](../../../docs/COVERAGE.md).
 
-## Getting Started
+## Widget tests without native builds
 
-This project is a starting point for a Flutter application.
+Use Flutter **3.44.6** / Dart **3.12.2**. From the repository root:
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+python3 tools/prepare_flutter_source_tests.py
+cd packages/ondevice_guard/example
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+These tests mock the native transport. The helper stages the tracked notice asset only;
+it does not prepare compliant release artifacts. See [CONTRIBUTING.md](../../../CONTRIBUTING.md)
+for package tests, formatting and Pigeon generation checks.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Run the native demo and integration tests
+
+First complete the root [producer recipe](../../../README.md#producer-build-and-verify).
+It requires macOS, Xcode, Java 21, the pinned Android SDK/NDK and Rust targets. The producer
+must build the iOS XCFramework and generated Swift source and stage the Android Maven
+artifact; the unpublished beta cannot fetch those artifacts from public registries.
+
+From the repository root, point Android at the locally staged Maven repository before
+entering the example. iOS uses the locally included XCFramework.
+
+```sh
+export ONDEVICE_GUARD_MAVEN_REPOSITORY="$PWD/native/android/build/maven"
+cd packages/ondevice_guard/example
+flutter pub get --enforce-lockfile
+flutter devices
+flutter run -d <device-id>
+```
+
+Choose an iOS device/simulator or an Android API 24+ device/emulator using **arm64-v8a** or
+**x86_64**. The example already restricts Android ABIs and preserves those filters for the
+pinned Flutter toolchain. To run the shared synthetic contract corpus through the actual
+Flutter/native stack, use the same prepared artifacts and device:
+
+```sh
+flutter test integration_test/plugin_integration_test.dart -d <device-id>
+```
+
+For the **9 Android bridge/converter JVM tests**, use producer Java **21**, the Android SDK,
+resolved example Flutter dependencies and the staged Maven artifact. From the repository root:
+
+```sh
+export ONDEVICE_GUARD_MAVEN_REPOSITORY="$PWD/native/android/build/maven"
+cd packages/ondevice_guard/example/android
+./gradlew :ondevice_guard:testDebugUnitTest --no-daemon
+```
+
+The Maven override is absolute. These tests exercise the authored Flutter bridge and enum
+conversions; the **5 independent lease tests** run in the repository's `:jvm-test:test` task
+alongside direct generated-Kotlin consumer tests. They do not require an attached device.
+
+The integration test covers corpus decisions, redaction, original spans and cancellation.
+Passing on an emulator/simulator does not establish physical-device or 16 KB Android
+qualification. Final APK alignment checks and candidate-specific device/egress evidence
+remain part of the publication gates.

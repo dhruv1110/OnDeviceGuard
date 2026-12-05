@@ -5,12 +5,12 @@ use zeroize::Zeroizing;
 
 #[derive(Clone, Copy)]
 struct Segment {
-    ns: u32,
-    ne: u32,
-    os: u32,
-    oe: u32,
-    us: u32,
-    ue: u32,
+    normalized_start: u32,
+    normalized_end: u32,
+    original_start_utf8: u32,
+    original_end_utf8: u32,
+    original_start_utf16: u32,
+    original_end_utf16: u32,
 }
 
 /// A conservative range map. Each extended grapheme maps to its entire original range.
@@ -54,12 +54,12 @@ impl TextView {
             let end16 = utf16 + cluster.encode_utf16().count() as u32;
             if text.len() > ns {
                 segments.push(Segment {
-                    ns: ns as u32,
-                    ne: text.len() as u32,
-                    os: start as u32,
-                    oe: (start + cluster.len()) as u32,
-                    us: utf16,
-                    ue: end16,
+                    normalized_start: ns as u32,
+                    normalized_end: text.len() as u32,
+                    original_start_utf8: start as u32,
+                    original_end_utf8: (start + cluster.len()) as u32,
+                    original_start_utf16: utf16,
+                    original_end_utf16: end16,
                 });
             }
             utf16 = end16;
@@ -77,18 +77,20 @@ impl TextView {
         if start >= end {
             return None;
         }
-        let first = self.segments.partition_point(|s| s.ne as usize <= start);
+        let first = self
+            .segments
+            .partition_point(|s| s.normalized_end as usize <= start);
         let last = self
             .segments
-            .partition_point(|s| (s.ns as usize) < end)
+            .partition_point(|s| (s.normalized_start as usize) < end)
             .checked_sub(1)?;
         let a = *self.segments.get(first)?;
         let b = *self.segments.get(last)?;
         Some(Finding {
-            start_utf8: a.os,
-            end_utf8: b.oe,
-            start_utf16: a.us,
-            end_utf16: b.ue,
+            start_utf8: a.original_start_utf8,
+            end_utf8: b.original_end_utf8,
+            start_utf16: a.original_start_utf16,
+            end_utf16: b.original_end_utf16,
             detector,
             rule_id: rule.into(),
             category: detector.category().into(),
@@ -97,33 +99,187 @@ impl TextView {
     }
 }
 
-pub(crate) fn original_finding(
-    input: &str,
-    start: usize,
-    end: usize,
-    detector: Detector,
-    rule: &str,
-) -> Finding {
-    let (mut expanded_start, mut expanded_end) = (start, end);
-    for (offset, cluster) in input.grapheme_indices(true) {
-        let limit = offset + cluster.len();
-        if offset <= start && start < limit {
-            expanded_start = offset;
-        }
-        if offset < end && end <= limit {
-            expanded_end = limit;
-            break;
+#[derive(Clone, Copy)]
+struct Boundary {
+    utf8: u32,
+    utf16: u32,
+}
+
+/// Lazily indexes original grapheme boundaries once per evaluation. A finding then
+/// needs two binary searches, rather than rescanning both original prefixes.
+/// There are at most input.len() + 1 entries, each containing two offsets only.
+pub(crate) struct OriginalSpans<'a> {
+    input: &'a str,
+    boundaries: Option<Vec<Boundary>>,
+}
+
+impl<'a> OriginalSpans<'a> {
+    pub fn new(input: &'a str) -> Self {
+        Self {
+            input,
+            boundaries: None,
         }
     }
-    let (start, end) = (expanded_start, expanded_end);
-    Finding {
-        start_utf8: start as u32,
-        end_utf8: end as u32,
-        start_utf16: input[..start].encode_utf16().count() as u32,
-        end_utf16: input[..end].encode_utf16().count() as u32,
-        detector,
-        rule_id: rule.into(),
-        category: detector.category().into(),
-        evidence: "deterministicPattern".into(),
+
+    pub fn input(&self) -> &'a str {
+        self.input
+    }
+
+    /// Returns None if cooperative interruption stops index construction.
+    /// Callers supply a nonempty range on original UTF-8 character boundaries.
+    pub fn finding(
+        &mut self,
+        start: usize,
+        end: usize,
+        detector: Detector,
+        rule: &str,
+        mut interrupted: impl FnMut() -> bool,
+    ) -> Option<Finding> {
+        debug_assert!(start < end && end <= self.input.len());
+        debug_assert!(self.input.is_char_boundary(start) && self.input.is_char_boundary(end));
+        if self.boundaries.is_none() {
+            let mut boundaries = vec![Boundary { utf8: 0, utf16: 0 }];
+            let mut utf16 = 0;
+            for (offset, cluster) in self.input.grapheme_indices(true) {
+                if interrupted() {
+                    return None;
+                }
+                utf16 += cluster.encode_utf16().count() as u32;
+                boundaries.push(Boundary {
+                    utf8: (offset + cluster.len()) as u32,
+                    utf16,
+                });
+            }
+            self.boundaries = Some(boundaries);
+        }
+        let boundaries = self.boundaries.as_ref()?;
+        let first = boundaries.partition_point(|b| b.utf8 as usize <= start) - 1;
+        let last = boundaries.partition_point(|b| (b.utf8 as usize) < end);
+        let a = boundaries[first];
+        let b = boundaries[last];
+        Some(Finding {
+            start_utf8: a.utf8,
+            end_utf8: b.utf8,
+            start_utf16: a.utf16,
+            end_utf16: b.utf16,
+            detector,
+            rule_id: rule.into(),
+            category: detector.category().into(),
+            evidence: "deterministicPattern".into(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    // Deliberately retains the pre-index algorithm as an independent equivalence
+    // oracle. It is used only on small synthetic test inputs.
+    fn reference_finding(input: &str, start: usize, end: usize) -> Finding {
+        let (mut expanded_start, mut expanded_end) = (start, end);
+        for (offset, cluster) in input.grapheme_indices(true) {
+            let limit = offset + cluster.len();
+            if offset <= start && start < limit {
+                expanded_start = offset;
+            }
+            if offset < end && end <= limit {
+                expanded_end = limit;
+                break;
+            }
+        }
+        Finding {
+            start_utf8: expanded_start as u32,
+            end_utf8: expanded_end as u32,
+            start_utf16: input[..expanded_start].encode_utf16().count() as u32,
+            end_utf16: input[..expanded_end].encode_utf16().count() as u32,
+            detector: Detector::CustomRegex,
+            rule_id: "test".into(),
+            category: Detector::CustomRegex.category().into(),
+            evidence: "deterministicPattern".into(),
+        }
+    }
+
+    #[test]
+    fn original_index_matches_every_character_range_in_grapheme_examples() {
+        for input in [
+            "e\u{301}x",
+            "😀👩‍👩‍👦🇺🇸z",
+            "\r\n\u{200b}４\u{feff}क्‍ष",
+            "\u{301}\u{302}a\u{200d}b",
+        ] {
+            let mut spans = OriginalSpans::new(input);
+            let offsets: Vec<_> = input
+                .char_indices()
+                .map(|(offset, _)| offset)
+                .chain(std::iter::once(input.len()))
+                .collect();
+            for (i, &start) in offsets.iter().enumerate() {
+                for &end in &offsets[i + 1..] {
+                    let actual = spans
+                        .finding(start, end, Detector::CustomRegex, "test", || false)
+                        .unwrap();
+                    assert_eq!(actual, reference_finding(input, start, end));
+                }
+            }
+            assert!(spans.boundaries.as_ref().unwrap().len() <= input.len() + 1);
+        }
+    }
+
+    #[test]
+    fn original_index_is_lazy_reused_and_can_be_interrupted() {
+        let input = "a😀e\u{301}z";
+        let mut spans = OriginalSpans::new(input);
+        assert!(spans.boundaries.is_none());
+        let mut checks = 0;
+        assert!(
+            spans
+                .finding(0, 1, Detector::CustomRegex, "test", || {
+                    checks += 1;
+                    checks == 2
+                })
+                .is_none()
+        );
+        assert!(spans.boundaries.is_none());
+        spans
+            .finding(0, 1, Detector::CustomRegex, "test", || false)
+            .unwrap();
+        let actual = spans
+            .finding(5, 6, Detector::CustomRegex, "test", || {
+                panic!("an existing index must not rescan the original text")
+            })
+            .unwrap();
+        assert_eq!(actual, reference_finding(input, 5, 6));
+    }
+
+    proptest! {
+        #[test]
+        fn indexed_original_spans_equal_reference(
+            parts in prop::collection::vec(
+                prop_oneof![
+                    any::<char>().prop_map(|c| c.to_string()),
+                    prop::sample::select(vec![
+                        "e\u{301}", "👩‍👩‍👦", "🇺🇸", "\r\n", "\u{200b}", "４", "क्‍ष",
+                    ]).prop_map(str::to_owned),
+                ],
+                1..32,
+            ),
+            ranges in prop::collection::vec((any::<u16>(), any::<u16>()), 1..16),
+        ) {
+            let input = parts.concat();
+            let offsets: Vec<_> = input.char_indices().map(|(offset, _)| offset)
+                .chain(std::iter::once(input.len())).collect();
+            let mut spans = OriginalSpans::new(&input);
+            for (a, b) in ranges {
+                let a = a as usize % (offsets.len() - 1);
+                let b = 1 + b as usize % (offsets.len() - 1);
+                let start = offsets[a.min(b - 1)];
+                let end = offsets[b.max(a + 1)];
+                let actual = spans.finding(start, end, Detector::CustomRegex, "test", || false).unwrap();
+                prop_assert_eq!(actual, reference_finding(&input, start, end));
+            }
+            prop_assert!(spans.boundaries.as_ref().unwrap().len() <= input.len() + 1);
+        }
     }
 }

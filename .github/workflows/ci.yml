@@ -15,13 +15,47 @@ jobs:
           fetch-depth: 0
       - name: Set pinned Rust toolchain
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Install pinned Python contributor checks
+        run: |
+          python3 -m venv .tools/python-quality
+          .tools/python-quality/bin/python -m pip install -r requirements-dev.txt
       - name: Verify source, formatting, contracts and warnings
         run: |
+          .tools/python-quality/bin/python -m ruff check tools
+          .tools/python-quality/bin/python -m ruff format --check tools
           python3 tools/check_sources.py
           tools/cargo.sh fmt --all -- --check
           tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
           tools/cargo.sh test --workspace --locked
+          RUSTDOCFLAGS="-D warnings" tools/cargo.sh doc --workspace --no-deps --locked
           python3 -m unittest discover -s tools -p 'test_*.py'
+  flutter-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter source toolchain
+        run: |
+          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+          test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
+          echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
+      - name: Verify Flutter source and Pigeon reproducibility
+        run: |
+          python3 tools/prepare_flutter_source_tests.py
+          cd packages/ondevice_guard
+          flutter pub get --enforce-lockfile
+          dart run pigeon --input pigeons/guard.dart
+          dart format lib/src/guard.g.dart
+          git diff --exit-code -- lib/src/guard.g.dart android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/Guard.g.kt ios/ondevice_guard/Sources/ondevice_guard/Guard.g.swift
+          dart format --output=none --set-exit-if-changed lib test pigeons
+          flutter analyze
+          flutter test
+          cd example
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test integration_test
+          flutter analyze
+          flutter test
   native:
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest

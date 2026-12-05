@@ -1,0 +1,107 @@
+"""Pure release checks shared by packaging commands and offline regression tests.
+
+These checks never build, download, upload, or mutate candidate files. Keeping
+them separate makes it possible to test rejection paths without mobile SDKs.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Mapping
+from pathlib import Path
+
+from release_common import sha256
+
+CANDIDATE_EVIDENCE = (
+    "physicalIosSmoke",
+    "physicalAndroid16kSmoke",
+    "fullHostEgressCheck",
+    "publishedSourceTagVerified",
+    "swiftReleaseAssetVerified",
+)
+PUBLISHER_EVIDENCE = ("mavenNamespaceVerified", "pubPublisherVerified")
+
+
+def require(condition: object, message: str) -> None:
+    """Reject incomplete evidence instead of treating it as a passing check."""
+    if not condition:
+        raise ValueError(message)
+
+
+def verify_attested_files(
+    folder: Path,
+    report: Mapping,
+    fingerprint: str,
+    workspace: Path,
+    *,
+    label: str,
+) -> None:
+    """Verify source identity, the complete file set, and every artifact digest.
+
+    File names in reports are workspace-relative. Symlinks are rejected for both
+    files and directories so traversal cannot silently follow external inputs.
+    """
+    require(report.get("sourceFingerprint") == fingerprint, f"{label} source is stale")
+    require(folder.is_dir() and not folder.is_symlink(), f"Missing/unsafe {label} directory")
+    require(folder.resolve().is_relative_to(workspace.resolve()), f"Invalid {label} root")
+    paths = list(folder.rglob("*"))
+    require(not any(path.is_symlink() for path in paths), f"{label} contains a symlink")
+    current = {str(path.relative_to(workspace)): path for path in paths if path.is_file()}
+    recorded = report.get("artifacts")
+    require(isinstance(recorded, dict) and recorded, f"Empty {label} attestation")
+    require(set(current) == set(recorded), f"Unexpected or missing {label} files")
+    for name, path in current.items():
+        require(sha256(path) == recorded[name], f"{label} artifact changed: {name}")
+
+
+def require_recent_report(
+    report: Mapping,
+    timestamp_key: str,
+    *,
+    label: str,
+    now: dt.datetime | None = None,
+) -> None:
+    """Require an explicitly passing, timezone-aware report no older than seven days."""
+    require(report.get("passed") is True, f"{label} did not pass")
+    try:
+        checked_at = dt.datetime.fromisoformat(report[timestamp_key])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"Invalid {label} timestamp") from error
+    require(checked_at.utcoffset() is not None, f"{label} timestamp needs a timezone")
+    age = (now or dt.datetime.now(dt.timezone.utc)) - checked_at
+    require(dt.timedelta(0) <= age <= dt.timedelta(days=7), f"{label} is expired or future-dated")
+
+
+def publication_blockers(
+    fingerprint: str,
+    evidence: Mapping,
+    *,
+    signatures_verified: bool,
+    private_reporting: bool | None,
+    source_dirty: bool,
+) -> list[str]:
+    """Evaluate maintainer evidence without I/O or inventing a passing qualification.
+
+    Device, full-host privacy, and published-asset records must refer to this
+    candidate. Publisher authority is a separate account-level attestation.
+    """
+    blockers = []
+    if not signatures_verified:
+        blockers.append(
+            "Maven PGP signatures and cryptographic verification are required; "
+            "candidate is deliberately unsigned"
+        )
+    if private_reporting is not True:
+        blockers.append(
+            "GitHub private vulnerability reporting is disabled or has not been verified"
+        )
+    if source_dirty:
+        blockers.append("Source changes must be committed before publication")
+    for name in CANDIDATE_EVIDENCE:
+        record = evidence.get(name, {})
+        if record.get("sourceFingerprint") != fingerprint or record.get("passed") is not True:
+            blockers.append("Missing candidate-specific evidence: " + name)
+    for name in PUBLISHER_EVIDENCE:
+        if evidence.get(name, {}).get("passed") is not True:
+            blockers.append("Publisher authority has not been verified: " + name)
+    return blockers

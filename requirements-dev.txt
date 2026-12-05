@@ -1,0 +1,2 @@
+# Contributor checks only; SDK runtime and producer scripts use no Python packages.
+ruff==0.17.6

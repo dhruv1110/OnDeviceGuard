@@ -10,10 +10,13 @@ Until publication, use the checkout with locally built native artifacts (command
 
 ```dart
 final guard = await OnDeviceGuard.create();
-final policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
-final snapshot = await guard.captureText(inputText);
-final job = await guard.startText(snapshot, policy); // admission, not completion
+GuardValidatedPolicy? policy;
+GuardTextSnapshot? snapshot;
+GuardEvaluation? job;
 try {
+  policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
+  snapshot = await guard.captureText(inputText);
+  job = await guard.startText(snapshot, policy); // admission, not completion
   final result = await job.result; // shared/cached Future
   if (result.status == GuardStatus.complete &&
       result.action == GuardAction.redact) {
@@ -23,17 +26,33 @@ try {
   // Other decisions require explicit application handling. Never treat a
   // timeout, cancellation, error or incomplete result as an approval.
 } finally {
-  await job.release();
-  await snapshot.release();
-  await policy.release();
-  await guard.close();
+  try {
+    await job?.release();
+    await snapshot?.release();
+    await policy?.release();
+  } finally {
+    await guard.close(); // also runs if setup or individual release fails
+  }
 }
-// Another UI action can call job.cancel() while result is pending.
+// UI code holding the job can call cancel() while result is pending.
 ```
 
 Swift uses `GuardEngine(limits: nil)`, `defaultPolicy()`, `captureText(_:)` (bounded before conversion), `startText(snapshot:policy:)`, `await job.result()`, `job.readRedactedText()`, and `await engine.shutdown()`. Kotlin supplies a bounded `captureText(String)` extension and equivalent methods, suspending `result()`/`shutdown()`, and explicit `destroy()` for native wrapper cleanup. `shutdown()` waits for worker exit; Kotlin's generated `AutoCloseable.close()` only disposes the wrapper. See [native tests](native) for runnable consumers.
 
-## Build and verify
+## Contributing
+
+Rust and source checks run with Python 3.11+ and the pinned Rust toolchain, without a mobile SDK:
+
+```sh
+python3 tools/check_sources.py
+tools/cargo.sh test --workspace --locked
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for formatting/lint checks, the Flutter source-test
+lane and native qualification. The [architecture guide](docs/ARCHITECTURE.md) identifies
+authored sources, generated outputs and their regeneration commands.
+
+## Producer build and verify
 
 Artifact production currently requires macOS, Xcode and Android NDK **28.2.13676358**. The Rust crate itself is platform independent. Producer pins: Rust **1.100.1**, UniFFI **0.33.0**, Flutter **3.44.6** / Dart **3.12.2**, Pigeon **30.0.4**, Java **21**, Gradle **9.1.0**, AGP **9.0.1**, Kotlin **2.3.20**, JNA **5.19.1**, coroutines **1.10.2**. Rust and Dart dependency lockfiles are committed. Consumer minimums have only been validated on these toolchains; older versions need separate validation.
 
@@ -70,6 +89,8 @@ For Flutter local Android builds set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to the ab
 - [Coverage, policy and lifetime contract](docs/COVERAGE.md)
 - [Security and privacy boundaries](SECURITY.md)
 - [Third-party provenance](docs/THIRD_PARTY.md)
+- [Architecture and source ownership](docs/ARCHITECTURE.md)
+- [Contributor checks](CONTRIBUTING.md)
 
 Project-authored source is MIT OR Apache-2.0. Dependencies retain their licenses,
 including UniFFI MPL-2.0. Distribution requires complete third-party notices and

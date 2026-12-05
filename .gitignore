@@ -1,4 +1,5 @@
 .tools/
+.ruff_cache/
 artifacts/
 **/jniLibs/
 packages/ondevice_guard/ios/Frameworks/

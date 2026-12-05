@@ -1,29 +1,36 @@
-import Flutter
-import UIKit
 import XCTest
-
-// If your plugin has been explicitly set to "type: .dynamic" in the Package.swift,
-// you will need to add your plugin as a dependency of RunnerTests within Xcode.
-
 @testable import ondevice_guard
 
-// This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
-//
-// See https://developer.apple.com/documentation/xctest for more information about using XCTest.
-
-class RunnerTests: XCTestCase {
-
-  func testGetPlatformVersion() {
-    let plugin = OndeviceGuardPlugin()
-
-    let call = FlutterMethodCall(methodName: "getPlatformVersion", arguments: [])
-
-    let resultExpectation = expectation(description: "result block must be called.")
-    plugin.handle(call) { result in
-      XCTAssertEqual(result as! String, "iOS " + UIDevice.current.systemVersion)
-      resultExpectation.fulfill()
+final class RunnerTests: XCTestCase {
+    func testEveryDetectorAndActionKeepsItsMeaning() {
+        for value in GuardDetector.allCases {
+            XCTAssertEqual(String(describing: value), String(describing: value.nativeValue))
+            XCTAssertEqual(value, value.nativeValue.flutterValue)
+        }
+        for value in GuardAction.allCases {
+            XCTAssertEqual(String(describing: value), String(describing: value.nativeValue))
+            XCTAssertEqual(value, value.nativeValue.flutterValue)
+        }
+        for value in GuardUnavailable.allCases {
+            XCTAssertEqual(String(describing: value), String(describing: value.nativeValue))
+        }
     }
-    waitForExpectations(timeout: 1)
-  }
 
+    func testEveryResultEnumKeepsItsMeaning() {
+        let statuses: [Status] = [.complete, .incomplete, .canceled, .failed]
+        let coverage: [CoverageState] = [.completed, .skipped, .limitExceeded, .failed, .canceled]
+        let acknowledgements: [CancelAck] = [.requested, .alreadyTerminal]
+        XCTAssertEqual(statuses.count, GuardStatus.allCases.count)
+        XCTAssertEqual(coverage.count, GuardCoverageState.allCases.count)
+        XCTAssertEqual(acknowledgements.count, GuardCancelAck.allCases.count)
+        for value in statuses {
+            XCTAssertEqual(String(describing: value), String(describing: value.flutterValue))
+        }
+        for value in coverage {
+            XCTAssertEqual(String(describing: value), String(describing: value.flutterValue))
+        }
+        for value in acknowledgements {
+            XCTAssertEqual(String(describing: value), String(describing: value.flutterValue))
+        }
+    }
 }

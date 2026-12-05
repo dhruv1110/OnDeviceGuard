@@ -1,5 +1,5 @@
-use crate::normalize::{TextView, original_finding};
-use crate::{Action, Detector, Error, Finding, Policy, Rule, Unavailable};
+use crate::normalize::{OriginalSpans, TextView};
+use crate::{Action, CoverageState, Detector, Error, Finding, Policy, Rule, Unavailable};
 use regex::{Regex, RegexBuilder};
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -44,12 +44,63 @@ pub(crate) struct CompiledRule {
     pub rule: Rule,
     regex: Option<Regex>,
 }
+
+/// Internal failure vocabulary. Keep wire tokens stable and state classification
+/// exhaustive when adding a failure; never attach input or regex compiler text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScanFailure {
+    ShortCircuit,
+    DeadlineExceeded,
+    NormalizationLimit,
+    Interrupted,
+    FindingLimit,
+    UnterminatedPrivateKey,
+    PrivateKeyLimit,
+    MalformedPrivateKey,
+}
+
+impl ScanFailure {
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::ShortCircuit => "shortCircuit",
+            Self::DeadlineExceeded => "deadlineExceeded",
+            Self::NormalizationLimit => "normalizationLimit",
+            Self::Interrupted => "interrupted",
+            Self::FindingLimit => "findingLimit",
+            Self::UnterminatedPrivateKey => "unterminatedPrivateKey",
+            Self::PrivateKeyLimit => "privateKeyLimit",
+            Self::MalformedPrivateKey => "malformedPrivateKey",
+        }
+    }
+
+    pub fn coverage_state(self) -> CoverageState {
+        match self {
+            Self::ShortCircuit => CoverageState::Skipped,
+            Self::UnterminatedPrivateKey | Self::MalformedPrivateKey => CoverageState::Failed,
+            Self::DeadlineExceeded
+            | Self::NormalizationLimit
+            | Self::Interrupted
+            | Self::FindingLimit
+            | Self::PrivateKeyLimit => CoverageState::LimitExceeded,
+        }
+    }
+}
+
+/// An immutable policy whose identifiers, rule configuration, and regex budgets
+/// have been checked. Clones of an Arc share its compiled regexes across jobs.
 pub struct ValidatedPolicy {
     pub(crate) policy: Policy,
     pub(crate) rules: Vec<CompiledRule>,
 }
 
 impl ValidatedPolicy {
+    /// Validates and compiles a specification without creating an engine.
+    ///
+    /// Policies allow 1–64 rules, 4 KiB per custom pattern/64 KiB in total,
+    /// 64 allowlist entries per rule, and 256 KiB of allowlist text in total.
+    /// Required rules cannot use [`Unavailable::RecordWarning`]. Returns
+    /// [`Error::InvalidPolicy`] for invalid configuration and
+    /// [`Error::InvalidRegex`] for unsupported or over-budget custom regexes.
     pub fn new(policy: Policy) -> Result<Self, Error> {
         if policy.id.is_empty()
             || policy.id.len() > 128
@@ -125,11 +176,15 @@ impl ValidatedPolicy {
         Ok(Self { policy, rules })
     }
 
+    /// Returns the unchanged, caller-supplied specification, including labels,
+    /// custom patterns, and allowlists. Do not treat it as content-free diagnostics.
     pub fn specification(&self) -> &Policy {
         &self.policy
     }
 }
 
+/// Checks a nonzero 13–19 digit ASCII card candidate using Luhn.
+/// Separators and non-ASCII digits are rejected; issuance is not verified.
 pub fn luhn(digits: &str) -> bool {
     if !(13..=19).contains(&digits.len())
         || !digits.bytes().all(|b| b.is_ascii_digit())
@@ -155,6 +210,8 @@ pub fn luhn(digits: &str) -> bool {
     sum.is_multiple_of(10)
 }
 
+/// Checks nine ASCII digits against the supported SSN structural exclusions.
+/// Separators are rejected; assignment or issuance is not verified.
 pub fn valid_ssn(digits: &str) -> bool {
     if digits.len() != 9 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return false;
@@ -163,6 +220,9 @@ pub fn valid_ssn(digits: &str) -> bool {
     area != 0 && area != 666 && area < 900 && &digits[3..5] != "00" && &digits[5..] != "0000"
 }
 
+/// Checks a declared-country IBAN candidate's length and mod-97 checksum.
+/// ASCII spaces and lowercase letters are accepted; account existence and full
+/// country-specific BBAN syntax are not verified. See engine capabilities for countries.
 pub fn valid_iban(iban: &str) -> bool {
     if !iban.bytes().all(|b| b == b' ' || b.is_ascii_alphanumeric()) {
         return false;
@@ -200,16 +260,17 @@ pub fn valid_iban(iban: &str) -> bool {
 /// Returns findings or a content-free failure reason. Original credentials never use normalized text.
 pub(crate) fn scan(
     rule: &CompiledRule,
-    original: &str,
     view: &TextView,
+    original_spans: &mut OriginalSpans<'_>,
     max: usize,
     mut interrupted: impl FnMut() -> bool,
-) -> Result<Vec<Finding>, &'static str> {
+) -> Result<Vec<Finding>, ScanFailure> {
+    let original = original_spans.input();
     let detector = rule.rule.detector;
     let mut out = Vec::new();
-    let mut add = |start: usize, end: usize, original_view: bool| -> Result<(), &'static str> {
+    let mut add = |start: usize, end: usize, original_view: bool| -> Result<(), ScanFailure> {
         if interrupted() {
-            return Err("interrupted");
+            return Err(ScanFailure::Interrupted);
         }
         if start >= end {
             return Ok(());
@@ -223,19 +284,17 @@ pub(crate) fn scan(
             return Ok(());
         }
         let finding = if original_view {
-            Some(original_finding(
-                original,
-                start,
-                end,
-                detector,
-                &rule.rule.id,
-            ))
+            Some(
+                original_spans
+                    .finding(start, end, detector, &rule.rule.id, &mut interrupted)
+                    .ok_or(ScanFailure::Interrupted)?,
+            )
         } else {
             view.finding(start, end, detector, &rule.rule.id)
         };
         if let Some(finding) = finding {
             if out.len() >= max {
-                return Err("findingLimit");
+                return Err(ScanFailure::FindingLimit);
             }
             out.push(finding);
         }
@@ -310,10 +369,10 @@ pub(crate) fn scan(
                 let footer = format!("-----END {}-----", &c[1]);
                 let tail = &original[header.end()..];
                 let Some(offset) = tail.find(&footer) else {
-                    return Err("unterminatedPrivateKey");
+                    return Err(ScanFailure::UnterminatedPrivateKey);
                 };
                 if offset > 65_536 {
-                    return Err("privateKeyLimit");
+                    return Err(ScanFailure::PrivateKeyLimit);
                 }
                 let body = &tail[..offset];
                 if body.chars().filter(|c| !c.is_whitespace()).count() >= 16
@@ -323,7 +382,7 @@ pub(crate) fn scan(
                 {
                     add(header.start(), header.end() + offset + footer.len(), true)?;
                 } else {
-                    return Err("malformedPrivateKey");
+                    return Err(ScanFailure::MalformedPrivateKey);
                 }
             }
         }
@@ -334,4 +393,28 @@ pub(crate) fn scan(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failure_wire_tokens_and_coverage_states_are_stable() {
+        use CoverageState::{Failed, LimitExceeded, Skipped};
+        use ScanFailure::*;
+        for (failure, token, state) in [
+            (ShortCircuit, "shortCircuit", Skipped),
+            (DeadlineExceeded, "deadlineExceeded", LimitExceeded),
+            (NormalizationLimit, "normalizationLimit", LimitExceeded),
+            (Interrupted, "interrupted", LimitExceeded),
+            (FindingLimit, "findingLimit", LimitExceeded),
+            (UnterminatedPrivateKey, "unterminatedPrivateKey", Failed),
+            (PrivateKeyLimit, "privateKeyLimit", LimitExceeded),
+            (MalformedPrivateKey, "malformedPrivateKey", Failed),
+        ] {
+            assert_eq!(failure.token(), token);
+            assert_eq!(failure.coverage_state(), state);
+        }
+    }
 }

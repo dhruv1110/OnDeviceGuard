@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:ondevice_guard/ondevice_guard.dart';
 
@@ -23,20 +24,46 @@ class _GuardDemoState extends State<GuardDemo> {
   GuardEvaluation? job;
   bool busy = false;
   String output = 'Checks run on this device. Nothing is submitted.';
+
+  Future<OnDeviceGuard?> getGuard() async {
+    if (guard != null) return guard;
+    final created = await OnDeviceGuard.create();
+    // Creation can finish after this route is removed, before dispose ever sees the engine.
+    if (!mounted) {
+      await created.close();
+      return null;
+    }
+    return guard = created;
+  }
+
+  void showFailure() {
+    if (!mounted) return;
+    setState(() {
+      output = 'Check could not complete. Review the input before using it.';
+    });
+  }
+
   Future<void> check() async {
+    if (busy || !mounted) return;
+    final textToCheck = input.text;
     setState(() {
       busy = true;
       output = 'Checking…';
     });
     GuardTextSnapshot? snapshot;
     GuardValidatedPolicy? policy;
+    GuardEvaluation? evaluation;
     try {
-      final engine = guard ??= await OnDeviceGuard.create();
+      final engine = await getGuard();
+      if (engine == null) return;
       policy = await engine.validatePolicy(supportedPiiAndSecretsPolicy());
-      snapshot = await engine.captureText(input.text);
-      final evaluation = await engine.startText(snapshot, policy);
+      if (!mounted) return;
+      snapshot = await engine.captureText(textToCheck);
+      if (!mounted) return;
+      evaluation = await engine.startText(snapshot, policy);
+      if (!mounted) return;
       job = evaluation;
-      if (mounted) setState(() {});
+      setState(() {});
       final result = await evaluation.result;
       final text =
           result.status == GuardStatus.complete &&
@@ -49,29 +76,48 @@ class _GuardDemoState extends State<GuardDemo> {
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          output =
-              'Check could not complete. Review the input before using it.';
-        });
-      }
+      showFailure();
     } finally {
-      await job?.release();
-      job = null;
-      await snapshot?.release();
-      await policy?.release();
-      if (mounted) {
-        setState(() {
-          busy = false;
-        });
+      // Each acquired handle gets cleanup even if an earlier cleanup call fails.
+      try {
+        try {
+          await evaluation?.release();
+        } finally {
+          try {
+            await snapshot?.release();
+          } finally {
+            await policy?.release();
+          }
+        }
+      } catch (_) {
+        showFailure();
+      } finally {
+        job = null;
+        if (mounted) setState(() => busy = false);
       }
+    }
+  }
+
+  Future<void> closeGuard() async {
+    try {
+      await guard?.close();
+    } catch (_) {
+      // dispose cannot await or update UI. Hosts can report aggregate cleanup failures here.
+    }
+  }
+
+  Future<void> cancel() async {
+    try {
+      await job?.cancel();
+    } catch (_) {
+      showFailure();
     }
   }
 
   @override
   void dispose() {
     input.dispose();
-    guard?.close();
+    unawaited(closeGuard());
     super.dispose();
   }
 
@@ -95,11 +141,7 @@ class _GuardDemoState extends State<GuardDemo> {
               ),
               const SizedBox(width: 12),
               TextButton(
-                onPressed: busy && job != null
-                    ? () async {
-                        await job?.cancel();
-                      }
-                    : null,
+                onPressed: busy && job != null ? cancel : null,
                 child: const Text('Cancel'),
               ),
             ],

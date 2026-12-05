@@ -1,0 +1,11 @@
+[tool.ruff]
+required-version = "==0.17.6"
+target-version = "py311"
+line-length = 100
+extend-exclude = [".local", ".tools", "artifacts", "target", "generated", "packages"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.format]
+quote-style = "double"

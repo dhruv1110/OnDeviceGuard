@@ -7,17 +7,26 @@ Published consumers will use prebuilt native artifacts and will not need Rust.
 ```dart
 import 'package:ondevice_guard/ondevice_guard.dart';
 final guard = await OnDeviceGuard.create();
-final policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
-final snapshot = await guard.captureText(inputText);
-final job = await guard.startText(snapshot, policy);
+GuardValidatedPolicy? policy;
+GuardTextSnapshot? snapshot;
+GuardEvaluation? job;
 try {
+  policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
+  snapshot = await guard.captureText(inputText);
+  job = await guard.startText(snapshot, policy);
   final result = await job.result;
   if (result.status == GuardStatus.complete && result.action == GuardAction.redact) {
     final redacted = await job.readRedactedText();
     // Hand off this exact copy according to application policy.
   }
 } finally {
-  await job.release(); await snapshot.release(); await policy.release(); await guard.close();
+  try {
+    await job?.release();
+    await snapshot?.release();
+    await policy?.release();
+  } finally {
+    await guard.close(); // also runs if setup or individual release fails
+  }
 }
 ```
 
@@ -49,6 +58,11 @@ explicit selection instead of Flutter adding its default ABIs. Verify the final 
 SPM and CocoaPods consume the included XCFramework. Android uses the pinned
 Maven artifact `io.github.dhruv1110:ondevice-guard:0.1.0-beta.1` after publication.
 Local testing can set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to a staged Maven repository.
+
+For source contributions and tests that mock the native transport, follow the repository's
+[contributor guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md).
+The [example guide](example/README.md) covers running the actual native integration tests
+after preparing local artifacts. Source-only tests do not qualify release distributions.
 
 Project source is MIT OR Apache-2.0. Dependencies retain their licenses, including
 UniFFI MPL-2.0. Local tests do not establish production accuracy or compliance.

@@ -1,5 +1,5 @@
-use crate::detectors::{self, IBAN_LENGTHS, ValidatedPolicy};
-use crate::normalize::TextView;
+use crate::detectors::{self, IBAN_LENGTHS, ScanFailure, ValidatedPolicy};
+use crate::normalize::{OriginalSpans, TextView};
 use crate::*;
 use serde::Serialize;
 use std::future::Future;
@@ -34,15 +34,20 @@ impl Drop for Allocation {
     }
 }
 
+/// An immutable engine-owned copy of captured text, identified independently of content.
+/// Releasing this reference does not revoke a job's already admitted input allocation.
 pub struct TextSnapshot {
     id: String,
     owner_id: String,
     data: Mutex<Option<Arc<Allocation>>>,
 }
 impl TextSnapshot {
+    /// Returns this snapshot's random, content-independent identifier.
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// Idempotently prevents future admission with this snapshot. Its original
+    /// allocation is zeroized best effort when all admitted jobs also release it.
     pub fn release(&self) {
         lock(&self.data).take();
     }
@@ -150,10 +155,18 @@ impl JobData {
         true
     }
     fn cancel(&self) -> CancelAck {
+        let (ack, waiters) = self.cancel_deferred();
+        wake_waiters(waiters);
+        ack
+    }
+
+    // Callers holding engine locks must defer waking until all guards are gone:
+    // a valid executor's Waker can synchronously reenter public engine methods.
+    fn cancel_deferred(&self) -> (CancelAck, Vec<Weak<Waiter>>) {
         let waiters = {
             let mut c = lock(&self.completion);
             if c.value.is_some() {
-                return CancelAck::AlreadyTerminal;
+                return (CancelAck::AlreadyTerminal, Vec::new());
             }
             self.canceled.store(true, Ordering::Release);
             c.value = Some(Completed {
@@ -162,8 +175,7 @@ impl JobData {
             });
             std::mem::take(&mut c.waiters)
         };
-        wake_waiters(waiters);
-        CancelAck::Requested
+        (CancelAck::Requested, waiters)
     }
     fn interrupted(&self, limits: &Limits) -> bool {
         self.canceled.load(Ordering::Acquire)
@@ -171,13 +183,19 @@ impl JobData {
     }
 }
 
+/// An admitted evaluation with shared terminal metadata and an optional artifact.
+/// Dropping a handle or completion future does not guarantee cancellation; call
+/// [`Self::cancel`] explicitly. At most 64 unreleased jobs are admitted per engine.
 pub struct EvaluationHandle {
     data: Arc<JobData>,
 }
 impl EvaluationHandle {
+    /// Returns this evaluation's random, content-independent identifier.
     pub fn id(&self) -> &str {
         &self.data.id
     }
+    /// Competes with result publication. Requested means the shared result is now
+    /// canceled and cannot expose an artifact; worker interruption is cooperative.
     pub fn cancel(&self) -> CancelAck {
         if self.data.released.load(Ordering::Acquire) {
             CancelAck::AlreadyTerminal
@@ -185,18 +203,28 @@ impl EvaluationHandle {
             self.data.cancel()
         }
     }
+    /// Idempotently invalidates future result/artifact reads, cancels unfinished
+    /// work, and drops retained metadata/artifacts. Caller-owned copies remain.
     pub fn release(&self) {
         self.data.released.store(true, Ordering::Release);
         self.data.cancel();
         lock(&self.data.completion).value.take();
         lock(&self.data.text).take();
     }
+    /// Creates a future for shared terminal metadata. Repeated reads return the
+    /// same result until release; at most 64 live pending waits are registered.
+    /// Dropping a wait unregisters its waker without canceling the evaluation.
     pub fn completion(&self) -> ResultFuture {
         ResultFuture {
             data: self.data.clone(),
             waiter: Arc::new(Waiter::default()),
         }
     }
+    /// Copies the transformed artifact only for complete/redact results.
+    ///
+    /// Returns ArtifactUnavailable before completion or for any other decision,
+    /// ReleasedReference after release, or Closed once engine shutdown starts.
+    /// The returned String belongs to the caller and is outside SDK zeroization.
     pub fn read_redacted_text(&self) -> Result<String, Error> {
         let owner = self.data.owner.upgrade().ok_or(Error::Closed)?;
         let _admission = lock(&owner.admission);
@@ -219,6 +247,9 @@ impl EvaluationHandle {
     }
 }
 
+/// A caller-owned wait for terminal evaluation metadata. Dropping it releases its
+/// waker; it does not cancel work. Resolves to ReleasedReference after handle release.
+#[must_use = "poll or await completion; dropping a wait does not cancel work"]
 pub struct ResultFuture {
     data: Arc<JobData>,
     waiter: Arc<Waiter>,
@@ -260,16 +291,23 @@ struct Shared {
 
 impl Drop for Shared {
     fn drop(&mut self) {
-        for job in lock(&self.jobs).iter().filter_map(Weak::upgrade) {
+        let jobs: Vec<_> = lock(&self.jobs).iter().filter_map(Weak::upgrade).collect();
+        for job in jobs {
             job.cancel();
         }
         lock(&self.sender).take();
     }
 }
 
+/// A bounded, single-worker local engine. Captures belong to this engine, while
+/// validated policies can be shared. Explicitly close and await worker exit when
+/// lifecycle completion matters; Drop starts shutdown without waiting for exit.
 pub struct GuardEngine {
     shared: Arc<Shared>,
 }
+/// A wait for worker exit after shutdown has already begun. Dropping this future
+/// stops waiting without reopening the engine or undoing shutdown.
+#[must_use = "await worker exit, or explicitly drop this future to stop waiting"]
 pub struct CloseFuture {
     shared: Arc<Shared>,
     waiter: Arc<Waiter>,
@@ -288,20 +326,33 @@ impl Future for CloseFuture {
     }
 }
 
+/// Aggregate diagnostics without input, input hashes, snapshot IDs, policy labels,
+/// patterns, or matched values. Counters are sampled and need not form one atomic snapshot.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostics {
+    /// Diagnostics schema version, currently 1.
     pub schema_version: u32,
+    /// Version of the compiled core.
     pub core_version: String,
+    /// Fixed execution profile, currently strictLocal.
     pub profile: String,
+    /// Worker-dequeued evaluations, including canceled/released jobs.
     pub completed_evaluations: u64,
+    /// Aggregate measured execution microseconds, excluding queue wait.
     pub total_execution_micros: u64,
+    /// Bytes in retained original allocations, including job-held captures.
     pub retained_input_bytes: u64,
+    /// Retained original allocations, including job-held captures.
     pub retained_snapshots: u64,
+    /// Whether admission is closed; does not by itself imply worker exit.
     pub closing: bool,
 }
 
 impl GuardEngine {
+    /// Validates limits and starts one worker with a bounded nonblocking queue.
+    /// Returns InvalidConfiguration for unsupported limits or InternalFailure
+    /// if random-ID generation or worker startup fails.
     pub fn new(limits: Limits) -> Result<Self, Error> {
         limits.validate()?;
         let (tx, rx) = mpsc::sync_channel(limits.max_queued_jobs as usize);
@@ -372,6 +423,8 @@ impl GuardEngine {
         Ok(Self { shared })
     }
 
+    /// Returns supported candidate checks and the explicit IBAN country subset.
+    /// Capabilities remain readable after close and do not certify detection accuracy.
     pub fn capabilities(&self) -> Capabilities {
         Capabilities {
             schema_version: 1,
@@ -393,10 +446,14 @@ impl GuardEngine {
         }
     }
 
+    /// Returns the configured capture UTF-8 byte budget, including after close.
     pub fn max_input_bytes(&self) -> u32 {
         self.shared.limits.max_input_bytes
     }
 
+    /// Checks engine admission, then validates and compiles a shareable policy.
+    /// See [`ValidatedPolicy::new`] for policy bounds and errors. Returns Closed
+    /// if shutdown was observed before validation; validation does not admit work.
     pub fn validate_policy(&self, policy: Policy) -> Result<Arc<ValidatedPolicy>, Error> {
         if !self.shared.open.load(Ordering::Acquire) {
             return Err(Error::Closed);
@@ -404,6 +461,9 @@ impl GuardEngine {
         Ok(Arc::new(ValidatedPolicy::new(policy)?))
     }
 
+    /// Copies valid UTF-8 into an immutable, engine-owned snapshot.
+    /// Returns Closed after shutdown, InputTooLarge above the input byte budget,
+    /// ResourceLimit for retained allocation/byte quotas, or InternalFailure for ID generation.
     pub fn capture_text(&self, text: &str) -> Result<Arc<TextSnapshot>, Error> {
         let _admission = lock(&self.shared.admission);
         if !self.shared.open.load(Ordering::Acquire) {
@@ -438,6 +498,9 @@ impl GuardEngine {
         Ok(snapshot)
     }
 
+    /// Checks the byte budget and UTF-8 encoding, then captures a copy.
+    /// Invalid byte sequences return InvalidEncoding. Oversize/encoding checks
+    /// precede engine admission, so those errors can also occur after close.
     pub fn capture_utf8(&self, input: &[u8]) -> Result<Arc<TextSnapshot>, Error> {
         if input.len() > self.shared.limits.max_input_bytes as usize {
             return Err(Error::InputTooLarge);
@@ -445,6 +508,10 @@ impl GuardEngine {
         self.capture_text(std::str::from_utf8(input).map_err(|_| Error::InvalidEncoding)?)
     }
 
+    /// Converts UTF-16 and captures a UTF-8 copy within the input byte budget.
+    /// Rejects more code units than max_input_bytes before conversion; converted
+    /// UTF-8 must also fit. Unpaired surrogates return InvalidEncoding. Preflight
+    /// errors precede the Closed check performed by capture_text.
     pub fn capture_utf16(&self, input: &[u16]) -> Result<Arc<TextSnapshot>, Error> {
         if input.len() > self.shared.limits.max_input_bytes as usize {
             return Err(Error::InputTooLarge);
@@ -453,6 +520,12 @@ impl GuardEngine {
         self.capture_text(&text)
     }
 
+    /// Admits evaluation without waiting for completion. A snapshot must belong
+    /// to this engine and be unreleased; policies may be shared across engines.
+    ///
+    /// Returns Busy for a full queue, ResourceLimit above 64 unreleased jobs,
+    /// InvalidReference for another engine's snapshot, ReleasedReference for a
+    /// released snapshot, or Closed after shutdown. Deadline includes queue wait.
     pub fn start_text(
         &self,
         snapshot: &Arc<TextSnapshot>,
@@ -504,30 +577,47 @@ impl GuardEngine {
         Ok(Arc::new(EvaluationHandle { data }))
     }
 
+    /// Immediately and idempotently closes admission, cancels unfinished jobs,
+    /// releases retained snapshots, and revokes artifact reads. Await the returned
+    /// future to confirm worker exit. Existing completed metadata remains readable
+    /// until handle release. Caller-owned copies remain outside SDK control;
+    /// SDK zeroization is best effort.
     pub fn close(&self) -> CloseFuture {
-        let _admission = lock(&self.shared.admission);
-        if self.shared.open.swap(false, Ordering::AcqRel) {
-            for job in lock(&self.shared.jobs).iter().filter_map(Weak::upgrade) {
-                job.cancel();
-                lock(&job.text).take();
-                if let Some(value) = &mut lock(&job.completion).value {
-                    value.artifact.take();
+        let mut notifications = Vec::new();
+        {
+            let _admission = lock(&self.shared.admission);
+            if self.shared.open.swap(false, Ordering::AcqRel) {
+                let jobs: Vec<_> = lock(&self.shared.jobs)
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .collect();
+                for job in jobs {
+                    let (_, waiters) = job.cancel_deferred();
+                    notifications.extend(waiters);
+                    lock(&job.text).take();
+                    if let Some(value) = &mut lock(&job.completion).value {
+                        value.artifact.take();
+                    }
                 }
+                for snapshot in lock(&self.shared.snapshots)
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                {
+                    snapshot.release();
+                }
+                lock(&self.shared.sender).take();
             }
-            for snapshot in lock(&self.shared.snapshots)
-                .iter()
-                .filter_map(Weak::upgrade)
-            {
-                snapshot.release();
-            }
-            lock(&self.shared.sender).take();
         }
+        wake_waiters(notifications);
         CloseFuture {
             shared: self.shared.clone(),
             waiter: Arc::new(Waiter::default()),
         }
     }
 
+    /// Samples aggregate content-free counters; remains available after close.
+    /// Evaluation results and policy specifications have caller-controlled labels
+    /// and should not be treated as equivalent diagnostics.
     pub fn diagnostics(&self) -> Diagnostics {
         let quota = lock(&self.shared.quota);
         Diagnostics {
@@ -553,6 +643,7 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
     let execution_started = Instant::now();
     let text = lock(&job.text).clone()?;
     let original: &str = &text.text;
+    let mut original_spans = OriginalSpans::new(original);
     let needs_view = job.policy.rules.iter().any(|r| {
         matches!(
             r.rule.detector,
@@ -576,19 +667,19 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
             return None;
         }
         let scan_result = if stopped {
-            Err("shortCircuit")
+            Err(ScanFailure::ShortCircuit)
         } else if job.interrupted(limits) {
-            Err("deadlineExceeded")
+            Err(ScanFailure::DeadlineExceeded)
         } else if let Ok(view) = &view {
             detectors::scan(
                 rule,
-                original,
                 view,
+                &mut original_spans,
                 (limits.max_findings as usize).saturating_sub(result.findings.len()),
                 || job.interrupted(limits),
             )
         } else {
-            Err("normalizationLimit")
+            Err(ScanFailure::NormalizationLimit)
         };
         let mut coverage = Coverage {
             rule_id: rule.rule.id.clone(),
@@ -611,14 +702,9 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
                     }
                 }
             }
-            Err(reason) => {
-                coverage.state = if reason == "shortCircuit" {
-                    CoverageState::Skipped
-                } else if reason == "unterminatedPrivateKey" || reason == "malformedPrivateKey" {
-                    CoverageState::Failed
-                } else {
-                    CoverageState::LimitExceeded
-                };
+            Err(failure) => {
+                let reason = failure.token();
+                coverage.state = failure.coverage_state();
                 coverage.processed_utf8_bytes = 0;
                 coverage.reason = Some(reason.into());
                 result.warnings.push(reason.into());
@@ -687,6 +773,88 @@ fn redact_text(original: &str, mut findings: Vec<Finding>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::task::Wake;
+
+    #[test]
+    fn shutdown_wakers_can_reenter_after_all_engine_guards_are_dropped() {
+        struct ReentrantWake {
+            engine: Arc<GuardEngine>,
+            wakes: AtomicUsize,
+        }
+        impl Wake for ReentrantWake {
+            fn wake(self: Arc<Self>) {
+                self.wake_by_ref();
+            }
+
+            fn wake_by_ref(self: &Arc<Self>) {
+                // Probe before reentry so a regression fails instead of hanging.
+                drop(
+                    self.engine
+                        .shared
+                        .admission
+                        .try_lock()
+                        .expect("admission held at wake"),
+                );
+                drop(
+                    self.engine
+                        .shared
+                        .jobs
+                        .try_lock()
+                        .expect("jobs held at wake"),
+                );
+                drop(
+                    self.engine
+                        .shared
+                        .snapshots
+                        .try_lock()
+                        .expect("snapshots held at wake"),
+                );
+                assert!(matches!(
+                    self.engine.capture_text("synthetic"),
+                    Err(Error::Closed)
+                ));
+                drop(self.engine.close());
+                self.wakes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let engine = Arc::new(GuardEngine::new(Limits::default()).unwrap());
+        // Register an unscheduled job so worker timing cannot win publication.
+        let data = Arc::new(JobData {
+            id: "job".into(),
+            snapshot_id: "snapshot".into(),
+            owner: Arc::downgrade(&engine.shared),
+            policy: Arc::new(ValidatedPolicy::new(Policy::default()).unwrap()),
+            text: Mutex::new(None),
+            created: Instant::now(),
+            canceled: AtomicBool::new(false),
+            released: AtomicBool::new(false),
+            completion: Mutex::new(Completion::default()),
+        });
+        lock(&engine.shared.jobs).push(Arc::downgrade(&data));
+        let handle = EvaluationHandle { data };
+        let wake = Arc::new(ReentrantWake {
+            engine: engine.clone(),
+            wakes: AtomicUsize::new(0),
+        });
+        let waker = Waker::from(wake.clone());
+        let mut future = std::pin::pin!(handle.completion());
+        assert!(
+            future
+                .as_mut()
+                .poll(&mut Context::from_waker(&waker))
+                .is_pending()
+        );
+        drop(engine.close());
+        assert_eq!(wake.wakes.load(Ordering::Relaxed), 1);
+        let Poll::Ready(Ok(result)) = future.as_mut().poll(&mut Context::from_waker(&waker)) else {
+            panic!("shutdown did not publish the canceled result");
+        };
+        assert_eq!(result.status, Status::Canceled);
+        assert_eq!(handle.read_redacted_text().unwrap_err(), Error::Closed);
+    }
+
     #[test]
     fn dropped_waits_release_wakers_and_repolls_replace_registration() {
         let mut registrations = Vec::new();
