@@ -23,6 +23,10 @@ Sanitized executables are never included in SDK distributions. The controls inte
 contain a bug in an isolated generated test program so a missing diagnostic runtime cannot
 produce a false passing qualification.
 
+Cargo builds the selected test executables without running them. The diagnostic runner
+executes those binaries directly and requires nonempty, unfiltered test results, so a
+configured Cargo target runner cannot silently skip the contracts.
+
 The public release verifier requires a passing source run and all three qualification jobs for
 the exact candidate commit. It also resolves the source tag to that commit and downloads
 the public Swift binary asset to verify its size and SHA-256. A maintainer-provided success
@@ -40,7 +44,9 @@ python3 tools/ios_integration.py --flutter /absolute/path/to/flutter
 The sanitizer command isolates compilation under `.tools/sanitizer-target`; it does not
 change the default Rust toolchain. The iOS command creates its own simulator from an
 available runtime, runs the shared synthetic corpus and deletes only that simulator in
-cleanup. These checks do not qualify minimum OS support or an entire integrating host app.
+cleanup. It verifies the producer attestation and Flutter's copied XCFramework before and
+after execution, and records hashes of the integration test and fixture. These checks do
+not qualify minimum OS support or an entire integrating host app.
 
 ## Android runtime checks
 

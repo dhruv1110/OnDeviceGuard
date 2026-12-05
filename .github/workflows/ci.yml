@@ -222,14 +222,18 @@ jobs:
           echo no | avdmanager create avd -n ondeviceguard_16k -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 2048 > /tmp/ondeviceguard-emulator.log 2>&1 &
           timeout 180 adb -s emulator-5584 wait-for-device || { tail -n 60 /tmp/ondeviceguard-emulator.log; exit 1; }
-          for attempt in $(seq 1 120); do
-            test "$(adb -s emulator-5584 shell getprop sys.boot_completed | tr -d '\r')" = 1 && break
+          odg_boot_deadline=$((SECONDS + 240))
+          while true; do
+            test "$(timeout 10 adb -s emulator-5584 shell getprop sys.boot_completed | tr -d '\r')" = 1 && break
+            if test "$SECONDS" -ge "$odg_boot_deadline"; then
+              tail -n 60 /tmp/ondeviceguard-emulator.log
+              exit 1
+            fi
             sleep 2
           done
-          test "$(adb -s emulator-5584 shell getprop sys.boot_completed | tr -d '\r')" = 1 || { tail -n 60 /tmp/ondeviceguard-emulator.log; exit 1; }
-          test "$(adb -s emulator-5584 shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+          test "$(timeout 10 adb -s emulator-5584 shell getconf PAGE_SIZE | tr -d '\r')" = 16384
       - name: Exercise the actual release bridge on 16 KB pages
         run: python3 tools/android_runtime.py --device emulator-5584 --apk artifacts/qualification/app-release.apk
       - name: Stop this job's emulator
         if: always()
-        run: adb -s emulator-5584 emu kill || true
+        run: timeout 15 adb -s emulator-5584 emu kill || true

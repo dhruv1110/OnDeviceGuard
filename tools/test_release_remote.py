@@ -1,5 +1,7 @@
 """Remote qualification requires the exact commit, CI jobs, and downloaded bytes."""
 
+import http.client
+import io
 import unittest
 import urllib.error
 
@@ -94,6 +96,49 @@ class RemoteReleaseTests(unittest.TestCase):
 
         checks = self.verify(fetch=missing)
         self.assertTrue(all(check["passed"] is False for check in checks.values()))
+
+    def test_interrupted_metadata_blocks_only_the_unverified_observations(self):
+        for prefix, failed_checks in [
+            ("/actions/workflows/", {"hostedSourceCi", "hostedNativeCi"}),
+            ("/git/ref/", {"publishedSourceTag"}),
+            ("/releases/tags/", {"swiftReleaseAsset"}),
+        ]:
+
+            def interrupted(path):
+                if path.startswith(prefix):
+                    raise http.client.IncompleteRead(b"partial metadata", 100)
+                return self.fetch(path)
+
+            with self.subTest(endpoint=prefix):
+                checks = self.verify(fetch=interrupted)
+                for name, observation in checks.items():
+                    self.assertIs(observation["passed"], name not in failed_checks)
+                    if name in failed_checks:
+                        self.assertIn("IncompleteRead", observation["reason"])
+
+    def test_interrupted_asset_is_not_qualified(self):
+        def interrupted(url, size):
+            raise http.client.IncompleteRead(b"partial asset", size)
+
+        checks = self.verify(digest=interrupted)
+        self.assertFalse(checks["swiftReleaseAsset"]["passed"])
+        self.assertIn("IncompleteRead", checks["swiftReleaseAsset"]["reason"])
+        self.assertTrue(checks["hostedSourceCi"]["passed"])
+        self.assertTrue(checks["hostedNativeCi"]["passed"])
+        self.assertTrue(checks["publishedSourceTag"]["passed"])
+
+    def test_failed_metadata_response_resources_are_closed(self):
+        bodies = []
+
+        def unavailable(path):
+            body = io.BytesIO(b"rate limited")
+            bodies.append(body)
+            raise urllib.error.HTTPError(path, 403, "rate limited", {}, body)
+
+        checks = self.verify(fetch=unavailable)
+        self.assertTrue(all(check["passed"] is False for check in checks.values()))
+        self.assertTrue(bodies)
+        self.assertTrue(all(body.closed for body in bodies))
 
     def test_main_push_can_qualify_but_source_only_push_cannot(self):
         def pushed(path):

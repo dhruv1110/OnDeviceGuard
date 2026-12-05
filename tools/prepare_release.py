@@ -2,6 +2,7 @@
 """Prepare reviewable artifacts and report publication blockers. Never uploads anything."""
 
 import argparse
+import http.client
 import json
 import pathlib
 import re
@@ -15,7 +16,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from release_common import ROOT, archive_zip, sha256, source_fingerprint
-from release_remote import verify_remote
+from release_remote import failed_reason, verify_remote
 from release_validation import (
     publication_blockers,
     require,
@@ -237,12 +238,18 @@ def maven_bundle(output, version):
 
 
 def online_status():
-    request = urllib.request.Request(
-        "https://api.github.com/repos/dhruv1110/OnDeviceGuard/private-vulnerability-reporting",
-        headers={"User-Agent": "OnDeviceGuard-publication-check"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)["enabled"]
+    """Record reporting availability; an outage remains an unresolved release gate."""
+    try:
+        request = urllib.request.Request(
+            "https://api.github.com/repos/dhruv1110/OnDeviceGuard/private-vulnerability-reporting",
+            headers={"User-Agent": "OnDeviceGuard-publication-check"},
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            enabled = json.load(response)["enabled"]
+        require(isinstance(enabled, bool), "Unexpected GitHub reporting status")
+        return dict(passed=enabled, enabled=enabled)
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
+        return dict(passed=False, enabled=None, reason=failed_reason(error))
 
 
 def verify_pgp(folder, public_key):
@@ -345,7 +352,12 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
         if not missing_signatures
         else False
     )
-    enabled = online_status() if online else None
+    reporting = (
+        online_status()
+        if online
+        else dict(passed=False, enabled=None, reason="GitHub reporting was not queried")
+    )
+    enabled = reporting["enabled"]
     source_dirty = bool(
         subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()
     )
@@ -377,6 +389,7 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
         published=False,
     )
     report["pgpCryptographicallyVerified"] = signature_verification
+    report["privateVulnerabilityReportingCheck"] = reporting
     report["remoteChecks"] = remote_checks
     report["androidNativeHashes"] = {
         abi: sha256(ROOT / f"native/android/guard/src/main/jniLibs/{abi}/libondevice_guard.so")

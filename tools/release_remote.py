@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -115,7 +116,7 @@ def verify_remote(version, commit, binary_asset, *, fetch=get_json, digest=downl
     checks = {}
     try:
         checks["hostedSourceCi"], checks["hostedNativeCi"] = ci_checks(commit, fetch)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         checks["hostedSourceCi"] = checks["hostedNativeCi"] = dict(
             passed=False, reason=failed_reason(error)
         )
@@ -132,7 +133,7 @@ def verify_remote(version, commit, binary_asset, *, fetch=get_json, digest=downl
             expectedCommit=commit,
             observedCommit=reference["sha"],
         )
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         checks["publishedSourceTag"] = dict(passed=False, tag=tag, reason=failed_reason(error))
     try:
         release = fetch("/releases/tags/" + urllib.parse.quote(tag, safe=""))
@@ -152,6 +153,6 @@ def verify_remote(version, commit, binary_asset, *, fetch=get_json, digest=downl
             expectedSha256=binary_asset["sha256"],
             observedSha256=observed,
         )
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         checks["swiftReleaseAsset"] = dict(passed=False, reason=failed_reason(error))
     return checks

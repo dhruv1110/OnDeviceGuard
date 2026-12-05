@@ -1,11 +1,14 @@
 """Exercise rejection paths with temporary candidates; no mobile SDKs or network needed."""
 
 import datetime as dt
+import http.client
 import importlib
+import io
 import json
 import pathlib
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 from release_common import sha256, source_fingerprint
@@ -232,6 +235,55 @@ class PublicationEvidenceTests(unittest.TestCase):
 
     def test_all_verified_evidence_passes(self):
         self.assertEqual(self.evaluate(self.complete_evidence()), [])
+
+    def test_reporting_outage_stays_unresolved_and_blocks_publication(self):
+        import prepare_release
+
+        body = io.BytesIO(b"rate limited")
+        errors = [
+            urllib.error.HTTPError(
+                "https://api.github.com/reporting", 403, "rate limited", {}, body
+            ),
+            urllib.error.URLError("unavailable"),
+            http.client.IncompleteRead(b"partial metadata", 100),
+        ]
+        for error in errors:
+            with (
+                self.subTest(error=type(error).__name__),
+                mock.patch.object(prepare_release.urllib.request, "urlopen", side_effect=error),
+            ):
+                observation = prepare_release.online_status()
+                self.assertIs(observation["passed"], False)
+                self.assertIsNone(observation["enabled"])
+                self.assertIn("GitHub verification", observation["reason"])
+                blockers = self.evaluate(
+                    self.complete_evidence(), private_reporting=observation["enabled"]
+                )
+                self.assertEqual(len(blockers), 1)
+                self.assertIn("private vulnerability reporting", blockers[0])
+        self.assertTrue(body.closed)
+
+    def test_reporting_response_requires_an_explicit_boolean_status(self):
+        import prepare_release
+
+        for enabled in [True, False, "true", 1, None]:
+            body = io.BytesIO(json.dumps({"enabled": enabled}).encode())
+            with (
+                self.subTest(enabled=enabled),
+                mock.patch.object(prepare_release.urllib.request, "urlopen", return_value=body),
+            ):
+                observation = prepare_release.online_status()
+                if isinstance(enabled, bool):
+                    self.assertIs(observation["enabled"], enabled)
+                    self.assertIs(observation["passed"], enabled)
+                else:
+                    self.assertIsNone(observation["enabled"])
+                    self.assertIs(observation["passed"], False)
+                blockers = self.evaluate(
+                    self.complete_evidence(), private_reporting=observation["enabled"]
+                )
+                self.assertEqual(bool(blockers), enabled is not True)
+            self.assertTrue(body.closed)
 
     def test_device_evidence_cannot_be_reused_for_a_new_candidate(self):
         evidence = self.complete_evidence()
