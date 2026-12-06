@@ -71,10 +71,13 @@ python3 tools/android_runtime.py --device emulator-5584
 The default APK and candidate manifest come from the producer recipe. `--apk`,
 `--candidate-manifest` and `--adb` accept explicit paths when testing extracted producer
 artifacts. The check requires a matching source commit and native engine digest, exercises
-the release example with synthetic data, and inspects app-PID logs for those synthetic
-markers. It records `deviceClass`, actual page size, ABI and artifact hashes. Reported
-Android Activity launch time is not SDK incremental latency or time to first Flutter frame.
-No full-host network assurance is inferred from this smoke test.
+the release example with synthetic data, and requires both the redaction result and
+completed handle cleanup. Fresh accessibility captures and the original process identity
+must survive through completion. App-PID logs are inspected for synthetic markers even
+when that process exits; targeted crash diagnostics contain only signal numbers, exception
+types and native module/PC locations. Raw logs remain private. Missing log inspection or
+process continuity fails the check. It records `deviceClass`, actual page size, ABI and
+artifact hashes. No full-host network assurance is inferred from this smoke test.
 
 A physical test device is used only when explicitly selected with `--allow-physical`.
 Connect one when ready for hardware qualification, not during ordinary development. The

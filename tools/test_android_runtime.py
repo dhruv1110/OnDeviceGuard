@@ -9,6 +9,7 @@ from unittest import mock
 
 from android_runtime import (
     PACKAGE,
+    Android,
     Process,
     ProcessLost,
     button_center,
@@ -122,7 +123,7 @@ class AndroidRuntimeTests(unittest.TestCase):
         return report
 
     def test_cleanup_and_original_process_must_survive(self):
-        self.assertTrue(self.exercise([Process(12, 10123, "100")] * 4)["handleCleanupCompleted"])
+        self.assertTrue(self.exercise([Process(12, 10123, "100")] * 5)["handleCleanupCompleted"])
         for replacement in [
             Process(13, 10123, "101"),
             Process(12, 10123, "101"),
@@ -135,8 +136,17 @@ class AndroidRuntimeTests(unittest.TestCase):
 
     def test_marker_leaks_fail_even_with_successful_ui(self):
         with self.assertRaisesRegex(ValueError, "Synthetic input"):
-            self.exercise([Process(12, 10123)] * 4, "4111111111111111")
+            self.exercise([Process(12, 10123)] * 5, "4111111111111111")
         self.assertEqual(self.report["appLogSyntheticMarkerHits"], 1)
+
+    def test_app_fatal_log_fails_without_a_complete_crash_buffer_record(self):
+        for log in [
+            "F/libc (12): Fatal signal 11 (SIGSEGV)",
+            "E/AndroidRuntime (12): FATAL EXCEPTION: main",
+        ]:
+            with self.assertRaisesRegex(ValueError, "crash record"):
+                self.exercise([Process(12, 10123)] * 5, log)
+            self.assertTrue(self.report["appFatalCrashRecordObserved"])
 
     def test_setup_failure_invalidates_an_old_success_receipt(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -153,6 +163,45 @@ class AndroidRuntimeTests(unittest.TestCase):
                         root / "missing.json",
                     )
             self.assertIn('"passed": false', output.read_text())
+
+    def test_stale_ui_dump_is_deleted_before_capture_and_after_read(self):
+        android = Android(pathlib.Path("adb"), "emulator-5584")
+        path = "/sdcard/ondeviceguard-smoke.xml"
+        with mock.patch.object(
+            android, "run", side_effect=["", "", ValueError("no fresh dump"), ""]
+        ) as run:
+            with self.assertRaisesRegex(ValueError, "no fresh dump"):
+                android.ui()
+            self.assertEqual(
+                run.call_args_list,
+                [
+                    mock.call("shell", "rm", "-f", path),
+                    mock.call("shell", "uiautomator", "dump", path),
+                    mock.call("shell", "cat", path),
+                    mock.call("shell", "rm", "-f", path),
+                ],
+            )
+
+    def test_failed_pid_log_does_not_skip_crash_capture_or_replace_process_loss(self):
+        android = mock.Mock()
+        android.process.side_effect = [Process(12, 10123), ValueError("gone")]
+
+        def command(*args):
+            if "--pid=12" in args:
+                raise ValueError("app logs unavailable")
+            return ""
+
+        android.run.side_effect = command
+        report = {}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch("android_runtime.ROOT", pathlib.Path(folder)),
+        ):
+            with self.assertRaises(ProcessLost):
+                exercise_app(android, report)
+        android.run.assert_any_call("logcat", "-b", "crash", "-d", "-t", "300", "-v", "brief")
+        self.assertFalse(report["appLogInspectionCompleted"])
+        self.assertEqual(report["logCollectionErrors"], ["ValueError"])
 
 
 if __name__ == "__main__":

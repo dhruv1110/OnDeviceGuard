@@ -15,6 +15,7 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 import zipfile
@@ -142,7 +143,7 @@ class Android:
         return self.run("shell", "getprop", name)
 
     def process(self) -> Process:
-        process = package_process(self.run("shell", "ps", "-A", "-o", "PID,UID,NAME"))
+        process = package_process(self.run("shell", "ps", "-A", "-w", "-o", "PID,UID,NAME"))
         # /proc access varies by Android build. When readable, also detect PID reuse.
         result = subprocess.run(
             self.prefix + ["shell", "cat", f"/proc/{process.pid}/stat"],
@@ -155,8 +156,14 @@ class Android:
         return Process(process.pid, process.uid, start_ticks)
 
     def ui(self) -> str:
-        self.run("shell", "uiautomator", "dump", "/sdcard/ondeviceguard-smoke.xml")
-        return self.run("shell", "cat", "/sdcard/ondeviceguard-smoke.xml")
+        path = "/sdcard/ondeviceguard-smoke.xml"
+        # A null/not-idle root can leave the previous dump despite a zero exit code.
+        self.run("shell", "rm", "-f", path)
+        try:
+            self.run("shell", "uiautomator", "dump", path)
+            return self.run("shell", "cat", path)
+        finally:
+            self.run("shell", "rm", "-f", path)
 
 
 class ProcessLost(RuntimeError):
@@ -217,14 +224,23 @@ def exercise_app(android, report):
         report["releaseAppRedactionPassed"] = True
         report["handleCleanupCompleted"] = True
     finally:
+        original_error = sys.exception()
         report["appLogInspectionCompleted"] = False
         logs = ""
+        crash = ""
+        collection_errors = []
         if process is not None:
-            logs = android.run("logcat", "-d", "--pid=" + str(process.pid), "-v", "brief")
-        crash = target_crash_logs(
-            android.run("logcat", "-b", "crash", "-d", "-t", "300", "-v", "brief"),
-            process.pid if process else None,
-        )
+            try:
+                logs = android.run("logcat", "-d", "--pid=" + str(process.pid), "-v", "brief")
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                collection_errors.append(type(error).__name__)
+        try:
+            crash = target_crash_logs(
+                android.run("logcat", "-b", "crash", "-d", "-t", "300", "-v", "brief"),
+                process.pid if process else None,
+            )
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            collection_errors.append(type(error).__name__)
         private = ROOT / ".local/qualification/android-runtime-logs"
         private.mkdir(parents=True, exist_ok=True)
         (private / "app.log").write_text(logs)
@@ -232,10 +248,22 @@ def exercise_app(android, report):
         report["appLogSyntheticMarkerHits"] = sum(
             logs.count(marker) for marker in SYNTHETIC_MARKERS
         )
-        report["crashDiagnostics"] = crash_summary(crash)
-        report["appLogInspectionCompleted"] = process is not None
-        require(not crash, "Example process emitted a crash record")
-        require(report["appLogSyntheticMarkerHits"] == 0, "Synthetic input appeared in app logs")
+        report["crashDiagnostics"] = crash_summary(logs + "\n" + crash)
+        report["appFatalCrashRecordObserved"] = bool(
+            re.search(r"\bFatal signal \d+\b|\bFATAL EXCEPTION:", logs)
+        )
+        report["logCollectionErrors"] = collection_errors
+        report["appLogInspectionCompleted"] = process is not None and not collection_errors
+        if original_error is None:
+            require(report["appLogInspectionCompleted"], "App log inspection did not complete")
+            require(
+                not crash and not report["appFatalCrashRecordObserved"],
+                "Example process emitted a crash record",
+            )
+            require(
+                report["appLogSyntheticMarkerHits"] == 0, "Synthetic input appeared in app logs"
+            )
+            require(android.process() == process, "Example process exited during log inspection")
 
 
 def run_smoke(adb, serial, apk, output, manifest_path, *, allow_physical=False):
