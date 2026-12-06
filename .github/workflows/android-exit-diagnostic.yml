@@ -1,0 +1,134 @@
+name: Android process exit diagnostic
+on:
+  push:
+    branches: [codex/android-exit-diagnostics]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-exit-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.tools/android-avd
+      ANDROID_USER_HOME: ${{ github.workspace }}/.tools/android-user
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: dd0d5db359a34a8fd1e83e3d1b61c654faa207a2
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '14742923'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sdk-local-distributions
+          run-id: 47675017048
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/distribution
+      - name: Resolve the attested native producer output
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, zipfile
+          root=pathlib.Path('artifacts/distribution')
+          manifest=json.loads((root/'publication-manifest.json').read_text())
+          artifact=next(item for item in manifest['artifacts'] if item['name'].startswith('OnDeviceGuard-Central-'))
+          path=root/artifact['name']
+          assert hashlib.sha256(path.read_bytes()).hexdigest()==artifact['sha256']
+          with zipfile.ZipFile(path) as archive:
+              for name in archive.namelist():
+                  parsed=pathlib.PurePosixPath(name)
+                  assert not parsed.is_absolute() and '..' not in parsed.parts
+              archive.extractall('artifacts/maven')
+          PY
+          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+          test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
+          python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
+          echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the release consumer and prepare the 16 KB runtime
+        env:
+          ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/artifacts/maven
+        run: |
+          python3 tools/prepare_flutter_source_tests.py
+          cd packages/ondevice_guard/example
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --target-platform android-arm64,android-x64
+          cd android
+          ./gradlew --stop
+          cd ..
+          cd ../../..
+          mkdir -p artifacts/qualification
+          cp packages/ondevice_guard/example/build/app/outputs/flutter-apk/app-release.apk artifacts/qualification/app-release.apk
+          python3 - <<'PY'
+          import pathlib, shutil
+          root=pathlib.Path.cwd()
+          for path in [root/'.tools/flutter/bin/cache',root/'packages/ondevice_guard/example/build']:
+              assert not path.is_symlink() and path.resolve().is_relative_to(root)
+              shutil.rmtree(path)
+          PY
+          df -h . "$ANDROID_HOME"
+          sdkmanager 'emulator' 'system-images;android-36;google_apis_ps16k;x86_64'
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | avdmanager create avd --force -n ondeviceguard_16k -p "$ANDROID_AVD_HOME/ondeviceguard_16k.avd" -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
+          test -f "$ANDROID_AVD_HOME/ondeviceguard_16k.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | python3 -c 'import sys; raise SystemExit(0 if "ondeviceguard_16k" in sys.stdin.read().splitlines() else 1)'
+          "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 2048 > /tmp/ondeviceguard-emulator.log 2>&1 &
+          timeout 180 adb -s emulator-5584 wait-for-device || { tail -n 60 /tmp/ondeviceguard-emulator.log; exit 1; }
+          odg_boot_deadline=$((SECONDS + 240))
+          while true; do
+            test "$(timeout 10 adb -s emulator-5584 shell getprop sys.boot_completed | tr -d '\r')" = 1 && break
+            if test "$SECONDS" -ge "$odg_boot_deadline"; then
+              tail -n 60 /tmp/ondeviceguard-emulator.log
+              exit 1
+            fi
+            sleep 2
+          done
+          test "$(timeout 10 adb -s emulator-5584 shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+      - name: Exercise the actual release bridge on 16 KB pages
+        run: |
+          echo 'Diagnostic only; does not satisfy release qualification.'
+          for odg_attempt in 1 2 3; do
+            echo "Synthetic runtime attempt $odg_attempt"
+            python3 tools/android_runtime.py --device emulator-5584 --apk artifacts/qualification/app-release.apk
+          done
+      - name: Capture content-free process exit and memory diagnostics
+        if: always()
+        run: |
+          python3 - <<'PYCODE'
+          import json, pathlib, re, subprocess
+          package='io.github.dhruv1110.ondevice_guard_example'
+          prefix=['adb','-s','emulator-5584']
+          report=pathlib.Path('.local/qualification/android-runtime.json')
+          pid=json.loads(report.read_text()).get('processId') if report.exists() else None
+          def read(*args):
+              try:
+                  p=subprocess.run(prefix+list(args),capture_output=True,text=True,timeout=20)
+                  return p.stdout if p.returncode==0 else ''
+              except subprocess.SubprocessError:return ''
+          exits=read('shell','dumpsys','activity','exit-info',package)
+          records=[]
+          for block in re.split(r'ApplicationExitInfo #',exits)[1:]:
+              item={}
+              for field in ['pid','reason','status','importance','pss','rss']:
+                  match=re.search(r'\b'+field+r'=(\d+)',block)
+                  if match:item[field]=int(match[1])
+              reason=re.search(r'reason=\d+ \(([A-Z_ ]+)\)',block)
+              if reason:item['reasonName']=reason[1]
+              if item.get('pid')==pid:records.append(item)
+          processes=read('shell','ps','-A','-w','-o','PID,UID,NAME')
+          live=[int(parts[0]) for line in processes.splitlines() if len(parts:=line.split())==3 and parts[2]==package and parts[0].isdigit()]
+          memory=read('shell','cat','/proc/meminfo')
+          total=re.search(r'^MemTotal:\s+(\d+)',memory,re.M)
+          available=re.search(r'^MemAvailable:\s+(\d+)',memory,re.M)
+          print(json.dumps({'diagnosticOnly':True,'observedPid':pid,'currentPackagePids':live,'targetExitRecords':records,'guestMemTotalKiB':int(total[1]) if total else None,'guestMemAvailableKiB':int(available[1]) if available else None},indent=2))
+          PYCODE
+      - name: Stop this job's emulator
+        if: always()
+        run: timeout 15 adb -s emulator-5584 emu kill || true
