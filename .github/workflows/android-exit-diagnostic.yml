@@ -136,7 +136,10 @@ jobs:
           permissions=subprocess.check_output(['/usr/local/lib/android/sdk/build-tools/36.0.0/aapt2','dump','permissions',str(apk)],text=True)
           assert 'android.permission.INTERNET' not in permissions
           def snapshot(name):
-              text=android.run('shell','dumpsys','netstats','--poll','--full','--uid',timeout=60)
+              # --poll forces persistence then returns without dumping histories.
+              poll=android.run('shell','dumpsys','netstats','--poll',timeout=60)
+              assert 'Forced poll' in poll
+              text=android.run('shell','dumpsys','netstats','--full','--uid',timeout=60)
               assert 'UID stats:' in text
               (out/name).write_text(text)
               return text
