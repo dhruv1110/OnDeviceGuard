@@ -162,6 +162,9 @@ jobs:
     needs: native
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.tools/android-avd
+      ANDROID_USER_HOME: ${{ github.workspace }}/.tools/android-user
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -222,7 +225,10 @@ jobs:
           sdkmanager 'emulator' 'system-images;android-36;google_apis_ps16k;x86_64'
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          echo no | avdmanager create avd -n ondeviceguard_16k -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | avdmanager create avd --force -n ondeviceguard_16k -p "$ANDROID_AVD_HOME/ondeviceguard_16k.avd" -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
+          test -f "$ANDROID_AVD_HOME/ondeviceguard_16k.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tr -d '\r' | rg -x ondeviceguard_16k
           "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 2048 > /tmp/ondeviceguard-emulator.log 2>&1 &
           timeout 180 adb -s emulator-5584 wait-for-device || { tail -n 60 /tmp/ondeviceguard-emulator.log; exit 1; }
           odg_boot_deadline=$((SECONDS + 240))
