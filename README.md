@@ -57,6 +57,10 @@ authored sources, generated outputs and their regeneration commands.
 Artifact production currently requires macOS, Xcode and Android NDK **28.2.13676358**. The Rust crate itself is platform independent. Producer pins: Rust **1.100.1**, UniFFI **0.33.0**, Flutter **3.44.6** / Dart **3.12.2**, Pigeon **30.0.4**, Java **21**, Gradle **9.1.0**, AGP **9.0.1**, Kotlin **2.3.20**, JNA **5.19.1**, coroutines **1.10.2**. Rust and Dart dependency lockfiles are committed. Consumer minimums have only been validated on these toolchains; older versions need separate validation.
 
 ```sh
+# Prepare an isolated producer CLI with the reviewed simulator startup fix.
+git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
+export PATH="$PWD/.tools/flutter/bin:$PATH"
 # Resolve producer dependencies and record their graphs first.
 mkdir -p artifacts
 cd packages/ondevice_guard

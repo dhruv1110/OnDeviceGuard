@@ -2,6 +2,13 @@
 
 Project-authored source is MIT OR Apache-2.0. Dependencies keep their own terms. UniFFI is MPL-2.0; JNA is distributed under its Apache-2.0 alternative, with its embedded libffi notices retained. No Gitleaks rules or model weights are vendored.
 
+The adapted Flutter qualification patch is separately BSD-3-Clause licensed. Its exact
+[Flutter license](https://github.com/dhruv1110/OnDeviceGuard/blob/main/tools/patches/FLUTTER_LICENSE)
+and [source/hash provenance](https://github.com/dhruv1110/OnDeviceGuard/tree/main/tools/patches)
+are retained alongside it. It modifies only the producer CLI's simulator startup handling
+in an ignored SDK clone; the patch/helper are absent from SDK payloads and do not change
+the Flutter engine or resolved package graph.
+
 `tools/third_party.py` collects the locked Cargo graph (including generators and tests), the resolved Android Maven runtime closure, and Flutter's resolved Pub graph. It produces `artifacts/compliance/inventory.json`, a CycloneDX 1.6 component inventory, complete notice files, and the original MPL-covered `.crate` source archives verified against Cargo.lock. Runtime and producer dependencies are distinguished. The inventory also preserves Rust standard-library notices, the JNA-embedded libffi provenance and conservative composite Android NDK producer/support notices. Host-provided Flutter engine notices are marked separately. This is a component inventory, not a complete native link-map SBOM.
 
 The producer verifies downloaded upstream notice hashes against `third_party/upstream-notices.json` and rejects unreviewed license expressions or missing license texts. `--record-pins` is an explicit maintainer review operation; existing hashes must still match. Maven runtime artifacts are hashed. Notice collection does not establish the absence of vulnerabilities or settle every legal interpretation.

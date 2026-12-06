@@ -39,6 +39,7 @@ jobs:
         run: |
           git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
           test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
+          python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
           echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
       - name: Verify Flutter source and Pigeon reproducibility
         run: |
@@ -79,6 +80,7 @@ jobs:
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
           git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
           test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
+          python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
           echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
       - name: Resolve dependencies, licenses and security advisories
         run: |
@@ -193,6 +195,7 @@ jobs:
           PY
           git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
           test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
+          python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
           echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
       - name: Build the release consumer and prepare the 16 KB runtime
         env:

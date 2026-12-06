@@ -44,6 +44,7 @@ def source_fingerprint(root=ROOT):
         "tools/*.py",
         "tools/*.c",
         "tools/*.sh",
+        "tools/patches/*",
         ".cargo/*.toml",
         "packages/ondevice_guard/lib/**/*.dart",
         "packages/ondevice_guard/pigeons/*.dart",

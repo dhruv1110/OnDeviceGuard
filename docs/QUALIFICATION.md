@@ -19,6 +19,11 @@ Actions runs the same additional lanes:
   instrumented standard library and deliberate-fault positive controls.
 
 The diagnostic compiler is `nightly-2026-12-04`; SDK production stays on Rust 1.100.1.
+Flutter stays at 3.44.6 with a reviewed tool-only backport of
+[Flutter's simulator log-readiness fix](https://github.com/flutter/flutter/pull/193142).
+The preparation helper verifies the base revision and patch/source hashes, applies only
+inside a repository-owned `.tools/` SDK clone, and rebuilds its CLI snapshot. See
+[backport provenance](https://github.com/dhruv1110/OnDeviceGuard/tree/main/tools/patches).
 Sanitized executables are never included in SDK distributions. The controls intentionally
 contain a bug in an isolated generated test program so a missing diagnostic runtime cannot
 produce a false passing qualification.
@@ -42,7 +47,8 @@ verification keep publication blocked.
 ```sh
 python3 tools/sanitizers.py --kind address --install
 python3 tools/sanitizers.py --kind thread
-python3 tools/ios_integration.py --flutter /absolute/path/to/flutter
+python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
+python3 tools/ios_integration.py --flutter "$PWD/.tools/flutter/bin/flutter"
 ```
 
 The sanitizer command isolates compilation under `.tools/sanitizer-target`; it does not
