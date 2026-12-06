@@ -229,7 +229,9 @@ jobs:
           echo no | avdmanager create avd --force -n ondeviceguard_16k -p "$ANDROID_AVD_HOME/ondeviceguard_16k.avd" -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
           test -f "$ANDROID_AVD_HOME/ondeviceguard_16k.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | python3 -c 'import sys; raise SystemExit(0 if "ondeviceguard_16k" in sys.stdin.read().splitlines() else 1)'
-          "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 2048 > /tmp/ondeviceguard-emulator.log 2>&1 &
+          # Flutter cold start can be killed by lmkd during the image's boot workload.
+          # Keep process-loss checks strict and give this API 36 guest sufficient RAM.
+          "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 4096 > /tmp/ondeviceguard-emulator.log 2>&1 &
           timeout 180 adb -s emulator-5584 wait-for-device || { tail -n 60 /tmp/ondeviceguard-emulator.log; exit 1; }
           odg_boot_deadline=$((SECONDS + 240))
           while true; do
