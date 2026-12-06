@@ -1,8 +1,11 @@
 # ondevice_guard
 
 Local deterministic text checks and redaction from a shared Rust engine. This
-beta is unpublished. Runtime use requires no account, model download or analytics.
-Published consumers will use prebuilt native artifacts and will not need Rust.
+beta is intended for integration evaluation. Runtime use requires no account,
+model download or analytics. Published packages include prebuilt native artifacts;
+consumer builds do not require Rust.
+
+Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
 ```dart
 import 'package:ondevice_guard/ondevice_guard.dart';
@@ -56,7 +59,7 @@ For the pinned Flutter 3.44.6 toolchain, also set `disable-abi-filtering=true` i
 the application's `android/gradle.properties`; this preserves the application's
 explicit selection instead of Flutter adding its default ABIs. Verify the final APK.
 SPM and CocoaPods consume the included XCFramework. Android uses the pinned
-Maven artifact `io.github.dhruv1110:ondevice-guard:0.1.0-beta.1` after publication.
+Maven artifact `io.github.dhruv1110:ondevice-guard:0.1.0-beta.1`.
 Local testing can set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to a staged Maven repository.
 
 For source contributions and tests that mock the native transport, follow the repository's

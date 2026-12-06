@@ -1,4 +1,4 @@
-## 0.1.0-beta.1 (unpublished)
+## 0.1.0-beta.1
 
 * Shared Rust engine with generated Swift/Kotlin bindings.
 * Typed immutable-snapshot, policy, cancellable evaluation and coverage APIs.
