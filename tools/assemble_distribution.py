@@ -3,14 +3,15 @@
 
 import argparse
 import json
+import pathlib
 import shutil
 
 from prepare_release import PUBLIC_DOCS, ROOT, check_private_files, copy_file, prepare
 from release_common import archive_zip
 
 
-def assemble(online=False):
-    prepare(online=online)
+def assemble(online=False, pgp_public_key=None):
+    prepare(online=online, pgp_public_key=pgp_public_key)
     output = ROOT / "artifacts/distribution"
     manifest = json.loads((output / "publication-manifest.json").read_text())
     stage = output / "spm/OnDeviceGuard"
@@ -55,4 +56,6 @@ def assemble(online=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--online", action="store_true")
-    assemble(parser.parse_args().online)
+    parser.add_argument("--pgp-public-key", type=pathlib.Path)
+    args = parser.parse_args()
+    assemble(online=args.online, pgp_public_key=args.pgp_public_key)

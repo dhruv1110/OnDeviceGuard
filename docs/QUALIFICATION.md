@@ -94,6 +94,11 @@ private datasets and adoption evidence out of public source and CI artifact uplo
 `--verify-publication` fails until every applicable publication gate is verified. Neither
 command uploads. Review and commit the prepared Swift checksum before promotion.
 
+For a signed Maven candidate, pass `--pgp-public-key /path/to/public-key.asc` to
+`tools/assemble_distribution.py --online`. The assembler forwards that public key
+to the release verifier and preserves the cryptographic result in the four-SDK
+distribution manifest. Private signing keys are never inputs to the assembler.
+
 Account authority, OpenPGP signing, physical iOS/Android execution and the final integrating
 host's egress/log review require their own evidence. Representative annotated data and
 independent pilots are separate evaluation work. Do not infer those results from a synthetic
