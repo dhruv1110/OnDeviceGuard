@@ -25,26 +25,53 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           cmdline-tools-version: '14742923'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: sdk-local-distributions
-          run-id: 47675017048
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: artifacts/distribution
-      - name: Resolve the attested native producer output
+      - name: Resolve the exact signed release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, pathlib, zipfile
-          root=pathlib.Path('artifacts/distribution')
-          manifest=json.loads((root/'publication-manifest.json').read_text())
-          artifact=next(item for item in manifest['artifacts'] if item['name'].startswith('OnDeviceGuard-Central-'))
-          path=root/artifact['name']
-          assert hashlib.sha256(path.read_bytes()).hexdigest()==artifact['sha256']
+          import hashlib, io, json, pathlib, subprocess, zipfile
+          root=pathlib.Path('artifacts/qualification'); root.mkdir(parents=True, exist_ok=True)
+          repo='dhruv1110/OnDeviceGuard'
+          releases=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases?per_page=20']))
+          filename='OnDeviceGuard-Central-0.1.0-beta.1-signed.zip'
+          release=next(r for r in releases if r['name']=='OnDeviceGuard 0.1.0-beta.1'
+                       and any(a['name']==filename for a in r['assets'])
+                       and any(a['name']=='ondevice_guard-0.1.0-beta.1-pub-inputs.zip' for a in r['assets']))
+          assets=[a for a in release['assets'] if a['name']==filename]
+          assert len(assets)==1 and assets[0]['size']==3719886
+          path=root/filename
+          with path.open('wb') as output:
+              subprocess.run(['gh','api','-H','Accept: application/octet-stream',f"repos/{repo}/releases/assets/{assets[0]['id']}"],stdout=output,check=True)
+          assert hashlib.sha256(path.read_bytes()).hexdigest()=='9f32a15f5edc78de241507659a72514fd2f60229d57051d04a3d1990c1b85059'
+          expected={'arm64-v8a':'24ef781a06664fd86cf6b6602d477ab8904cdf21725662c858eae60e7fb460a0',
+                    'x86_64':'d76aaf5b466760aefaf7609e749c12f024bc2dce441093edb8bccb1daff3419e'}
           with zipfile.ZipFile(path) as archive:
               for name in archive.namelist():
                   parsed=pathlib.PurePosixPath(name)
                   assert not parsed.is_absolute() and '..' not in parsed.parts
+              aar_name='io/github/dhruv1110/ondevice-guard/0.1.0-beta.1/ondevice-guard-0.1.0-beta.1.aar'
+              with zipfile.ZipFile(io.BytesIO(archive.read(aar_name))) as aar:
+                  for abi,digest in expected.items():
+                      assert hashlib.sha256(aar.read(f'jni/{abi}/libondevice_guard.so')).hexdigest()==digest
               archive.extractall('artifacts/maven')
+          manifest={'sourceCommit':'dd0d5db359a34a8fd1e83e3d1b61c654faa207a2',
+                    'sourceFingerprint':'64bc5eaa59cb61cf4456501295fef0d6dce985b1f8cd505200fc45ff8d139fd2',
+                    'androidNativeHashes':expected,'signedReleaseBundleSha256':hashlib.sha256(path.read_bytes()).hexdigest(),
+                    'releaseAssetId':assets[0]['id'],'scope':'Qualification input derived from the exact hash-pinned maintainer-signed release ZIP; the CI producer attestation is not changed.'}
+          (root/'candidate.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          pub_name='ondevice_guard-0.1.0-beta.1-pub-inputs.zip'
+          pub_assets=[a for a in release['assets'] if a['name']==pub_name]
+          assert len(pub_assets)==1 and pub_assets[0]['size']==11260308
+          pub_path=root/pub_name
+          with pub_path.open('wb') as output:
+              subprocess.run(['gh','api','-H','Accept: application/octet-stream',f"repos/{repo}/releases/assets/{pub_assets[0]['id']}"],stdout=output,check=True)
+          assert hashlib.sha256(pub_path.read_bytes()).hexdigest()=='45d6c43bd97f59dd215df14b9fe78f6b918ac1e61491d3d8fb22ef6d97724c4b'
+          with zipfile.ZipFile(pub_path) as archive:
+              for name in archive.namelist():
+                  parsed=pathlib.PurePosixPath(name)
+                  assert not parsed.is_absolute() and '..' not in parsed.parts
+              archive.extractall(root/'flutter-package')
           PY
           git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
           test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
@@ -54,20 +81,29 @@ jobs:
         env:
           ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/artifacts/maven
         run: |
-          python3 tools/prepare_flutter_source_tests.py
-          cd packages/ondevice_guard/example
+          # The published inputs do not ship lockfiles. Resolve using the frozen
+          # candidate locks, while compiling the exact packaged Flutter adapter.
+          cp packages/ondevice_guard/pubspec.lock artifacts/qualification/flutter-package/pubspec.lock
+          cp packages/ondevice_guard/example/pubspec.lock artifacts/qualification/flutter-package/example/pubspec.lock
+          mkdir -p artifacts/qualification/flutter-package/example/android/app/src/release
+          cat > artifacts/qualification/flutter-package/example/android/app/src/release/AndroidManifest.xml <<'MANIFEST'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET" />
+          </manifest>
+          MANIFEST
+          cd artifacts/qualification/flutter-package/example
           flutter pub get --enforce-lockfile
           flutter build apk --release --target-platform android-arm64,android-x64
           cd android
           ./gradlew --stop
           cd ..
-          cd ../../..
+          cd ../../../..
           mkdir -p artifacts/qualification
-          cp packages/ondevice_guard/example/build/app/outputs/flutter-apk/app-release.apk artifacts/qualification/app-release.apk
+          cp artifacts/qualification/flutter-package/example/build/app/outputs/flutter-apk/app-release.apk artifacts/qualification/app-release.apk
           python3 - <<'PY'
           import pathlib, shutil
           root=pathlib.Path.cwd()
-          for path in [root/'.tools/flutter/bin/cache',root/'packages/ondevice_guard/example/build']:
+          for path in [root/'.tools/flutter/bin/cache',root/'artifacts/qualification/flutter-package/example/build']:
               assert not path.is_symlink() and path.resolve().is_relative_to(root)
               shutil.rmtree(path)
           PY
@@ -79,7 +115,7 @@ jobs:
           echo no | avdmanager create avd --force -n ondeviceguard_16k -p "$ANDROID_AVD_HOME/ondeviceguard_16k.avd" -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
           test -f "$ANDROID_AVD_HOME/ondeviceguard_16k.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | python3 -c 'import sys; raise SystemExit(0 if "ondeviceguard_16k" in sys.stdin.read().splitlines() else 1)'
-          "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 2048 > /tmp/ondeviceguard-emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 4096 > /tmp/ondeviceguard-emulator.log 2>&1 &
           timeout 180 adb -s emulator-5584 wait-for-device || { tail -n 60 /tmp/ondeviceguard-emulator.log; exit 1; }
           odg_boot_deadline=$((SECONDS + 240))
           while true; do
@@ -96,7 +132,7 @@ jobs:
           echo 'Diagnostic only; does not satisfy release qualification.'
           for odg_attempt in 1 2 3 4 5 6 7 8 9 10; do
             echo "Synthetic runtime attempt $odg_attempt"
-            python3 - --device emulator-5584 --apk artifacts/qualification/app-release.apk <<'PYCODE'
+            python3 - --device emulator-5584 --apk artifacts/qualification/app-release.apk --candidate-manifest artifacts/qualification/candidate.json <<'PYCODE'
           import json, sys
           sys.path.insert(0, 'tools')
           import android_runtime as runtime
@@ -129,12 +165,12 @@ jobs:
           out.mkdir(parents=True, exist_ok=True)
           android=runtime.Android(pathlib.Path('/usr/local/lib/android/sdk/platform-tools/adb'), 'emulator-5584')
           apk=root/'artifacts/qualification/app-release.apk'
-          manifest=root/'artifacts/distribution/publication-manifest.json'
+          manifest=root/'artifacts/qualification/candidate.json'
           android.run('install', '-r', str(apk), timeout=180)
           package=android.run('shell', 'dumpsys', 'package', runtime.PACKAGE)
           uid=int(re.search(r'\buserId=(\d+)', package)[1])
           permissions=subprocess.check_output(['/usr/local/lib/android/sdk/build-tools/36.0.0/aapt2','dump','permissions',str(apk)],text=True)
-          assert 'android.permission.INTERNET' not in permissions
+          assert 'android.permission.INTERNET' in permissions
           def snapshot(name):
               # --poll forces persistence then returns without dumping histories.
               poll=android.run('shell','dumpsys','netstats','--poll',timeout=60)
@@ -159,13 +195,20 @@ jobs:
           baseline=snapshot('before-control.txt')
           server=socket.socket()
           server.settimeout(20)
-          server.bind(('0.0.0.0',18084)); server.listen(1)
+          server.bind(('127.0.0.1',18084)); server.listen(1)
           accepted=[]
           def serve():
               try:
                   connection,_=server.accept()
                   with connection:
-                      accepted.append(connection.recv(128)==b'ODG_POSITIVE_NETWORK_CONTROL')
+                      connection.settimeout(10)
+                      expected_request=b'ODG_POSITIVE_NETWORK_CONTROL'
+                      request=b''
+                      while len(request)<len(expected_request):
+                          chunk=connection.recv(len(expected_request)-len(request))
+                          if not chunk:break
+                          request+=chunk
+                      accepted.append(request==expected_request)
                       connection.sendall(b'CONTROL_RESPONSE'*1024)
               finally:server.close()
           worker=threading.Thread(target=serve); worker.start()
@@ -189,11 +232,11 @@ jobs:
               'producerSourceFingerprint':json.loads(manifest.read_text())['sourceFingerprint'],
               'apkSha256':hashlib.sha256(apk.read_bytes()).hexdigest(),
               'deviceClass':'emulator','pageSizeBytes':16384,'appUid':uid,
-              'releaseHostHasInternetPermission':False,'networkAccountingPositiveControl':positive,
+              'releaseHostHasInternetPermission':True,'networkAccountingPositiveControl':positive,
               'positiveControlUidDelta':{k:shell_after[k]-shell_before[k] for k in shell_before},
               'appUidDelta':delta,'runtimePassed':passed,
               'passed':passed and positive and uid==uid_after and all(v==0 for v in delta.values()),
-              'scope':'Actual minified release Flutter host on a fresh Android 16 KB emulator. Kernel per-UID RX/TX accounting before/after synthetic redaction and cleanup, successful shell-UID network control, no INTERNET permission, original-PID log checks. No physical-device, other-host, OS-service attribution or universal side-channel claim.'}
+              'scope':'Actual minified release host compiled from the exact packaged Flutter SDK and signed Maven AAR on a fresh Android 16 KB emulator. INTERNET permission is explicitly enabled in this separate test host. Kernel per-UID RX/TX accounting before/after synthetic redaction and cleanup, successful shell-UID network control, original-PID log checks. No physical-device, other-host, OS-service attribution or universal side-channel claim.'}
           (out/'android-host-network-report.json').write_text(json.dumps(report,indent=2)+'\n')
           print(json.dumps(report,indent=2))
           assert report['passed']
