@@ -94,9 +94,29 @@ jobs:
       - name: Exercise the actual release bridge on 16 KB pages
         run: |
           echo 'Diagnostic only; does not satisfy release qualification.'
-          for odg_attempt in 1 2 3; do
+          for odg_attempt in 1 2 3 4 5 6 7 8 9 10; do
             echo "Synthetic runtime attempt $odg_attempt"
-            python3 tools/android_runtime.py --device emulator-5584 --apk artifacts/qualification/app-release.apk
+            python3 - --device emulator-5584 --apk artifacts/qualification/app-release.apk <<'PYCODE'
+          import json, sys
+          sys.path.insert(0, 'tools')
+          import android_runtime as runtime
+          original_process = runtime.Android.process
+          previous = None
+          def observed_process(android):
+              global previous
+              try:
+                  process = original_process(android)
+              except (ValueError, OSError, runtime.subprocess.SubprocessError) as error:
+                  print(json.dumps({'diagnosticOnly': True, 'processObservationError': type(error).__name__}), flush=True)
+                  raise
+              identity = (process.pid, process.uid, process.start_ticks)
+              if identity != previous:
+                  print(json.dumps({'diagnosticOnly': True, 'processIdentity': {'pid': process.pid, 'uid': process.uid, 'startTicks': process.start_ticks}}), flush=True)
+                  previous = identity
+              return process
+          runtime.Android.process = observed_process
+          raise SystemExit(0 if runtime.main() else 1)
+          PYCODE
           done
       - name: Capture content-free process exit and memory diagnostics
         if: always()
