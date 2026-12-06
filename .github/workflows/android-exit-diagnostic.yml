@@ -118,6 +118,83 @@ jobs:
           raise SystemExit(0 if runtime.main() else 1)
           PYCODE
           done
+      - name: Observe release-host UID network accounting with a positive control
+        run: |
+          python3 - <<'PYCODE'
+          import datetime, hashlib, json, pathlib, re, socket, subprocess, sys, threading
+          sys.path.insert(0, 'tools')
+          import android_runtime as runtime
+          root=pathlib.Path.cwd()
+          out=root/'.local/qualification/host-egress'
+          out.mkdir(parents=True, exist_ok=True)
+          android=runtime.Android(pathlib.Path('/usr/local/lib/android/sdk/platform-tools/adb'), 'emulator-5584')
+          apk=root/'artifacts/qualification/app-release.apk'
+          manifest=root/'artifacts/distribution/publication-manifest.json'
+          android.run('install', '-r', str(apk), timeout=180)
+          package=android.run('shell', 'dumpsys', 'package', runtime.PACKAGE)
+          uid=int(re.search(r'\buserId=(\d+)', package)[1])
+          permissions=subprocess.check_output(['/usr/local/lib/android/sdk/build-tools/36.0.0/aapt2','dump','permissions',str(apk)],text=True)
+          assert 'android.permission.INTERNET' not in permissions
+          def snapshot(name):
+              text=android.run('shell','dumpsys','netstats','--poll','--full','--uid',timeout=60)
+              assert 'UID stats:' in text
+              (out/name).write_text(text)
+              return text
+          def totals(text, selected_uid):
+              # Ignore device/tag totals; count only untagged per-UID histories.
+              section=text.split('UID stats:',1)[1].split('UID tag stats:',1)[0]
+              active=False; rx=tx=0
+              for line in section.splitlines():
+                  entry=re.search(r'\buid=(\d+)\b.*\bset=(DEFAULT|FOREGROUND|ALL)\b.*\btag=(0x[0-9a-f]+)',line)
+                  if entry:active=int(entry[1])==selected_uid and entry[3]=='0x0'
+                  if active:
+                      received=re.search(r'\brb=(\d+)',line)
+                      sent=re.search(r'\btb=(\d+)',line)
+                      if received:rx+=int(received[1])
+                      if sent:tx+=int(sent[1])
+              return {'rxBytes':rx,'txBytes':tx}
+          baseline=snapshot('before-control.txt')
+          server=socket.socket()
+          server.settimeout(20)
+          server.bind(('0.0.0.0',18084)); server.listen(1)
+          accepted=[]
+          def serve():
+              try:
+                  connection,_=server.accept()
+                  with connection:
+                      accepted.append(connection.recv(128)==b'ODG_POSITIVE_NETWORK_CONTROL')
+                      connection.sendall(b'CONTROL_RESPONSE'*1024)
+              finally:server.close()
+          worker=threading.Thread(target=serve); worker.start()
+          try:
+              control=android.run('shell','sh','-c','printf ODG_POSITIVE_NETWORK_CONTROL | toybox nc -w 2 10.0.2.2 18084',timeout=15)
+          finally:worker.join(25)
+          assert not worker.is_alive() and accepted==[True] and 'CONTROL_RESPONSE' in control
+          before=snapshot('before-host.txt')
+          shell_before=totals(baseline,2000); shell_after=totals(before,2000)
+          positive=all(shell_after[k]>shell_before[k] for k in shell_before)
+          assert positive, 'Per-UID network positive control did not register'
+          host_before=totals(before,uid)
+          report_path=out/'android-runtime.json'
+          passed=runtime.run_smoke(android.prefix[0], 'emulator-5584', apk, report_path, manifest)
+          after=snapshot('after-host.txt')
+          host_after=totals(after,uid)
+          uid_after=int(re.search(r'\buserId=(\d+)',android.run('shell','dumpsys','package',runtime.PACKAGE))[1])
+          delta={k:host_after[k]-host_before[k] for k in host_before}
+          report={'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              'sourceCommit':json.loads(manifest.read_text())['sourceCommit'],
+              'producerSourceFingerprint':json.loads(manifest.read_text())['sourceFingerprint'],
+              'apkSha256':hashlib.sha256(apk.read_bytes()).hexdigest(),
+              'deviceClass':'emulator','pageSizeBytes':16384,'appUid':uid,
+              'releaseHostHasInternetPermission':False,'networkAccountingPositiveControl':positive,
+              'positiveControlUidDelta':{k:shell_after[k]-shell_before[k] for k in shell_before},
+              'appUidDelta':delta,'runtimePassed':passed,
+              'passed':passed and positive and uid==uid_after and all(v==0 for v in delta.values()),
+              'scope':'Actual minified release Flutter host on a fresh Android 16 KB emulator. Kernel per-UID RX/TX accounting before/after synthetic redaction and cleanup, successful shell-UID network control, no INTERNET permission, original-PID log checks. No physical-device, other-host, OS-service attribution or universal side-channel claim.'}
+          (out/'android-host-network-report.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report,indent=2))
+          assert report['passed']
+          PYCODE
       - name: Capture content-free process exit and memory diagnostics
         if: always()
         run: |
