@@ -18,6 +18,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+from dataclasses import dataclass
 
 from check_native import check as check_native
 from release_common import ROOT, sha256, source_fingerprint
@@ -49,7 +50,9 @@ def check_target(properties: dict[str, str], page_size: int, allow_physical: boo
 def button_center(xml: str, label: str) -> tuple[int, int] | None:
     """Extract accessibility bounds without logging the UI's input text."""
     for node in ET.fromstring(xml).iter("node"):
-        if label not in {node.get(key, "").strip() for key in ("text", "content-desc")}:
+        if node.get("enabled") != "true" or label not in {
+            node.get(key, "").strip() for key in ("text", "content-desc")
+        }:
             continue
         bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
         if bounds:
@@ -64,6 +67,60 @@ def redaction_visible(xml: str) -> bool:
     values = [node.get(key, "") for node in nodes for key in ("text", "content-desc")]
     return any(
         "complete / redact" in value and "[REDACTED_PAYMENT_CARD]" in value for value in values
+    )
+
+
+@dataclass(frozen=True)
+class Process:
+    pid: int
+    uid: int
+    start_ticks: str | None = None
+
+
+def package_process(table: str) -> Process:
+    """Use the full ps NAME, never a substring or Linux's truncated comm field."""
+    matches = []
+    for line in table.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[2] == PACKAGE and all(x.isdecimal() for x in fields[:2]):
+            matches.append(Process(int(fields[0]), int(fields[1])))
+    require(len(matches) == 1, "Expected exactly one running example process")
+    return matches[0]
+
+
+def target_crash_logs(logs: str, pid: int | None) -> str:
+    """Keep only crash-buffer emitters identifying this exact victim process."""
+    groups = {}
+    for line in logs.splitlines():
+        entry = re.match(r"[VDIWEF]/[^\n]*?\(\s*(\d+)\):\s?(.*)", line)
+        if entry:
+            groups.setdefault(entry[1], []).append(entry[2])
+    selected = []
+    for lines in groups.values():
+        block = "\n".join(lines)
+        victim = str(pid) if pid is not None else r"\d+"
+        native = re.search(r">>> " + re.escape(PACKAGE) + r" <<<", block) and re.search(
+            rf"\bpid:\s*{victim}\b", block
+        )
+        java = re.search(r"Process: " + re.escape(PACKAGE) + rf", PID: {victim}\b", block)
+        if native or java:
+            selected.append(block)
+    return "\n".join(selected)
+
+
+def crash_summary(logs: str) -> dict:
+    """Allowlist code locations/types; never echo exception messages or app text."""
+    return dict(
+        signals=sorted(set(re.findall(r"\bsignal (\d+)\b", logs))),
+        exceptionTypes=sorted(
+            set(re.findall(r"\b([A-Za-z_$][A-Za-z0-9_$.]*(?:Exception|Error))(?=:)", logs))
+        )[:16],
+        nativeFrames=[
+            {"pc": pc, "module": pathlib.PurePosixPath(module).name}
+            for pc, module in re.findall(
+                r"#\d+\s+pc\s+([0-9a-f]{8,16})\s+(/[A-Za-z0-9_./!+-]+\.so)\b", logs
+            )[:16]
+        ],
     )
 
 
@@ -84,9 +141,26 @@ class Android:
     def property(self, name: str) -> str:
         return self.run("shell", "getprop", name)
 
+    def process(self) -> Process:
+        process = package_process(self.run("shell", "ps", "-A", "-o", "PID,UID,NAME"))
+        # /proc access varies by Android build. When readable, also detect PID reuse.
+        result = subprocess.run(
+            self.prefix + ["shell", "cat", f"/proc/{process.pid}/stat"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        fields = result.stdout.rpartition(") ")[2].split() if result.returncode == 0 else []
+        start_ticks = fields[19] if len(fields) > 19 and fields[19].isdecimal() else None
+        return Process(process.pid, process.uid, start_ticks)
+
     def ui(self) -> str:
         self.run("shell", "uiautomator", "dump", "/sdcard/ondeviceguard-smoke.xml")
         return self.run("shell", "cat", "/sdcard/ondeviceguard-smoke.xml")
+
+
+class ProcessLost(RuntimeError):
+    """Unlike transient accessibility errors, process loss must fail immediately."""
 
 
 def wait_for(observe, accepted, *, seconds=90):
@@ -113,7 +187,61 @@ def verify_candidate(apk, manifest, abi):
     return digest
 
 
+def exercise_app(android, report):
+    """Keep the original PID for logs even if the app exits during handle cleanup."""
+    process = None
+    try:
+        report["stage"] = "launch"
+        android.run("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        process = android.process()
+        report["processId"] = process.pid
+
+        def observe():
+            try:
+                require(android.process() == process, "Example process exited or restarted")
+            except ValueError as error:
+                raise ProcessLost("Example process exited or restarted") from error
+            return android.ui()
+
+        report["stage"] = "ready"
+        ui = wait_for(observe, lambda xml: button_center(xml, "Check text") is not None)
+        x, y = button_center(ui, "Check text")
+        android.run("shell", "input", "tap", str(x), str(y))
+        report["stage"] = "redaction-and-cleanup"
+        wait_for(
+            observe,
+            lambda xml: redaction_visible(xml) and button_center(xml, "Check text") is not None,
+        )
+        # Observe once more after the completed cleanup, rather than accepting an old UI dump.
+        require(android.process() == process, "Example process exited or restarted")
+        report["releaseAppRedactionPassed"] = True
+        report["handleCleanupCompleted"] = True
+    finally:
+        report["appLogInspectionCompleted"] = False
+        logs = ""
+        if process is not None:
+            logs = android.run("logcat", "-d", "--pid=" + str(process.pid), "-v", "brief")
+        crash = target_crash_logs(
+            android.run("logcat", "-b", "crash", "-d", "-t", "300", "-v", "brief"),
+            process.pid if process else None,
+        )
+        private = ROOT / ".local/qualification/android-runtime-logs"
+        private.mkdir(parents=True, exist_ok=True)
+        (private / "app.log").write_text(logs)
+        (private / "crash.log").write_text(crash)
+        report["appLogSyntheticMarkerHits"] = sum(
+            logs.count(marker) for marker in SYNTHETIC_MARKERS
+        )
+        report["crashDiagnostics"] = crash_summary(crash)
+        report["appLogInspectionCompleted"] = process is not None
+        require(not crash, "Example process emitted a crash record")
+        require(report["appLogSyntheticMarkerHits"] == 0, "Synthetic input appeared in app logs")
+
+
 def run_smoke(adb, serial, apk, output, manifest_path, *, allow_physical=False):
+    # Invalidate a prior success before any qualification can fail.
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps({"schemaVersion": 2, "passed": False}) + "\n")
     runner_fingerprint = source_fingerprint()
     manifest = json.loads(manifest_path.read_text())
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -154,16 +282,8 @@ def run_smoke(adb, serial, apk, output, manifest_path, *, allow_physical=False):
     core_digest = verify_candidate(apk, manifest, properties["ro.product.cpu.abi"])
     android.run("install", "-r", str(apk), timeout=180)
     android.run("shell", "am", "force-stop", PACKAGE)
-    launched = android.run("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
-    ui = wait_for(android.ui, lambda xml: button_center(xml, "Check text") is not None)
-    x, y = button_center(ui, "Check text")
-    android.run("shell", "input", "tap", str(x), str(y))
-    wait_for(android.ui, redaction_visible)
-    pid = android.run("shell", "pidof", PACKAGE).split()[0]
-    logs = android.run("logcat", "-d", "--pid=" + pid, "-v", "brief")
-    marker_hits = sum(logs.count(marker) for marker in SYNTHETIC_MARKERS)
     report = dict(
-        schemaVersion=1,
+        schemaVersion=2,
         checkedAt=dt.datetime.now(dt.timezone.utc).isoformat(),
         sourceFingerprint=manifest["sourceFingerprint"],
         runnerSourceFingerprint=runner_fingerprint,
@@ -174,22 +294,21 @@ def run_smoke(adb, serial, apk, output, manifest_path, *, allow_physical=False):
         pageSizeBytes=page_size,
         abi=properties["ro.product.cpu.abi"],
         androidApi=properties["ro.build.version.sdk"],
-        releaseAppRedactionPassed=True,
-        appLogSyntheticMarkerHits=marker_hits,
-        activityLaunchReportedMillis=next(
-            (
-                int(line.split(":", 1)[1].strip())
-                for line in launched.splitlines()
-                if line.startswith("TotalTime:")
-            ),
-            None,
-        ),
-        passed=marker_hits == 0 and source_fingerprint() == runner_fingerprint,
-        scope="Synthetic release UI smoke and app-PID log inspection on the selected runtime. Activity timing is not SDK incremental latency. No physical-device or full-host network qualification is inferred.",
+        releaseAppRedactionPassed=False,
+        handleCleanupCompleted=False,
+        passed=False,
+        scope="Synthetic release UI smoke, completed handle cleanup, process continuity and app-PID log inspection on the selected runtime. No physical-device or full-host network qualification is inferred.",
     )
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2) + "\n")
-    print(json.dumps(report, indent=2))
+    try:
+        exercise_app(android, report)
+        require(source_fingerprint() == runner_fingerprint, "Runner inputs changed during check")
+        report["passed"] = True
+    except (ValueError, OSError, subprocess.SubprocessError, ET.ParseError, ProcessLost) as error:
+        # Error text can contain native/host output. Record only the exception type.
+        report["failureType"] = type(error).__name__
+    finally:
+        output.write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps(report, indent=2))
     return report["passed"]
 
 
