@@ -1,2 +1,10 @@
+# Bindings retain the pinned generators' formatting.
+generated/** linguist-generated=true -whitespace
+generated/NoticeAccess.swift linguist-generated=false
+generated/TextAccess.swift linguist-generated=false
+packages/ondevice_guard/lib/src/guard.g.dart linguist-generated=true -whitespace
+packages/ondevice_guard/android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/Guard.g.kt linguist-generated=true -whitespace
+packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/Guard.g.swift linguist-generated=true -whitespace
+
 # Unified patches require a space prefix on blank context lines.
 tools/patches/*.patch -whitespace
