@@ -24,6 +24,7 @@ from cd_common import (
     artifact_record,
     command,
     extract_zip,
+    find_release,
     gh,
     gh_optional,
     http,
@@ -104,7 +105,7 @@ def identify():
 
 
 def release_asset(tag, name, *, required=False):
-    release = gh_optional("releases/tags/" + tag)
+    release = find_release(tag)
     matches = [a for a in release["assets"] if a["name"] == name] if release else []
     require(len(matches) <= 1, "Ambiguous release asset")
     if not matches:
@@ -326,6 +327,18 @@ def authorities():
     )
 
 
+def release_marker(handoff):
+    return f"<!-- ondeviceguard-cd:{handoff['sourceCommit']}:{handoff['qualificationRunId']} -->"
+
+
+def validate_release_owner(release, handoff):
+    require(
+        release.get("target_commitish") == handoff["sourceCommit"]
+        and release_marker(handoff) in (release.get("body") or ""),
+        "Existing release or draft conflicts with the selected CD candidate",
+    )
+
+
 def stage(folder):
     tag, handoff = tag_context()
     manifest = verify(folder, int(handoff["qualificationRunId"]))
@@ -355,7 +368,9 @@ def stage(folder):
             "A different release owns the lock",
         )
     version = manifest["version"]
-    existing = gh_optional("releases/tags/" + tag)
+    existing = find_release(tag)
+    if existing is not None:
+        validate_release_owner(existing, handoff)
     if existing is None:
         gh(
             "releases",
@@ -366,7 +381,8 @@ def stage(folder):
                 "name": "OnDeviceGuard " + tag,
                 "draft": True,
                 "prerelease": Version.parse(version).beta is not None,
-                "body": "CD status: **incomplete**. Registry promotion and published-consumer verification are pending.\n\n"
+                "body": release_marker(handoff)
+                + "\n\nCD status: **incomplete**. Registry promotion and published-consumer verification are pending.\n\n"
                 + read(ROOT / "release/candidate.json")["releaseNotes"]
                 + "\n\n"
                 + "Qualified on GitHub-hosted iOS simulator and Android 16 KB emulator, with sanitizer and scoped host privacy checks. "
@@ -453,7 +469,8 @@ def stage(folder):
     checksums = WORK / "SHA256SUMS"
     checksums.write_text("".join(f"{a['sha256']}  {a['name']}\n" for a in public["artifacts"]))
     upload_once(tag, checksums)
-    release = gh("releases/tags/" + tag)
+    release = find_release(tag)
+    require(release is not None, "Staged release disappeared")
     if release["draft"]:
         gh(
             f"releases/{release['id']}",

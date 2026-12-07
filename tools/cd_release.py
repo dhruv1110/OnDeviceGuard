@@ -16,6 +16,7 @@ from cd_candidate import verify, verify_run
 from cd_common import (
     REPOSITORY,
     command,
+    find_release,
     gh,
     gh_optional,
     http,
@@ -128,6 +129,7 @@ def choose(release_type, exact, dry_run):
         version = select(str(max(versions)), release_type, exact)
         branch = f"codex/release/{version}" + (f"-dry-run-{run_id}" if dry_run else "")
         require(gh_optional(f"git/ref/tags/v{version}") is None, "Release tag already exists")
+        require(find_release("v" + version) is None, "Release or pending draft already exists")
         require(
             gh_optional("git/ref/heads/" + branch) is None,
             "Release branch already exists; resume its original run",

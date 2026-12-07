@@ -424,6 +424,7 @@ class RecoveryTests(unittest.TestCase):
                     mock.patch.object(cd_release, "newest", return_value="0.1.0-beta.1"),
                     mock.patch.object(cd_release, "gh", return_value={"artifacts": []}),
                     mock.patch.object(cd_release, "gh_optional", return_value=None),
+                    mock.patch.object(cd_release, "find_release", return_value=None),
                     mock.patch.object(cd_release, "http", return_value=None),
                     mock.patch.object(cd_release, "command", side_effect=git),
                     mock.patch.object(cd_release, "release_lock"),
@@ -444,6 +445,23 @@ class RecoveryTests(unittest.TestCase):
                 branches.append(state["branch"])
         self.assertNotEqual(*branches)
         self.assertEqual(branches[1], "codex/release/0.1.0-beta.2")
+
+    def test_pending_draft_conflict_fails_before_lock_or_source_mutation(self):
+        with (
+            mock.patch.object(cd_release, "runner_only"),
+            mock.patch.object(cd_release, "gh", return_value={"artifacts": []}),
+            mock.patch.object(cd_release, "gh_optional", return_value=None),
+            mock.patch.object(cd_release, "find_release", return_value={"draft": True}),
+            mock.patch.object(cd_release, "newest", return_value="0.1.0-beta.1"),
+            mock.patch.object(cd_release, "http", return_value=None),
+            mock.patch.object(cd_release, "release_lock") as lock,
+            mock.patch.object(cd_release, "synchronize") as edit,
+            mock.patch.dict(os.environ, {"GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ID": "55"}),
+        ):
+            with self.assertRaisesRegex(ValueError, "pending draft"):
+                cd_release.choose("next-beta", "", False)
+            lock.assert_not_called()
+            edit.assert_not_called()
 
     def test_remote_existing_version_is_rejected_before_lock_or_source_mutation(self):
         with (
@@ -596,6 +614,45 @@ class RecoveryTests(unittest.TestCase):
             for name in ("CARGO_REGISTRY_TOKEN", "GH_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
                 self.assertNotIn(name, verifier_env)
             self.assertIn("--no-verify", command.call_args_list[1].args[0])
+
+
+class DraftReleaseTests(unittest.TestCase):
+    def test_draft_lookup_scans_past_the_first_page_and_keeps_saved_assets(self):
+        draft = dict(tag_name="v1.0.0", draft=True, assets=[{"name": "saved.zip"}])
+        with (
+            mock.patch.object(cd_common, "gh_optional", return_value=None),
+            mock.patch.object(
+                cd_common,
+                "gh",
+                side_effect=[[dict(tag_name="other")] * 100, [draft]],
+            ) as api,
+        ):
+            self.assertEqual(cd_common.find_release("v1.0.0"), draft)
+            self.assertEqual(api.call_args_list[-1], mock.call("releases?per_page=100&page=2"))
+
+    def test_duplicate_pending_tags_fail_instead_of_choosing_a_draft(self):
+        with (
+            mock.patch.object(cd_common, "gh_optional", return_value=None),
+            mock.patch.object(cd_common, "gh", return_value=[dict(tag_name="v1.0.0")] * 2),
+            self.assertRaises(ValueError),
+        ):
+            cd_common.find_release("v1.0.0")
+
+    def test_published_release_does_not_need_draft_listing(self):
+        with (
+            mock.patch.object(cd_common, "gh_optional", return_value={"id": 1}),
+            mock.patch.object(cd_common, "gh") as api,
+        ):
+            self.assertEqual(cd_common.find_release("v1.0.0"), {"id": 1})
+            api.assert_not_called()
+
+    def test_only_the_original_candidate_can_resume_its_draft(self):
+        handoff = dict(sourceCommit="commit", qualificationRunId=42)
+        release = dict(target_commitish="commit", body=publish_release.release_marker(handoff))
+        publish_release.validate_release_owner(release, handoff)
+        for changed in ({"body": "Unrelated draft"}, {"target_commitish": "other"}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                publish_release.validate_release_owner({**release, **changed}, handoff)
 
 
 class TagAnchorTests(unittest.TestCase):

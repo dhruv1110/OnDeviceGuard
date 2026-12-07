@@ -60,6 +60,21 @@ def gh_optional(path):
     raise ValueError("GitHub metadata lookup failed")
 
 
+def find_release(tag):
+    """Resolve published releases or pending drafts; the tag endpoint excludes drafts."""
+    published = gh_optional("releases/tags/" + tag)
+    if published is not None:
+        return published
+    matches = []
+    for page in range(1, 101):
+        releases = gh(f"releases?per_page=100&page={page}")
+        matches.extend(release for release in releases if release["tag_name"] == tag)
+        if len(releases) < 100:
+            require(len(matches) <= 1, "Conflicting releases share the pending tag")
+            return matches[0] if matches else None
+    raise ValueError("Release listing exceeded its bound")
+
+
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         require(urllib.parse.urlsplit(newurl).scheme == "https", "Unsafe registry redirect")
