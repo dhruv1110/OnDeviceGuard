@@ -223,9 +223,11 @@ def verify_receipts(manifest, receipts, run, *, tree, lock_sha):
                 and value.get("observedOutboundAttempts") == 0,
                 "Incomplete or failed host privacy observation",
             )
+    apple_binding = native["iosHostPrivacy"].get("appleBuildAttestationSha256")
     require(
-        native["iosHostPrivacy"].get("appleBuildAttestationSha256")
-        == native["iosSimulatorSmoke"].get("appleBuildAttestationSha256"),
+        isinstance(apple_binding, str)
+        and bool(apple_binding)
+        and apple_binding == native["iosSimulatorSmoke"].get("appleBuildAttestationSha256"),
         "iOS host tests observed different Apple artifacts",
     )
     for name in ("osv", "rustsec", "corePrivacy"):

@@ -89,6 +89,13 @@ def identify():
     tag, handoff = tag_context()
     output("run_id", int(handoff["qualificationRunId"]))
     output("tag", tag)
+    output(
+        "pub_exists",
+        "true"
+        if http("https://pub.dev/api/packages/ondevice_guard", missing=True, limit=2_000_000)
+        is not None
+        else "false",
+    )
 
 
 def release_asset(tag, name, *, required=False):
@@ -320,6 +327,7 @@ def sign_maven(unsigned, destination, version):
 
 
 def authorities():
+    require(gh("").get("private") is False, "Publication requires a public source repository")
     require(
         os.environ.get("MAVEN_NAMESPACE_VERIFIED") == "true"
         and os.environ.get("PUB_PUBLISHER_VERIFIED") == "true",
@@ -670,8 +678,23 @@ def rust():
         os.environ.get("CARGO_REGISTRY_TOKEN"),
         "Configure crates.io OIDC or the scoped bootstrap token",
     )
+    build_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in {
+            "CARGO_REGISTRY_TOKEN",
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+            "ACTIONS_ID_TOKEN_REQUEST_URL",
+            "ACTIONS_RUNTIME_TOKEN",
+        }
+    }
     command(
-        [ROOT / "tools/cargo.sh", "package", "--locked", "-p", "ondevice-guard-core"], timeout=900
+        [ROOT / "tools/cargo.sh", "package", "--locked", "-p", "ondevice-guard-core"],
+        env=build_env,
+        timeout=900,
     )
     record = next(a for a in manifest["artifacts"] if a["name"].endswith(".crate"))
     require(

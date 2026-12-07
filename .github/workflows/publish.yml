@@ -59,6 +59,7 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.rust-auth.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
         run: python3 tools/publish_release.py rust
       - name: Authenticate to pub.dev with OIDC
+        if: steps.candidate.outputs.pub_exists == 'true'
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: '3.12.2'

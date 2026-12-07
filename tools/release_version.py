@@ -27,6 +27,20 @@ VERSION_FILES = (
     "README.md",
     "packages/ondevice_guard/README.md",
 )
+MAVEN_VERSION = r"io\.github\.dhruv1110:ondevice-guard:([^`\s\"')]+)"
+VERSION_SLOTS = {
+    "Cargo.toml": (r'(?ms)^\[workspace\.package\]\n(?:(?!^\[).)*?^version = "([^"\r\n]+)"$',),
+    "Package.swift": (r'(?m)^let releaseVersion = "([^"\r\n]+)"$',),
+    "packages/ondevice_guard/pubspec.yaml": (r"(?m)^version: ([^\r\n]+)$",),
+    "packages/ondevice_guard/example/pubspec.lock": (
+        r'(?m)^  ondevice_guard:\n(?: {4,}[^\n]*\n)*?    version: "([^"\r\n]+)"$',
+    ),
+    "packages/ondevice_guard/ios/ondevice_guard.podspec": (r"s\.version\s*=\s*'([^']+)'",),
+    "native/android/guard/build.gradle.kts": (r'(?m)^version = "([^"\r\n]+)"$',),
+    "packages/ondevice_guard/android/build.gradle.kts": (MAVEN_VERSION,),
+    "README.md": (r"SDK version: \*\*([^*\r\n]+)\*\*", MAVEN_VERSION),
+    "packages/ondevice_guard/README.md": (MAVEN_VERSION,),
+}
 
 
 @functools.total_ordering
@@ -116,8 +130,14 @@ def synchronize(version: str, root: pathlib.Path = ROOT, *, notes=None):
                 )
                 require(count == 1, "Workspace lock version is missing or inconsistent")
         else:
-            require(old in text, "Version slot is missing: " + name)
-            text = text.replace(old, version)
+            for pattern in VERSION_SLOTS[name]:
+                matches = list(re.finditer(pattern, text))
+                require(
+                    matches and all(m[1] == old for m in matches),
+                    "Version slot is missing/inconsistent: " + name,
+                )
+                for match in reversed(matches):
+                    text = text[: match.start(1)] + version + text[match.end(1) :]
         replacements[path] = text
     # Validate everything before making the first edit.
     for path, text in replacements.items():
@@ -135,21 +155,13 @@ def synchronize(version: str, root: pathlib.Path = ROOT, *, notes=None):
 
 def check(version: str, root=ROOT):
     Version.parse(version)
-    slots = {
-        "Cargo.toml": r'(?m)^version = "([^"\r\n]+)"$',
-        "Package.swift": r'(?m)^let releaseVersion = "([^"\r\n]+)"$',
-        "packages/ondevice_guard/pubspec.yaml": r"(?m)^version: ([^\r\n]+)$",
-        "packages/ondevice_guard/ios/ondevice_guard.podspec": r"s\.version\s*=\s*'([^']+)'",
-        "native/android/guard/build.gradle.kts": r'(?m)^version = "([^"\r\n]+)"$',
-        "packages/ondevice_guard/android/build.gradle.kts": r'implementation\("io.github.dhruv1110:ondevice-guard:([^"\r\n]+)"\)',
-    }
-    for name, pattern in slots.items():
-        require(
-            re.findall(pattern, (root / name).read_text()) == [version],
-            "Inconsistent SDK version slot: " + name,
-        )
-    for name in VERSION_FILES:
-        require(version in (root / name).read_text(), "Inconsistent SDK version: " + name)
+    for name, patterns in VERSION_SLOTS.items():
+        for pattern in patterns:
+            values = re.findall(pattern, (root / name).read_text())
+            require(
+                values and all(value == version for value in values),
+                "Inconsistent SDK version slot: " + name,
+            )
     lock = tomllib.loads((root / "Cargo.lock").read_text())
     for name in ("ondevice-guard-core", "ondevice-guard-bindings"):
         matches = [x for x in lock["package"] if x["name"] == name]

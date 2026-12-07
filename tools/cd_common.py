@@ -31,7 +31,8 @@ def command(args, *, cwd=ROOT, env=None, data=None, timeout=180):
 
 
 def gh(path, *, method="GET", payload=None):
-    args = ["gh", "api", "--method", method, f"repos/{REPOSITORY}/{path.lstrip('/')}"]
+    endpoint = f"repos/{REPOSITORY}" + ("/" + path.lstrip("/") if path else "")
+    args = ["gh", "api", "--method", method, endpoint]
     data = None
     if payload is not None:
         args += ["--input", "-"]

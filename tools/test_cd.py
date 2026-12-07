@@ -78,8 +78,28 @@ class VersionTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, path)
             original = copy.deepcopy(tomllib.loads((root / "Cargo.lock").read_text()))
+            manifest = root / "Cargo.toml"
+            manifest.write_text(
+                manifest.read_text().replace(
+                    "[workspace.dependencies]\n",
+                    '[workspace.dependencies]\nunrelated = { version = "0.1.0-beta.1" }\n',
+                )
+            )
+            spec = root / "packages/ondevice_guard/pubspec.yaml"
+            spec.write_text(
+                spec.read_text().replace(
+                    "dependencies:\n", "dependencies:\n  unrelated: ^0.1.0-beta.1\n", 1
+                )
+            )
             release_version.synchronize("0.1.0-beta.2", root)
             release_version.check("0.1.0-beta.2", root)
+            self.assertEqual(
+                tomllib.loads(manifest.read_text())["workspace"]["dependencies"]["unrelated"][
+                    "version"
+                ],
+                "0.1.0-beta.1",
+            )
+            self.assertIn("unrelated: ^0.1.0-beta.1", spec.read_text())
             updated = tomllib.loads((root / "Cargo.lock").read_text())
             for before, after in zip(original["package"], updated["package"], strict=True):
                 if before["name"].startswith("ondevice-guard-"):
@@ -259,6 +279,12 @@ class QualificationTests(unittest.TestCase):
         cd_candidate.verify_run(self.run, self.jobs, "commit")
         self.verify()
 
+    def test_missing_apple_artifact_bindings_never_count_as_matching_evidence(self):
+        self.receipts["native"]["iosSimulatorSmoke"].pop("appleBuildAttestationSha256")
+        self.receipts["native"]["iosHostPrivacy"].pop("appleBuildAttestationSha256")
+        with self.assertRaises(ValueError):
+            self.verify()
+
     def test_wrong_candidate_run_is_rejected_before_artifact_extraction(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = pathlib.Path(temporary) / "download"
@@ -346,6 +372,16 @@ class QualificationTests(unittest.TestCase):
                 checkedAt=self.now,
                 deviceClass="simulator" if name.startswith("ios") else "emulator",
                 pageSizeBytes=16384,
+                positiveControlPassed=True,
+                logInspectionCompleted=True,
+                cleanupPassed=True,
+                syntheticMarkerHits=0,
+                observedOutboundAttempts=0,
+                artifactAndInputRecheckPassed=True,
+                releaseAppRedactionPassed=True,
+                handleCleanupCompleted=True,
+                appLogInspectionCompleted=True,
+                appLogSyntheticMarkerHits=0,
             )
             for name in HOSTED_EVIDENCE
         }
@@ -361,6 +397,10 @@ class QualificationTests(unittest.TestCase):
         )
         self.assertTrue(publication_blockers("full", evidence, **options))
         self.assertNotIn("physicalIosSmoke", evidence)
+        evidence["iosHostPrivacy"]["positiveControlPassed"] = False
+        self.assertTrue(
+            publication_blockers("full", evidence, qualification_profile="hosted", **options)
+        )
 
 
 class RecoveryTests(unittest.TestCase):
@@ -534,6 +574,28 @@ class RecoveryTests(unittest.TestCase):
         with mock.patch.object(publish_release, "http", side_effect=[b"{}", b"conflict"]):
             with self.assertRaises(ValueError):
                 publish_release.crate_available(manifest)
+
+    def test_rust_package_verification_does_not_receive_publish_credentials(self):
+        manifest = {"version": "1.0.0", "artifacts": [{"name": "core.crate", "sha256": "digest"}]}
+        with (
+            mock.patch.object(publish_release, "published", return_value=("v1.0.0", manifest)),
+            mock.patch.object(publish_release, "crate_available", side_effect=[False, True]),
+            mock.patch.object(publish_release, "sha256", return_value="digest"),
+            mock.patch.object(publish_release, "command") as command,
+            mock.patch.dict(
+                os.environ,
+                {
+                    "CARGO_REGISTRY_TOKEN": "synthetic",
+                    "GH_TOKEN": "synthetic",
+                    "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "synthetic",
+                },
+            ),
+        ):
+            publish_release.rust()
+            verifier_env = command.call_args_list[0].kwargs["env"]
+            for name in ("CARGO_REGISTRY_TOKEN", "GH_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
+                self.assertNotIn(name, verifier_env)
+            self.assertIn("--no-verify", command.call_args_list[1].args[0])
 
 
 class SigningTests(unittest.TestCase):

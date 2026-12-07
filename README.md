@@ -1,6 +1,6 @@
 # OnDeviceGuard
 
-Local deterministic text checks and redaction, implemented once in Rust and exposed through generated Swift/Kotlin bindings and a typed Flutter bridge. Initial version: **0.1.0-beta.1**. This beta is intended for integration evaluation; production accuracy and physical-device qualification require separate evidence. See [qualification](docs/QUALIFICATION.md) for the scope of the checks.
+Local deterministic text checks and redaction, implemented once in Rust and exposed through generated Swift/Kotlin bindings and a typed Flutter bridge. SDK version: **0.1.0-beta.1**. This beta is intended for integration evaluation; production accuracy and physical-device qualification require separate evidence. See [qualification](docs/QUALIFICATION.md) for the scope of the checks.
 
 The baseline detects payment-card candidates with Luhn checks, IBAN candidates for 17 declared countries, US SSN structures, selected GitHub PAT formats, PEM private-key blocks, and bounded custom Rust regex rules. It reports explicit per-rule coverage and original UTF-8/UTF-16 spans. It contains no model, OCR, image, streaming, analytics, account, or runtime download dependency. See [coverage and limits](docs/COVERAGE.md) before integrating. A complete scan describes the configured rules, not a guarantee that text contains no sensitive data.
 

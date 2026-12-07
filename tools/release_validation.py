@@ -118,6 +118,28 @@ def publication_blockers(
                 require(record.get("deviceClass") == expected, "Wrong hosted device class")
                 if name == "android16kEmulatorSmoke":
                     require(record.get("pageSizeBytes") == 16384, "Missing actual 16 KB pages")
+                    require(
+                        record.get("releaseAppRedactionPassed") is True
+                        and record.get("handleCleanupCompleted") is True
+                        and record.get("appLogInspectionCompleted") is True
+                        and record.get("appLogSyntheticMarkerHits") == 0,
+                        "Android hosted smoke did not complete",
+                    )
+                if name == "iosSimulatorSmoke":
+                    require(
+                        record.get("cleanupPassed") is True
+                        and record.get("artifactAndInputRecheckPassed") is True,
+                        "iOS hosted smoke did not complete",
+                    )
+                if name.endswith("HostPrivacy"):
+                    require(
+                        record.get("positiveControlPassed") is True
+                        and record.get("logInspectionCompleted") is True
+                        and record.get("cleanupPassed") is True
+                        and record.get("syntheticMarkerHits") == 0
+                        and record.get("observedOutboundAttempts") == 0,
+                        "Hosted privacy controls/log inspection did not pass",
+                    )
             except ValueError:
                 blockers.append("Invalid or stale hosted evidence: " + name)
     for name in PUBLISHER_EVIDENCE:
