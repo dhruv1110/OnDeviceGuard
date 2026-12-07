@@ -598,6 +598,56 @@ class RecoveryTests(unittest.TestCase):
             self.assertIn("--no-verify", command.call_args_list[1].args[0])
 
 
+class TagAnchorTests(unittest.TestCase):
+    def setUp(self):
+        names = [
+            "OnDeviceGuardFFI-1.0.0.xcframework.zip",
+            "ondevice_guard-1.0.0-pub-inputs.zip",
+            "OnDeviceGuard-SPM-1.0.0.zip",
+            "ondevice-guard-core-1.0.0.crate",
+        ]
+        artifacts = [dict(name=name, bytes=10, sha256="a" * 64) for name in names]
+        self.handoff = dict(
+            version="1.0.0",
+            sourceCommit="commit",
+            sourceFingerprint="source",
+            qualificationRunId=42,
+            inputArtifacts=[
+                *artifacts,
+                dict(name="OnDeviceGuard-Central-1.0.0-unsigned.zip", bytes=10, sha256="b" * 64),
+            ],
+            mavenPayloadSha256={"payload.aar": "c" * 64},
+        )
+        self.public = {
+            **copy.deepcopy(self.handoff),
+            "artifacts": [
+                *copy.deepcopy(artifacts),
+                dict(name="OnDeviceGuard-Central-1.0.0-signed.zip", bytes=20, sha256="d" * 64),
+            ],
+        }
+
+    def test_matching_qualified_publication_passes(self):
+        publish_release.validate_public_manifest(self.public, self.handoff)
+
+    def test_public_package_cannot_be_swapped_by_changing_mutable_release_metadata(self):
+        for index in range(4):
+            changed = copy.deepcopy(self.public)
+            changed["artifacts"][index]["sha256"] = "e" * 64
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                publish_release.validate_public_manifest(changed, self.handoff)
+
+    def test_changed_version_or_maven_payload_hashes_are_rejected(self):
+        for field, value in (
+            ("version", "2.0.0"),
+            ("sourceFingerprint", "different"),
+            ("mavenPayloadSha256", {"payload.aar": "e" * 64}),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                publish_release.validate_public_manifest(
+                    {**self.public, field: value}, self.handoff
+                )
+
+
 class SigningTests(unittest.TestCase):
     def test_signatures_bind_every_tested_payload_and_reject_tampering(self):
         gpg = shutil.which("gpg") or str(ROOT / ".tools/gnupg/bin/gpg")
@@ -672,6 +722,10 @@ class SigningTests(unittest.TestCase):
                 ):
                     publish_release.sign_maven(unsigned, signed, "1.0.0")
                     files = cd_common.zip_files(signed)
+                    self.assertEqual(
+                        cd_common.maven_hashes(cd_common.zip_files(unsigned), "1.0.0"),
+                        cd_common.maven_hashes(files, "1.0.0"),
+                    )
                     target = next(name for name in files if name.endswith(".aar"))
                     self.assertEqual(files[target], b"synthetic-payload")
                     files[target] = b"tampered"

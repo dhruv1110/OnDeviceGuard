@@ -5,6 +5,8 @@ Run **Release SDK** manually from `main`. It synchronizes SDK versions, creates 
 full qualification for that final commit. After qualification it creates the annotated
 `v<version>` tag and opens a draft metadata-sync PR. **Publish SDK** consumes that tag's
 exact CI run, publishes all four channels, and verifies fresh public consumers.
+The annotated tag anchors the qualified package digests and Maven payload hashes before
+signing. Every registry step checks those immutable anchors, including on retries.
 
 CD explicitly selects the tracked **hosted** profile for beta and stable versions.
 Physical-device qualification is not performed or implied. The standalone preparation
@@ -24,7 +26,8 @@ checks do not replace the exact dispatched candidate qualification used by CD.
    smaller installation-token permissions at each use.
 2. Create the **release** GitHub Environment, without required reviewers. Allow the
    `main` branch, `codex/release/*` branches and `v*` tags; exclude arbitrary branches/PRs.
-   Protect `v*` against updates/deletions and restrict tag creation to the release App.
+   Use two tag rulesets: deny `v*` updates/deletions without an App bypass; separately
+   restrict creation of `v*` with a bypass only for the release App.
 3. Add these **environment secrets** through Settings or `gh secret set NAME --env release
    --repo dhruv1110/OnDeviceGuard`, providing values through stdin:
 

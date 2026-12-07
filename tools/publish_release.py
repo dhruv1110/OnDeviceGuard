@@ -27,10 +27,14 @@ from cd_common import (
     gh,
     gh_optional,
     http,
+    maven_hashes,
     output,
     tar_hashes,
     write_json,
     zip_files,
+)
+from cd_common import (
+    maven_payloads as payloads,
 )
 from cd_release import release_lock
 from release_common import ROOT, archive_zip, sha256
@@ -60,6 +64,7 @@ def tag_context():
     require(ref["object"]["type"] == "tag", "Release tag has no CD handoff")
     tagged = gh("git/tags/" + ref["object"]["sha"])
     handoff = json.loads(tagged["message"])
+    require(handoff.get("schemaVersion") == 2, "Unsupported CD tag handoff")
     commit = command(["git", "rev-parse", "HEAD"]).decode().strip()
     require(
         tagged["object"]["type"] == "commit"
@@ -169,42 +174,6 @@ def gpg_home(home):
     listed = command(["gpg", "--batch", "--with-colons", "--list-keys"], env=env).decode()
     require(f"fpr:::::::::{fingerprint}:" in listed, "Pinned release signing identity is missing")
     return env, fingerprint
-
-
-def payloads(files, version):
-    prefix = f"io/github/dhruv1110/ondevice-guard/{version}/ondevice-guard-{version}"
-    expected = {
-        prefix + suffix
-        for suffix in (
-            ".aar",
-            ".pom",
-            "-sources.jar",
-            "-javadoc.jar",
-            "-third-party.zip",
-            ".module",
-        )
-    }
-    actual = {
-        name for name in files if not name.endswith((".asc", ".md5", ".sha1", ".sha256", ".sha512"))
-    }
-    require(actual == expected, "Incomplete or unexpected Maven publication")
-    require(
-        all(name.removesuffix(".asc").rsplit(".", 1)[0] not in {"", "/"} for name in files),
-        "Invalid Maven path",
-    )
-    allowed = actual | {
-        name + suffix
-        for name in actual
-        for suffix in (".asc", ".md5", ".sha1", ".sha256", ".sha512")
-    }
-    # Checksums of signatures are also produced by the existing assembler.
-    allowed |= {
-        name + ".asc" + suffix
-        for name in actual
-        for suffix in (".md5", ".sha1", ".sha256", ".sha512")
-    }
-    require(set(files) <= allowed, "Unexpected Maven bundle member")
-    return actual
 
 
 def verify_signatures(files, version):
@@ -360,6 +329,11 @@ def authorities():
 def stage(folder):
     tag, handoff = tag_context()
     manifest = verify(folder, int(handoff["qualificationRunId"]))
+    require(
+        manifest["artifacts"] == handoff["inputArtifacts"]
+        and manifest["sourceFingerprint"] == handoff["sourceFingerprint"],
+        "Qualified inputs differ from the immutable tag anchors",
+    )
     authorities()
     WORK.mkdir(parents=True, exist_ok=True)
     lock = gh_optional("git/ref/heads/codex/release-lock")
@@ -404,6 +378,10 @@ def stage(folder):
     signed = WORK / central_name
     saved = release_asset(tag, central_name)
     unsigned = folder / f"OnDeviceGuard-Central-{version}-unsigned.zip"
+    require(
+        maven_hashes(zip_files(unsigned), version) == handoff["mavenPayloadSha256"],
+        "Maven payloads differ from the immutable tag anchors",
+    )
     if saved is None:
         require(
             existing is None or existing["draft"], "A public release is missing its signed artifact"
@@ -436,6 +414,7 @@ def stage(folder):
         physicalDeviceQualification="not-performed",
         pgpCryptographicallyVerified=True,
         signingFingerprint=read(ROOT / "release/policy.json")["signingFingerprint"],
+        mavenPayloadSha256=handoff["mavenPayloadSha256"],
         artifacts=[
             artifact_record(signed) if a["name"].endswith("-unsigned.zip") else a
             for a in manifest["artifacts"]
@@ -502,10 +481,38 @@ def stage(folder):
     )
 
 
+def validate_public_manifest(value, handoff):
+    require(
+        value.get("version") == handoff["version"]
+        and value.get("sourceCommit") == handoff["sourceCommit"]
+        and value.get("sourceFingerprint") == handoff["sourceFingerprint"]
+        and value.get("qualificationRunId") == handoff["qualificationRunId"],
+        "Published candidate identity mismatch",
+    )
+    records = value.get("artifacts", [])
+    expected = [
+        a for a in handoff["inputArtifacts"] if not a["name"].startswith("OnDeviceGuard-Central-")
+    ]
+    observed = [a for a in records if not a["name"].startswith("OnDeviceGuard-Central-")]
+    central = [a["name"] for a in records if a["name"].startswith("OnDeviceGuard-Central-")]
+    require(
+        len(records) == 5
+        and len(expected) == 4
+        and observed == expected
+        and central == [f"OnDeviceGuard-Central-{handoff['version']}-signed.zip"],
+        "Public artifacts differ from the immutable tag anchors",
+    )
+    require(
+        value.get("mavenPayloadSha256") == handoff["mavenPayloadSha256"],
+        "Public Maven payload hashes differ from the immutable tag anchors",
+    )
+
+
 def published():
     tag, handoff = tag_context()
     WORK.mkdir(parents=True, exist_ok=True)
     value = json.loads(release_asset(tag, MANIFEST, required=True))
+    validate_public_manifest(value, handoff)
     require(
         value["sourceCommit"] == handoff["sourceCommit"]
         and value["qualificationRunId"] == handoff["qualificationRunId"],
@@ -527,6 +534,10 @@ def maven_files(tag, manifest):
     path.write_bytes(data)
     files = zip_files(path)
     verify_signatures(files, manifest["version"])
+    require(
+        maven_hashes(files, manifest["version"]) == manifest["mavenPayloadSha256"],
+        "Signed Maven payloads differ from the immutable tag anchors",
+    )
     return files, path
 
 

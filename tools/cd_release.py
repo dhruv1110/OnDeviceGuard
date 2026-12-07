@@ -13,7 +13,17 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 from cd_candidate import verify, verify_run
-from cd_common import REPOSITORY, command, gh, gh_optional, http, output, write_json
+from cd_common import (
+    REPOSITORY,
+    command,
+    gh,
+    gh_optional,
+    http,
+    maven_hashes,
+    output,
+    write_json,
+    zip_files,
+)
 from prepare_release import update_swift_checksum
 from release_common import ROOT, archive_zip
 from release_validation import require
@@ -318,11 +328,17 @@ def promote(run_id, folder, dry_run):
         return
     tag = "v" + manifest["version"]
     message = dict(
-        schemaVersion=1,
+        schemaVersion=2,
         qualificationRunId=int(run_id),
         preparationRunId=state["preparationRunId"],
         sourceCommit=manifest["sourceCommit"],
         version=manifest["version"],
+        sourceFingerprint=manifest["sourceFingerprint"],
+        inputArtifacts=manifest["artifacts"],
+        mavenPayloadSha256=maven_hashes(
+            zip_files(folder / f"OnDeviceGuard-Central-{manifest['version']}-unsigned.zip"),
+            manifest["version"],
+        ),
     )
     existing = gh_optional("git/ref/tags/" + tag)
     if existing:

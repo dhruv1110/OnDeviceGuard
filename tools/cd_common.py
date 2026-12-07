@@ -180,3 +180,46 @@ def output(name, value):
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
             stream.write(f"{name}={value}\n")
+
+
+def maven_payloads(files, version):
+    prefix = f"io/github/dhruv1110/ondevice-guard/{version}/ondevice-guard-{version}"
+    expected = {
+        prefix + suffix
+        for suffix in (
+            ".aar",
+            ".pom",
+            "-sources.jar",
+            "-javadoc.jar",
+            "-third-party.zip",
+            ".module",
+        )
+    }
+    actual = {
+        name for name in files if not name.endswith((".asc", ".md5", ".sha1", ".sha256", ".sha512"))
+    }
+    require(actual == expected, "Incomplete or unexpected Maven publication")
+    require(
+        all(name.removesuffix(".asc").rsplit(".", 1)[0] not in {"", "/"} for name in files),
+        "Invalid Maven path",
+    )
+    allowed = actual | {
+        name + suffix
+        for name in actual
+        for suffix in (".asc", ".md5", ".sha1", ".sha256", ".sha512")
+    }
+    # Checksums of signatures are also produced by the existing assembler.
+    allowed |= {
+        name + ".asc" + suffix
+        for name in actual
+        for suffix in (".md5", ".sha1", ".sha256", ".sha512")
+    }
+    require(set(files) <= allowed, "Unexpected Maven bundle member")
+    return actual
+
+
+def maven_hashes(files, version):
+    return {
+        name: hashlib.sha256(files[name]).hexdigest()
+        for name in sorted(maven_payloads(files, version))
+    }
