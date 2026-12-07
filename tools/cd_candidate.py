@@ -305,6 +305,12 @@ def verify(folder, run_id):
 
 
 def download(run_id, folder):
+    commit = command(["git", "rev-parse", "HEAD"]).decode().strip()
+    run = gh(f"actions/runs/{int(run_id)}")
+    jobs = gh(f"actions/runs/{int(run_id)}/attempts/{int(run['run_attempt'])}/jobs?per_page=100")[
+        "jobs"
+    ]
+    verify_run(run, jobs, commit)  # Establish provenance before gh extracts any downloaded bytes.
     require(not folder.exists(), "Candidate download folder already exists")
     folder.mkdir(parents=True)
     for artifact in (

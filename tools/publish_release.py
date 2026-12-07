@@ -33,7 +33,6 @@ from cd_common import (
     zip_files,
 )
 from cd_release import release_lock
-from prepare_release import online_status
 from release_common import ROOT, archive_zip, sha256
 from release_remote import verify_remote
 from release_validation import require
@@ -345,7 +344,7 @@ def authorities():
             "pub.dev publisher does not match the configured owner",
         )
     require(
-        online_status()["passed"] is True,
+        gh("private-vulnerability-reporting").get("enabled") is True,
         "Private vulnerability reporting is unavailable or disabled",
     )
 
@@ -411,10 +410,15 @@ def stage(folder):
         )
         verify_signatures(signed_files, version)
     public = dict(manifest)
+    public.pop(
+        "remoteChecks", None
+    )  # Preparation observations predate the completed candidate run/tag.
     public.update(
         status="qualified-publication-pending",
         publicationBlockers=["Registry publication and fresh public consumers pending"],
         publicationReady=False,
+        privateVulnerabilityReporting=True,
+        privateVulnerabilityReportingCheck={"passed": True, "enabled": True},
         published=False,
         qualificationRunId=int(handoff["qualificationRunId"]),
         inputManifestSha256=sha256(folder / "publication-manifest.json"),
@@ -473,7 +477,13 @@ def stage(folder):
             },
         )
     binary = next(a for a in public["artifacts"] if a["name"].startswith("OnDeviceGuardFFI-"))
-    remote = verify_remote(version, manifest["sourceCommit"], binary)
+    remote = verify_remote(
+        version,
+        manifest["sourceCommit"],
+        binary,
+        fetch=lambda path: gh(path),
+        ci_run_id=handoff["qualificationRunId"],
+    )
     require(
         all(v.get("passed") is True for v in remote.values()) and len(remote) == 4,
         "Public source/Swift asset verification failed",
@@ -754,7 +764,13 @@ def complete():
         "Some registry publications are incomplete",
     )
     binary = next(a for a in manifest["artifacts"] if a["name"].startswith("OnDeviceGuardFFI-"))
-    remote = verify_remote(manifest["version"], manifest["sourceCommit"], binary)
+    remote = verify_remote(
+        manifest["version"],
+        manifest["sourceCommit"],
+        binary,
+        fetch=lambda path: gh(path),
+        ci_run_id=manifest["qualificationRunId"],
+    )
     require(
         len(remote) == 4 and all(v.get("passed") is True for v in remote.values()),
         "Published source or Swift binary verification failed",

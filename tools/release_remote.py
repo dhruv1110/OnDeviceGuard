@@ -60,21 +60,36 @@ def failed_reason(error):
     return "GitHub verification failed: " + type(error).__name__
 
 
-def ci_checks(commit, fetch):
-    runs = fetch(
-        "/actions/workflows/ci.yml/runs?"
-        + urllib.parse.urlencode({"head_sha": commit, "per_page": 10})
-    )["workflow_runs"]
+def ci_checks(commit, fetch, *, run_id=None):
+    if run_id is not None:
+        run = fetch(f"/actions/runs/{int(run_id)}")
+        if not (
+            run.get("head_sha") == commit
+            and run.get("path") == ".github/workflows/ci.yml"
+            and run.get("repository", {}).get("full_name") == REPOSITORY
+            and run.get("event") == "workflow_dispatch"
+            and run.get("status") == "completed"
+            and run.get("conclusion") == "success"
+        ):
+            raise ValueError("Pinned qualification run did not pass for this candidate")
+        runs = [run]
+    else:
+        runs = fetch(
+            "/actions/workflows/ci.yml/runs?"
+            + urllib.parse.urlencode({"head_sha": commit, "per_page": 10})
+        )["workflow_runs"]
     source = dict(passed=False, reason="No matching source CI run")
     native = dict(passed=False, reason="No matching complete native qualification run")
     source_seen = native_seen = False
     for run in runs:
         if run.get("head_sha") != commit:
             continue
-        jobs = {
-            job["name"]: job
-            for job in fetch(f"/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-        }
+        jobs_path = (
+            f"/actions/runs/{run['id']}/jobs?per_page=100"
+            if run_id is None
+            else (f"/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
+        )
+        jobs = {job["name"]: job for job in fetch(jobs_path)["jobs"]}
         if not source_seen and all(name in jobs for name in ("core", "flutter-source")):
             source_seen = True
             source = dict(
@@ -107,7 +122,9 @@ def ci_checks(commit, fetch):
     return source, native
 
 
-def verify_remote(version, commit, binary_asset, *, fetch=get_json, digest=downloaded_digest):
+def verify_remote(
+    version, commit, binary_asset, *, fetch=get_json, digest=downloaded_digest, ci_run_id=None
+):
     """Return observations, never inferred account/device qualifications.
 
     A caller-supplied evidence flag cannot replace a source/tag check or download
@@ -115,7 +132,9 @@ def verify_remote(version, commit, binary_asset, *, fetch=get_json, digest=downl
     """
     checks = {}
     try:
-        checks["hostedSourceCi"], checks["hostedNativeCi"] = ci_checks(commit, fetch)
+        checks["hostedSourceCi"], checks["hostedNativeCi"] = ci_checks(
+            commit, fetch, run_id=ci_run_id
+        )
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         checks["hostedSourceCi"] = checks["hostedNativeCi"] = dict(
             passed=False, reason=failed_reason(error)

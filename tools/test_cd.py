@@ -259,6 +259,22 @@ class QualificationTests(unittest.TestCase):
         cd_candidate.verify_run(self.run, self.jobs, "commit")
         self.verify()
 
+    def test_wrong_candidate_run_is_rejected_before_artifact_extraction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = pathlib.Path(temporary) / "download"
+            with (
+                mock.patch.object(cd_candidate, "command", return_value=b"commit\n") as command,
+                mock.patch.object(
+                    cd_candidate,
+                    "gh",
+                    side_effect=[{**self.run, "head_sha": "other"}, {"jobs": self.jobs}],
+                ),
+            ):
+                with self.assertRaises(ValueError):
+                    cd_candidate.download(42, folder)
+            self.assertFalse(folder.exists())
+            self.assertEqual(command.call_args_list, [mock.call(["git", "rev-parse", "HEAD"])])
+
     def test_failed_skipped_missing_or_cancelled_job_is_not_approval(self):
         for state in ("failure", "skipped", "cancelled", None):
             with self.subTest(state=state):
