@@ -17,6 +17,7 @@ for task-specific checks and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for so
 - Keep `.local/`, `.tools/`, native build products and private working documents untracked.
   Use synthetic inputs in tests and public examples.
 - Preserve dependency pins, license/provenance checks, security audits and publication gates.
-  Source-only tests do not qualify distribution artifacts; release tools prepare inputs and never upload.
+  Source-only tests do not qualify distribution artifacts; preparation tools never upload.
+  Explicit CD uploads belong in `tools/publish_release.py`, with GitHub orchestration in `tools/cd_release.py`.
 - Run the smallest relevant contributor lane, then the additional native/producer checks required
   by the changed boundary. Report which checks ran and any qualification that remains unverified.

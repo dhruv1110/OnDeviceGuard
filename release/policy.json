@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "qualificationProfile": "hosted",
+  "physicalDeviceQualification": "not-performed",
+  "mavenNamespace": "io.github.dhruv1110",
+  "pubPublisher": "dhruv.dev",
+  "signingFingerprint": "39E32FC456FDA671819EF0075AEBFE5610B1B284"
+}

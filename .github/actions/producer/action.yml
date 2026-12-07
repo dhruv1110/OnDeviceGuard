@@ -1,0 +1,33 @@
+name: Pinned SDK producer
+description: Install the reviewed producer stack and resolve compliance/security evidence
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      with:
+        cmdline-tools-version: '14742923'
+    - name: Install producer toolchains
+      shell: bash
+      run: |
+        rustup toolchain install 1.100.1 --profile minimal --component rust-docs
+        rustup target add --toolchain 1.100.1 aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-linux-android x86_64-linux-android
+        sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+    - uses: ./.github/actions/flutter
+    - name: Resolve dependencies, licenses and advisory evidence
+      shell: bash
+      run: |
+        export PATH="$GITHUB_WORKSPACE/.tools/flutter/bin:$PATH"
+        mkdir -p artifacts
+        cd packages/ondevice_guard
+        flutter pub get --enforce-lockfile
+        flutter pub deps --json > ../../artifacts/pub-dependencies.json
+        cd ../..
+        native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon
+        python3 tools/third_party.py
+        python3 tools/security_scan.py
+        tools/cargo.sh install cargo-audit --version 0.23.0 --locked --root .tools/security
+        python3 tools/rustsec_audit.py

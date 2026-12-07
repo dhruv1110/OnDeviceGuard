@@ -1,0 +1,30 @@
+name: Owned Android 16 KB emulator
+description: Boot one KVM-backed API 36 x86_64 emulator with verified 16 KB pages
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      with:
+        cmdline-tools-version: '14742923'
+    - shell: bash
+      run: |
+        sdkmanager 'emulator' 'system-images;android-36;google_apis_ps16k;x86_64'
+        sudo chgrp "$(id -gn)" /dev/kvm
+        sudo chmod g+rw /dev/kvm
+        mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+        echo no | avdmanager create avd --force -n ondeviceguard_16k -p "$ANDROID_AVD_HOME/ondeviceguard_16k.avd" -k 'system-images;android-36;google_apis_ps16k;x86_64' -d pixel_6
+        test -f "$ANDROID_AVD_HOME/ondeviceguard_16k.ini"
+        "$ANDROID_HOME/emulator/emulator" -list-avds | python3 -c 'import sys; raise SystemExit(0 if "ondeviceguard_16k" in sys.stdin.read().splitlines() else 1)'
+        "$ANDROID_HOME/emulator/emulator" -avd ondeviceguard_16k -port 5584 -no-window -no-audio -no-snapshot -gpu swiftshader -memory 4096 > /tmp/ondeviceguard-emulator.log 2>&1 &
+        timeout 180 adb -s emulator-5584 wait-for-device
+        odg_boot_deadline=$((SECONDS + 240))
+        while true; do
+          test "$(timeout 10 adb -s emulator-5584 shell getprop sys.boot_completed | tr -d '\r')" = 1 && break
+          test "$SECONDS" -lt "$odg_boot_deadline" || exit 1
+          sleep 2
+        done
+        test "$(timeout 10 adb -s emulator-5584 shell getconf PAGE_SIZE | tr -d '\r')" = 16384

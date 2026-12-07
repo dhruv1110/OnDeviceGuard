@@ -94,6 +94,7 @@ For Flutter local Android builds set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to the ab
 - [Security and privacy boundaries](SECURITY.md)
 - [Third-party provenance](docs/THIRD_PARTY.md)
 - [Runtime qualification and release evidence](docs/QUALIFICATION.md)
+- [GitHub Actions CD and release setup](docs/RELEASING.md)
 - [Architecture and source ownership](docs/ARCHITECTURE.md)
 - [Contributor checks](CONTRIBUTING.md)
 
@@ -101,4 +102,4 @@ Project-authored source is MIT OR Apache-2.0. Dependencies retain their licenses
 including UniFFI MPL-2.0. Distribution requires complete third-party notices and
 corresponding-source access as required by their licenses.
 
-The distribution manifest records artifact checksums and outstanding publication gates. `tools/prepare_release.py --verify-publication --online --pgp-public-key <public-key>` fails while signing, reporting, publisher authority, source/tag/asset availability, or candidate-specific device evidence remains unverified. It never uploads. Until the source tag and matching GitHub binary asset exist, the remote SPM URL is unavailable; use the self-contained local SPM archive for review. Maven bundles remain explicitly unsigned until a maintainer supplies signing material. Prepared inputs are not published releases.
+The distribution manifest records artifact checksums and outstanding publication gates. `tools/prepare_release.py --verify-publication --online --pgp-public-key <public-key>` defaults to the strict physical-device profile and never uploads. CD explicitly selects hosted qualification for beta and stable releases and verifies candidate-bound simulator/emulator, host privacy, signing, reporting, publisher, source/tag/asset and advisory evidence. See the [release guide](docs/RELEASING.md) for setup and the manual Actions entry point. Until the source tag and matching GitHub binary asset exist, use the self-contained local SPM archive for review. Prepared inputs alone are not published releases.

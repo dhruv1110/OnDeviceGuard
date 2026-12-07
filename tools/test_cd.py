@@ -1,0 +1,618 @@
+"""Synthetic release regressions: failures must never become publication approval."""
+
+from __future__ import annotations
+
+import copy
+import datetime as dt
+import hashlib
+import io
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import tomllib
+import unittest
+import urllib.request
+import zipfile
+from unittest import mock
+
+import cd_candidate
+import cd_common
+import cd_release
+import prepare_release
+import publish_release
+import release_version
+from release_common import ROOT, archive_zip, sha256, source_fingerprint
+from release_validation import (
+    HOSTED_EVIDENCE,
+    PUBLISHER_EVIDENCE,
+    REMOTE_EVIDENCE,
+    publication_blockers,
+)
+
+
+class VersionTests(unittest.TestCase):
+    def test_bumps_and_stable_promotion(self):
+        self.assertEqual(release_version.select("0.1.0-beta.1", "next-beta"), "0.1.0-beta.2")
+        self.assertEqual(release_version.select("0.1.0-beta.2", "stable"), "0.1.0")
+        self.assertEqual(release_version.select("1.2.3", "next-beta"), "1.2.4-beta.1")
+        for bump, expected in (("patch", "1.2.4"), ("minor", "1.3.0"), ("major", "2.0.0")):
+            self.assertEqual(release_version.select("1.2.3-beta.1", bump), expected)
+
+    def test_invalid_downgrade_duplicate_or_ambiguous_versions_fail(self):
+        for text in (
+            "01.2.3",
+            "1.2.3+build",
+            "v1.2.3",
+            "1.2.3-beta.0",
+            "1.2.3\n",
+            "1.2.3-rc.1",
+            "$(secret)",
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                release_version.Version.parse(text)
+        for exact in ("1.2.2", "1.2.3", "1.2.3-beta.99"):
+            with self.subTest(exact=exact), self.assertRaises(ValueError):
+                release_version.select("1.2.3", "exact", exact)
+        with self.assertRaises(ValueError):
+            release_version.select("1.2.3", "patch", "2.0.0")
+        with self.assertRaises(ValueError):
+            release_version.select("1.2.3", "stable")
+
+    def test_numeric_beta_ordering(self):
+        versions = [
+            release_version.Version.parse(v) for v in ("1.0.0", "1.0.0-beta.10", "1.0.0-beta.2")
+        ]
+        self.assertEqual(
+            [str(v) for v in sorted(versions)], ["1.0.0-beta.2", "1.0.0-beta.10", "1.0.0"]
+        )
+
+    def test_synchronize_all_sdk_slots_without_upgrading_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            for name in (*release_version.VERSION_FILES, "packages/ondevice_guard/CHANGELOG.md"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, path)
+            original = copy.deepcopy(tomllib.loads((root / "Cargo.lock").read_text()))
+            release_version.synchronize("0.1.0-beta.2", root)
+            release_version.check("0.1.0-beta.2", root)
+            updated = tomllib.loads((root / "Cargo.lock").read_text())
+            for before, after in zip(original["package"], updated["package"], strict=True):
+                if before["name"].startswith("ondevice-guard-"):
+                    before["version"] = "0.1.0-beta.2"
+                self.assertEqual(before, after)
+            self.assertNotIn(
+                "0.1.0-beta.1", (root / "packages/ondevice_guard/example/pubspec.lock").read_text()
+            )
+
+    def test_missing_version_slot_does_not_partially_mutate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            for name in (*release_version.VERSION_FILES, "packages/ondevice_guard/CHANGELOG.md"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, path)
+            (root / "Package.swift").write_text("missing version slot")
+            before = (root / "Cargo.toml").read_bytes()
+            with self.assertRaises(ValueError):
+                release_version.synchronize("0.1.0-beta.2", root)
+            self.assertEqual(before, (root / "Cargo.toml").read_bytes())
+
+
+class ChecksumAndArchiveTests(unittest.TestCase):
+    def test_qualifying_checksum_mismatch_never_rewrites_source(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            manifest = root / "Package.swift"
+            manifest.write_text('let releaseChecksum = "original"\n')
+            with mock.patch.object(prepare_release, "ROOT", root):
+                with self.assertRaises(ValueError):
+                    prepare_release.update_swift_checksum({"sha256": "other"}, check_only=True)
+                self.assertEqual(manifest.read_text(), 'let releaseChecksum = "original"\n')
+
+    def test_workflows_and_privacy_harness_invalidate_source_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            (root / "Package.swift").write_text('let releaseChecksum = "x"\n')
+            base = source_fingerprint(root)
+            folder = root / ".github/workflows"
+            folder.mkdir(parents=True)
+            (folder / "ci.yml").write_text("workflow")
+            self.assertNotEqual(source_fingerprint(root), base)
+
+    def test_archive_rejects_traversal_private_members_duplicates_and_symlinks(self):
+        for name, link in (
+            ("../outside", False),
+            (".local/private", False),
+            ("a\\b", False),
+            ("link", True),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                path = pathlib.Path(temporary) / "bad.zip"
+                with zipfile.ZipFile(path, "w") as archive:
+                    info = zipfile.ZipInfo(name)
+                    if link:
+                        info.external_attr = 0o120777 << 16
+                    archive.writestr(info, b"synthetic")
+                with self.assertRaises(ValueError):
+                    cd_common.zip_files(path)
+
+    def test_registry_tar_rejects_links(self):
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+            member = tarfile.TarInfo("link")
+            member.type = tarfile.SYMTYPE
+            member.linkname = "outside"
+            archive.addfile(member)
+        with self.assertRaises(ValueError):
+            cd_common.tar_hashes(stream.getvalue())
+
+    def test_authenticated_redirects_and_https_downgrades_fail(self):
+        request = urllib.request.Request(
+            "https://central.sonatype.com/upload", headers={"Authorization": "Bearer synthetic"}
+        )
+        handler = cd_common.SafeRedirect()
+        with self.assertRaises(ValueError):
+            handler.redirect_request(request, None, 302, "", {}, "https://other.invalid/")
+        request = urllib.request.Request("https://pub.dev/archive")
+        with self.assertRaises(ValueError):
+            handler.redirect_request(request, None, 302, "", {}, "http://other.invalid/")
+
+
+class QualificationTests(unittest.TestCase):
+    def setUp(self):
+        self.now = dt.datetime.now(dt.timezone.utc).isoformat()
+        self.run = dict(
+            id=42,
+            run_attempt=1,
+            head_sha="commit",
+            repository={"full_name": cd_common.REPOSITORY},
+            path=".github/workflows/ci.yml",
+            event="workflow_dispatch",
+            status="completed",
+            conclusion="success",
+        )
+        self.jobs = [dict(name=name, conclusion="success") for name in cd_candidate.JOBS]
+        base = dict(
+            passed=True, checkedAt=self.now, sourceFingerprint="full", sourceCommit="commit"
+        )
+        ios = {
+            **base,
+            "deviceClass": "simulator",
+            "appleBuildAttestationSha256": "apple",
+            "cleanupPassed": True,
+            "artifactAndInputRecheckPassed": True,
+        }
+        android = {
+            **base,
+            "deviceClass": "emulator",
+            "pageSizeBytes": 16384,
+            "coreLibrarySha256": "engine",
+            "releaseAppRedactionPassed": True,
+            "handleCleanupCompleted": True,
+            "appLogInspectionCompleted": True,
+            "appLogSyntheticMarkerHits": 0,
+        }
+        privacy = dict(
+            positiveControlPassed=True,
+            logInspectionCompleted=True,
+            cleanupPassed=True,
+            syntheticMarkerHits=0,
+            observedOutboundAttempts=0,
+        )
+        identity = dict(
+            passed=True,
+            checkedAt=self.now,
+            sourceCommit="commit",
+            sourceTreeFingerprint="tree",
+            runId="42",
+            runAttempt="1",
+        )
+        self.manifest = dict(
+            sourceFingerprint="full",
+            sourceCommit="commit",
+            androidNativeHashes={"x86_64": "engine"},
+        )
+        self.receipts = {
+            "native": {
+                **identity,
+                "iosSimulatorSmoke": ios,
+                "iosHostPrivacy": {**ios, **privacy},
+                "corePrivacy": {
+                    **base,
+                    "positiveControl": True,
+                    "observedNetworkApiAttempts": 0,
+                    "capturedOutputContainsSentinel": False,
+                },
+                "osv": {**base, "queriedAt": self.now},
+                "rustsec": {**base, "lockSha256": "lock"},
+            },
+            "android": {
+                **identity,
+                "android16kEmulatorSmoke": android,
+                "androidHostPrivacy": {**android, **privacy},
+            },
+            "sanitizers": {
+                **identity,
+                **{
+                    name: {
+                        **base,
+                        "sourceFingerprint": "tree",
+                        "lockSha256": "lock",
+                        "positiveControlPassed": True,
+                    }
+                    for name in ("address", "thread")
+                },
+            },
+        }
+
+    def verify(self):
+        cd_candidate.verify_receipts(
+            self.manifest, self.receipts, self.run, tree="tree", lock_sha="lock"
+        )
+
+    def test_all_hosted_checks_for_one_candidate_pass(self):
+        cd_candidate.verify_run(self.run, self.jobs, "commit")
+        self.verify()
+
+    def test_failed_skipped_missing_or_cancelled_job_is_not_approval(self):
+        for state in ("failure", "skipped", "cancelled", None):
+            with self.subTest(state=state):
+                jobs = copy.deepcopy(self.jobs)
+                jobs[-1]["conclusion"] = state
+                with self.assertRaises(ValueError):
+                    cd_candidate.verify_run(self.run, jobs, "commit")
+        with self.assertRaises(ValueError):
+            cd_candidate.verify_run(self.run, self.jobs[:-1], "commit")
+
+    def test_success_from_wrong_workflow_commit_or_repository_is_rejected(self):
+        for field, value in (
+            ("head_sha", "other"),
+            ("path", "other.yml"),
+            ("event", "pull_request"),
+            ("repository", {"full_name": "other/repo"}),
+            ("conclusion", "failure"),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                cd_candidate.verify_run({**self.run, field: value}, self.jobs, "commit")
+
+    def test_mixed_attempts_and_stale_receipts_fail(self):
+        for field, value in (
+            ("runAttempt", "2"),
+            ("sourceCommit", "other"),
+            ("sourceTreeFingerprint", "other"),
+            ("checkedAt", "2020-01-01T00:00:00+00:00"),
+        ):
+            with self.subTest(field=field):
+                previous = self.receipts["android"][field]
+                self.receipts["android"][field] = value
+                with self.assertRaises(ValueError):
+                    self.verify()
+                self.receipts["android"][field] = previous
+
+    def test_host_privacy_requires_controls_logs_and_no_attempts_or_leaks(self):
+        for field, value in (
+            ("positiveControlPassed", False),
+            ("logInspectionCompleted", False),
+            ("cleanupPassed", False),
+            ("syntheticMarkerHits", 1),
+            ("observedOutboundAttempts", 1),
+        ):
+            with self.subTest(field=field):
+                previous = self.receipts["native"]["iosHostPrivacy"][field]
+                self.receipts["native"]["iosHostPrivacy"][field] = value
+                with self.assertRaises(ValueError):
+                    self.verify()
+                self.receipts["native"]["iosHostPrivacy"][field] = previous
+
+    def test_android_requires_real_16k_execution_and_matching_engine(self):
+        for field, value in (
+            ("pageSizeBytes", 4096),
+            ("coreLibrarySha256", "other"),
+            ("deviceClass", "physical"),
+        ):
+            with self.subTest(field=field):
+                previous = self.receipts["android"]["android16kEmulatorSmoke"][field]
+                self.receipts["android"]["android16kEmulatorSmoke"][field] = value
+                with self.assertRaises(ValueError):
+                    self.verify()
+                self.receipts["android"]["android16kEmulatorSmoke"][field] = previous
+
+    def test_hosted_profile_never_fabricates_physical_evidence(self):
+        evidence = {
+            name: dict(
+                passed=True,
+                sourceFingerprint="full",
+                checkedAt=self.now,
+                deviceClass="simulator" if name.startswith("ios") else "emulator",
+                pageSizeBytes=16384,
+            )
+            for name in HOSTED_EVIDENCE
+        }
+        evidence.update({name: {"passed": True} for name in PUBLISHER_EVIDENCE})
+        options = dict(
+            signatures_verified=True,
+            private_reporting=True,
+            source_dirty=False,
+            remote_checks={name: {"passed": True} for name in REMOTE_EVIDENCE},
+        )
+        self.assertEqual(
+            publication_blockers("full", evidence, qualification_profile="hosted", **options), []
+        )
+        self.assertTrue(publication_blockers("full", evidence, **options))
+        self.assertNotIn("physicalIosSmoke", evidence)
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_dry_run_does_not_reserve_the_live_release_branch(self):
+        branches = []
+        for dry_run in (True, False):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = pathlib.Path(temporary)
+
+                def git(args, **kwargs):
+                    return {
+                        "rev-parse": b"base\n",
+                        "tag": b"v0.1.0-beta.1\n",
+                        "log": b"Implement CD (abcdef0)\n",
+                    }[args[1]]
+
+                with (
+                    mock.patch.object(cd_release, "runner_only"),
+                    mock.patch.object(cd_release, "ROOT", root),
+                    mock.patch.object(cd_release, "STATE", root / "selection.json"),
+                    mock.patch.object(cd_release, "newest", return_value="0.1.0-beta.1"),
+                    mock.patch.object(cd_release, "gh", return_value={"artifacts": []}),
+                    mock.patch.object(cd_release, "gh_optional", return_value=None),
+                    mock.patch.object(cd_release, "http", return_value=None),
+                    mock.patch.object(cd_release, "command", side_effect=git),
+                    mock.patch.object(cd_release, "release_lock"),
+                    mock.patch.object(cd_release, "synchronize"),
+                    mock.patch.dict(
+                        os.environ,
+                        {
+                            "GITHUB_REF": "refs/heads/main",
+                            "GITHUB_RUN_ID": "55",
+                            "GITHUB_SHA": "base",
+                        },
+                    ),
+                ):
+                    cd_release.choose("next-beta", "", dry_run)
+                state = json.loads((root / "selection.json").read_text())
+                self.assertEqual(state["version"], "0.1.0-beta.2")
+                self.assertIn("Implement CD", state["releaseNotes"])
+                branches.append(state["branch"])
+        self.assertNotEqual(*branches)
+        self.assertEqual(branches[1], "codex/release/0.1.0-beta.2")
+
+    def test_remote_existing_version_is_rejected_before_lock_or_source_mutation(self):
+        with (
+            mock.patch.object(cd_release, "runner_only"),
+            mock.patch.object(cd_release, "gh", return_value={"artifacts": []}),
+            mock.patch.object(cd_release, "newest", return_value="0.1.0-beta.1"),
+            mock.patch.object(
+                cd_release,
+                "http",
+                side_effect=[b'{"versions":[{"version":"0.1.0-beta.2"}]}', None, None],
+            ),
+            mock.patch.object(cd_release, "release_lock") as lock,
+            mock.patch.object(cd_release, "synchronize") as edit,
+            mock.patch.dict(os.environ, {"GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ID": "55"}),
+        ):
+            with self.assertRaises(ValueError):
+                cd_release.choose("exact", "0.1.0-beta.2", False)
+            lock.assert_not_called()
+            edit.assert_not_called()
+
+    def test_pub_existing_contents_must_match_before_skipping_publication(self):
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+            member = tarfile.TarInfo("pubspec.yaml")
+            member.size = len(b"conflict")
+            archive.addfile(member, io.BytesIO(b"conflict"))
+        with mock.patch.object(
+            publish_release,
+            "http",
+            side_effect=[
+                b'{"archive_url":"https://pub.dev/api/archives/test.tar.gz"}',
+                stream.getvalue(),
+            ],
+        ):
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                publish_release.pub_available(
+                    {"version": "1.0.0"}, {"pubspec.yaml": hashlib.sha256(b"synthetic").hexdigest()}
+                )
+
+    def test_another_release_cannot_take_or_delete_the_lock(self):
+        with (
+            mock.patch.object(cd_release, "gh_optional", return_value={"object": {"sha": "lock"}}),
+            mock.patch.object(
+                cd_release,
+                "gh",
+                return_value={"message": json.dumps({"preparationRunId": "owner"})},
+            ) as remote,
+        ):
+            for release in (False, True):
+                with self.assertRaises(ValueError):
+                    cd_release.release_lock("other", release=release)
+            self.assertFalse(
+                any(call.kwargs.get("method") == "DELETE" for call in remote.call_args_list)
+            )
+
+    def test_matching_release_assets_are_reused_and_conflicts_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = pathlib.Path(temporary) / "asset.zip"
+            path.write_bytes(b"synthetic")
+            with (
+                mock.patch.object(publish_release, "release_asset", return_value=b"synthetic"),
+                mock.patch.object(publish_release, "command") as upload,
+            ):
+                publish_release.upload_once("v1.0.0", path)
+                upload.assert_not_called()
+            with (
+                mock.patch.object(publish_release, "release_asset", return_value=b"conflict"),
+                mock.patch.object(publish_release, "command") as upload,
+            ):
+                with self.assertRaises(ValueError):
+                    publish_release.upload_once("v1.0.0", path)
+                upload.assert_not_called()
+
+    def test_partial_central_upload_reuses_saved_deployment_without_reupload(self):
+        manifest = {"version": "1.0.0"}
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = pathlib.Path(temporary) / "bundle.zip"
+            bundle.write_bytes(b"synthetic")
+            name = "OnDeviceGuard 1.0.0 " + sha256(bundle)
+            saved = json.dumps(
+                dict(bundleSha256=sha256(bundle), deploymentName=name, deploymentId="id")
+            ).encode()
+            with (
+                mock.patch.object(publish_release, "published", return_value=("v1.0.0", manifest)),
+                mock.patch.object(publish_release, "maven_files", return_value=({}, bundle)),
+                mock.patch.object(publish_release, "maven_available", side_effect=[False, True]),
+                mock.patch.object(publish_release, "release_asset", return_value=saved),
+                mock.patch.object(
+                    publish_release,
+                    "central_request",
+                    return_value=json.dumps(
+                        dict(deploymentName=name, deploymentState="PUBLISHED")
+                    ).encode(),
+                ) as request,
+            ):
+                publish_release.central()
+                self.assertFalse(any("/upload" in call.args[0] for call in request.call_args_list))
+
+    def test_ambiguous_central_upload_does_not_upload_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = pathlib.Path(temporary) / "bundle.zip"
+            bundle.write_bytes(b"synthetic")
+            with (
+                mock.patch.object(
+                    publish_release, "published", return_value=("v1.0.0", {"version": "1.0.0"})
+                ),
+                mock.patch.object(publish_release, "maven_files", return_value=({}, bundle)),
+                mock.patch.object(publish_release, "maven_available", return_value=False),
+                mock.patch.object(
+                    publish_release,
+                    "release_asset",
+                    side_effect=[None, json.dumps(dict(bundleSha256=sha256(bundle))).encode()],
+                ),
+                mock.patch.object(publish_release, "central_request") as request,
+                mock.patch.dict(os.environ, {"CENTRAL_RECOVERY_DEPLOYMENT_ID": ""}),
+            ):
+                with self.assertRaisesRegex(ValueError, "ambiguous"):
+                    publish_release.central()
+                request.assert_not_called()
+
+    def test_existing_crate_requires_exact_qualified_archive(self):
+        manifest = {
+            "version": "1.0.0",
+            "artifacts": [
+                {"name": "core.crate", "sha256": hashlib.sha256(b"synthetic").hexdigest()}
+            ],
+        }
+        with mock.patch.object(publish_release, "http", side_effect=[b"{}", b"conflict"]):
+            with self.assertRaises(ValueError):
+                publish_release.crate_available(manifest)
+
+
+class SigningTests(unittest.TestCase):
+    def test_signatures_bind_every_tested_payload_and_reject_tampering(self):
+        gpg = shutil.which("gpg") or str(ROOT / ".tools/gnupg/bin/gpg")
+        if not pathlib.Path(gpg).is_file():
+            self.skipTest("GnuPG is unavailable")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            home = root / "keys"
+            home.mkdir(mode=0o700)
+            env = {
+                **os.environ,
+                "PATH": str(pathlib.Path(gpg).parent) + os.pathsep + os.environ["PATH"],
+                "GNUPGHOME": str(home),
+            }
+
+            def run(args, data=None):
+                return cd_common.command(
+                    [gpg, "--batch", "--pinentry-mode", "loopback", *args], env=env, data=data
+                )
+
+            try:
+                run(
+                    [
+                        "--passphrase",
+                        "synthetic-passphrase",
+                        "--quick-generate-key",
+                        "Synthetic CD Test",
+                        "rsa2048",
+                        "sign",
+                        "1d",
+                    ]
+                )
+                listed = run(["--with-colons", "--list-keys"]).decode()
+                fingerprint = next(
+                    line.split(":")[9] for line in listed.splitlines() if line.startswith("fpr:")
+                )
+                public = run(["--armor", "--export", fingerprint])
+                secret = run(
+                    ["--passphrase-fd", "0", "--armor", "--export-secret-keys", fingerprint],
+                    b"synthetic-passphrase\n",
+                )
+                (root / "release").mkdir()
+                (root / "release/signing-key.asc").write_bytes(public)
+                (root / "release/policy.json").write_text(
+                    json.dumps({"signingFingerprint": fingerprint})
+                )
+                stage = root / "maven"
+                prefix = stage / "io/github/dhruv1110/ondevice-guard/1.0.0"
+                prefix.mkdir(parents=True)
+                for suffix in (
+                    ".aar",
+                    ".pom",
+                    "-sources.jar",
+                    "-javadoc.jar",
+                    "-third-party.zip",
+                    ".module",
+                ):
+                    (prefix / ("ondevice-guard-1.0.0" + suffix)).write_bytes(b"synthetic-payload")
+                unsigned, signed = root / "unsigned.zip", root / "signed.zip"
+                archive_zip(stage, unsigned)
+                with (
+                    mock.patch.object(publish_release, "ROOT", root),
+                    mock.patch.object(publish_release, "WORK", root),
+                    mock.patch.dict(
+                        os.environ,
+                        {
+                            **env,
+                            "ONDEVICE_GUARD_SIGNING_KEY": secret.decode(),
+                            "ONDEVICE_GUARD_SIGNING_PASSWORD": "synthetic-passphrase",
+                        },
+                    ),
+                ):
+                    publish_release.sign_maven(unsigned, signed, "1.0.0")
+                    files = cd_common.zip_files(signed)
+                    target = next(name for name in files if name.endswith(".aar"))
+                    self.assertEqual(files[target], b"synthetic-payload")
+                    files[target] = b"tampered"
+                    with self.assertRaises(ValueError):
+                        publish_release.verify_signatures(files, "1.0.0")
+            finally:
+                subprocess.run(
+                    [
+                        str(pathlib.Path(gpg).with_name("gpgconf")),
+                        "--homedir",
+                        str(home),
+                        "--kill",
+                        "gpg-agent",
+                    ],
+                    env=env,
+                    capture_output=True,
+                    timeout=30,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,19 @@
+name: CD implementation qualification
+on:
+  push:
+    branches: ['codex/**']
+    paths:
+      - '.github/**'
+      - 'tools/**'
+      - 'release/**'
+      - 'packages/ondevice_guard/example/android/app/src/main/AndroidManifest.xml'
+permissions:
+  contents: read
+concurrency:
+  group: cd-qualification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    uses: ./.github/workflows/ci.yml
+    with:
+      full_qualification: true

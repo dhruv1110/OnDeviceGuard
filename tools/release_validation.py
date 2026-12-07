@@ -17,6 +17,12 @@ CANDIDATE_EVIDENCE = (
     "physicalAndroid16kSmoke",
     "fullHostEgressCheck",
 )
+HOSTED_EVIDENCE = (
+    "iosSimulatorSmoke",
+    "android16kEmulatorSmoke",
+    "iosHostPrivacy",
+    "androidHostPrivacy",
+)
 PUBLISHER_EVIDENCE = ("mavenNamespaceVerified", "pubPublisherVerified")
 REMOTE_EVIDENCE = ("hostedSourceCi", "hostedNativeCi", "publishedSourceTag", "swiftReleaseAsset")
 
@@ -79,6 +85,7 @@ def publication_blockers(
     private_reporting: bool | None,
     source_dirty: bool,
     remote_checks: Mapping | None = None,
+    qualification_profile: str = "physical",
 ) -> list[str]:
     """Evaluate maintainer evidence without I/O or inventing a passing qualification.
 
@@ -86,6 +93,7 @@ def publication_blockers(
     CI and published assets require read-only remote verification, rather than
     caller-provided success flags. Publisher authority is an account attestation.
     """
+    require(qualification_profile in {"physical", "hosted"}, "Unknown qualification profile")
     blockers = []
     if not signatures_verified:
         blockers.append(
@@ -98,10 +106,20 @@ def publication_blockers(
         )
     if source_dirty:
         blockers.append("Source changes must be committed before publication")
-    for name in CANDIDATE_EVIDENCE:
+    for name in HOSTED_EVIDENCE if qualification_profile == "hosted" else CANDIDATE_EVIDENCE:
         record = evidence.get(name, {})
         if record.get("sourceFingerprint") != fingerprint or record.get("passed") is not True:
             blockers.append("Missing candidate-specific evidence: " + name)
+            continue
+        if qualification_profile == "hosted":
+            try:
+                require_recent_report(record, "checkedAt", label=name)
+                expected = "simulator" if name.startswith("ios") else "emulator"
+                require(record.get("deviceClass") == expected, "Wrong hosted device class")
+                if name == "android16kEmulatorSmoke":
+                    require(record.get("pageSizeBytes") == 16384, "Missing actual 16 KB pages")
+            except ValueError:
+                blockers.append("Invalid or stale hosted evidence: " + name)
     for name in PUBLISHER_EVIDENCE:
         if evidence.get(name, {}).get("passed") is not True:
             blockers.append("Publisher authority has not been verified: " + name)

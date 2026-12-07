@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Synthetic qualification host: permits positive controls for UID-scoped
+         network observation. The SDK itself declares no network permission. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="ondevice_guard_example"
         android:name="${applicationName}"
