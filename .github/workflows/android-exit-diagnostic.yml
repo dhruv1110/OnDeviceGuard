@@ -1,4 +1,4 @@
-name: Android process exit diagnostic
+name: Signed beta runtime qualification
 on:
   push:
     branches: [codex/android-exit-diagnostics]
