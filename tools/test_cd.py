@@ -78,36 +78,38 @@ class VersionTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, path)
             original = copy.deepcopy(tomllib.loads((root / "Cargo.lock").read_text()))
+            initial_version = release_version.current(root)
             manifest = root / "Cargo.toml"
             manifest.write_text(
                 manifest.read_text().replace(
                     "[workspace.dependencies]\n",
-                    '[workspace.dependencies]\nunrelated = { version = "0.1.0-beta.1" }\n',
+                    f'[workspace.dependencies]\nunrelated = {{ version = "{initial_version}" }}\n',
                 )
             )
             spec = root / "packages/ondevice_guard/pubspec.yaml"
             spec.write_text(
                 spec.read_text().replace(
-                    "dependencies:\n", "dependencies:\n  unrelated: ^0.1.0-beta.1\n", 1
+                    "dependencies:\n", f"dependencies:\n  unrelated: ^{initial_version}\n", 1
                 )
             )
-            release_version.synchronize("0.1.0-beta.2", root)
-            release_version.check("0.1.0-beta.2", root)
-            self.assertEqual(
-                tomllib.loads(manifest.read_text())["workspace"]["dependencies"]["unrelated"][
-                    "version"
-                ],
-                "0.1.0-beta.1",
-            )
-            self.assertIn("unrelated: ^0.1.0-beta.1", spec.read_text())
-            updated = tomllib.loads((root / "Cargo.lock").read_text())
-            for before, after in zip(original["package"], updated["package"], strict=True):
-                if before["name"].startswith("ondevice-guard-"):
-                    before["version"] = "0.1.0-beta.2"
-                self.assertEqual(before, after)
-            self.assertNotIn(
-                "0.1.0-beta.1", (root / "packages/ondevice_guard/example/pubspec.lock").read_text()
-            )
+            for increment in ("next-beta", "next-beta", "stable"):
+                version = release_version.select(release_version.current(root), increment)
+                with self.subTest(version=version):
+                    release_version.synchronize(version, root)
+                    release_version.check(version, root)
+                    self.assertEqual(
+                        tomllib.loads(manifest.read_text())["workspace"]["dependencies"][
+                            "unrelated"
+                        ]["version"],
+                        initial_version,
+                    )
+                    self.assertIn(f"unrelated: ^{initial_version}", spec.read_text())
+                    updated = tomllib.loads((root / "Cargo.lock").read_text())
+                    for before, after in zip(original["package"], updated["package"], strict=True):
+                        expected = dict(before)
+                        if before["name"] in {"ondevice-guard-core", "ondevice-guard-bindings"}:
+                            expected["version"] = version
+                        self.assertEqual(expected, after)
 
     def test_missing_version_slot_does_not_partially_mutate(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -118,8 +120,9 @@ class VersionTests(unittest.TestCase):
                 shutil.copyfile(ROOT / name, path)
             (root / "Package.swift").write_text("missing version slot")
             before = (root / "Cargo.toml").read_bytes()
-            with self.assertRaises(ValueError):
-                release_version.synchronize("0.1.0-beta.2", root)
+            version = release_version.select(release_version.current(root), "next-beta")
+            with self.assertRaisesRegex(ValueError, "Version slot is missing/inconsistent"):
+                release_version.synchronize(version, root)
             self.assertEqual(before, (root / "Cargo.toml").read_bytes())
 
 

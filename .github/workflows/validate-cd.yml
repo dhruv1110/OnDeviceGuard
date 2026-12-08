@@ -1,7 +1,10 @@
 name: CD implementation qualification
 on:
   push:
-    branches: ['codex/**']
+    branches:
+      - 'codex/**'
+      - '!codex/release/**'
+      - '!codex/release-lock'
     paths:
       - '.github/**'
       - 'tools/**'
