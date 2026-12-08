@@ -9,6 +9,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import tempfile
 
 from cd_common import command, write_json
@@ -16,6 +17,25 @@ from ios_integration import cleanup_simulator, simulator_configuration
 from publish_release import WORK, published
 from release_common import ROOT, sha256
 from release_validation import require
+
+
+def swift_build(folder):
+    """Expose bounded compiler diagnostics, never SDK runtime output or source excerpts."""
+    result = subprocess.run(["swift", "build"], cwd=folder, capture_output=True, timeout=900)
+    if result.returncode:
+        messages = []
+        for line in (
+            (result.stdout + b"\n" + result.stderr).decode("utf-8", errors="replace").splitlines()
+        ):
+            match = re.match(r"^(?:.*?:\d+:\d+: )?error: (.+)$", line)
+            if match:
+                message = re.sub(r"(['\"]).*?\1", "<quoted>", match[1])
+                message = re.sub(r"/[^\s,;]+", "<path>", message)
+                message = re.sub(r"\d{8,}", "<number>", message)
+                messages.append(message[:500])
+        for message in dict.fromkeys(messages[:10]):
+            print("Swift compiler: " + message, flush=True)
+    require(result.returncode == 0, "Published Swift consumer build failed")
 
 
 def swift(version, *, root=ROOT):
@@ -44,7 +64,10 @@ job.release()
 snapshot.release()
 await engine.shutdown()
 """)
-        command(["swift", "run"], cwd=folder, timeout=900)
+        print(command(["swift", "--version"]).decode().strip(), flush=True)
+        swift_build(folder)
+        print("Published Swift consumer compiled; exercising SDK operations.", flush=True)
+        command(["swift", "run", "--skip-build"], cwd=folder, timeout=900)
 
 
 def rust(version, *, root=ROOT):

@@ -3,6 +3,7 @@
 import copy
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -11,12 +12,39 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from unittest import mock
 
 import publish_release
 import recover_flutter_bootstrap as recovery
 import verify_published_consumers
 from release_common import ROOT, sha256
+
+
+class SwiftConsumerDiagnosticsTests(unittest.TestCase):
+    def test_build_failure_reports_only_bounded_compiler_diagnostics(self):
+        result = subprocess.CompletedProcess(
+            ["swift", "build"],
+            1,
+            stdout=b"private process output",
+            stderr=(
+                b"/private/build/main.swift:4:2: error: cannot find 'syntheticSecret' in scope\n"
+                b'4 | let input = "4111111111111111"\n'
+                b"error: failed to read /private/build/input.swift\n"
+                b"native exception: private process output\n"
+            ),
+        )
+        output = io.StringIO()
+        with (
+            mock.patch.object(verify_published_consumers.subprocess, "run", return_value=result),
+            redirect_stdout(output),
+            self.assertRaisesRegex(ValueError, "consumer build failed"),
+        ):
+            verify_published_consumers.swift_build(pathlib.Path("/private/build"))
+        self.assertIn("cannot find <quoted> in scope", output.getvalue())
+        self.assertIn("failed to read <path>", output.getvalue())
+        for value in ("syntheticSecret", "4111111111111111", "/private", "private process output"):
+            self.assertNotIn(value, output.getvalue())
 
 
 class BootstrapFilesTests(unittest.TestCase):
