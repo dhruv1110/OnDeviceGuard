@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-beta.2",
+  "reason": "Flutter 3.44.6 pub get generated three example plugin registrants after the qualified ZIP was staged. No qualified file was changed or omitted.",
+  "sourceCommit": "025d6d06883c8fba22ad360f54dd9f7588cab1b6",
+  "tagSha": "e339a76608f37dc5f6df06c5835210e04992dcc0",
+  "qualificationRunId": 48104206990,
+  "qualificationRunAttempt": 2,
+  "preparationRunId": 48097591304,
+  "originalPublicationRunId": 48118064022,
+  "inputArchiveSha256": "1125662d88468eab0ba96b522c7f4b6c6b9f12fc0795fb54127b73e3fbcbb4a0",
+  "publishedArchiveSha256": "cfc4365cbf2c3dac2227eb78e52e5de3d1fb9d5f8af4d6310e4f05dca2b67a8d",
+  "expectedInputFiles": 807,
+  "generatedFiles": {
+    "example/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java": "8c379c34d8449947d8865bb241e59920b1680ea2edd16294a5bba56b2d3f3402",
+    "example/ios/Runner/GeneratedPluginRegistrant.h": "a5f88cc6415d2e639d2cb549348b84e02a7fdd0261603b0063abef6fa11f075a",
+    "example/ios/Runner/GeneratedPluginRegistrant.m": "642e1a47d455f645fddcf1d09903f1ffadfd99817be0bd28f0ac3022ed4c102e"
+  },
+  "flutterVersion": "3.44.6",
+  "dartVersion": "3.12.2",
+  "flutterActionSha256": "5b433a1a1cf3650ecaffda0c7656ea82915dbf0b2eb4387ab40910e64fdc7173"
+}

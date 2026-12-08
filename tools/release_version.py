@@ -38,7 +38,14 @@ VERSION_SLOTS = {
     "packages/ondevice_guard/ios/ondevice_guard.podspec": (r"s\.version\s*=\s*'([^']+)'",),
     "native/android/guard/build.gradle.kts": (r'(?m)^version = "([^"\r\n]+)"$',),
     "packages/ondevice_guard/android/build.gradle.kts": (MAVEN_VERSION,),
-    "README.md": (r"SDK version: \*\*([^*\r\n]+)\*\*", MAVEN_VERSION),
+    "README.md": (
+        r"SDK version: \*\*([^*\r\n]+)\*\*",
+        r"\*\*Published SDK: \[([^\]\r\n]+)\]",
+        r"github\.com/dhruv1110/OnDeviceGuard/releases/tag/v([^)\s]+)",
+        r"(?m)^flutter pub add ondevice_guard:([^\s]+)$",
+        r'exact: "([^"\r\n]+)"',
+        MAVEN_VERSION,
+    ),
     "packages/ondevice_guard/README.md": (MAVEN_VERSION,),
 }
 

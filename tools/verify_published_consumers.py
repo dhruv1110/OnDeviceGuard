@@ -9,6 +9,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import tempfile
 
 from cd_common import command, write_json
@@ -18,8 +19,27 @@ from release_common import ROOT, sha256
 from release_validation import require
 
 
-def swift(version):
-    with tempfile.TemporaryDirectory(dir=ROOT / ".local") as temporary:
+def swift_build(folder):
+    """Expose bounded compiler diagnostics, never SDK runtime output or source excerpts."""
+    result = subprocess.run(["swift", "build"], cwd=folder, capture_output=True, timeout=900)
+    if result.returncode:
+        messages = []
+        for line in (
+            (result.stdout + b"\n" + result.stderr).decode("utf-8", errors="replace").splitlines()
+        ):
+            match = re.match(r"^(?:.*?:\d+:\d+: )?error: (.+)$", line)
+            if match:
+                message = re.sub(r"(['\"]).*?\1", "<quoted>", match[1])
+                message = re.sub(r"/[^\s,;]+", "<path>", message)
+                message = re.sub(r"\d{8,}", "<number>", message)
+                messages.append(message[:500])
+        for message in dict.fromkeys(messages[:10]):
+            print("Swift compiler: " + message, flush=True)
+    require(result.returncode == 0, "Published Swift consumer build failed")
+
+
+def swift(version, *, root=ROOT):
+    with tempfile.TemporaryDirectory(dir=root / ".local") as temporary:
         folder = pathlib.Path(temporary)
         (folder / "Sources/Consumer").mkdir(parents=True)
         (folder / "Package.swift").write_text(
@@ -44,15 +64,18 @@ job.release()
 snapshot.release()
 await engine.shutdown()
 """)
-        command(["swift", "run"], cwd=folder, timeout=900)
+        print(command(["swift", "--version"]).decode().strip(), flush=True)
+        swift_build(folder)
+        print("Published Swift consumer compiled; exercising SDK operations.", flush=True)
+        command(["swift", "run", "--skip-build"], cwd=folder, timeout=900)
 
 
-def rust(version):
-    with tempfile.TemporaryDirectory(dir=ROOT / ".local") as temporary:
+def rust(version, *, root=ROOT):
+    with tempfile.TemporaryDirectory(dir=root / ".local") as temporary:
         folder = pathlib.Path(temporary)
         (folder / "src").mkdir()
         (folder / "Cargo.toml").write_text(
-            '[package]\nname="published-consumer"\nversion="0.0.0"\nedition="2024"\n'
+            '[workspace]\n\n[package]\nname="published-consumer"\nversion="0.0.0"\nedition="2024"\n'
             f'[dependencies]\nondevice-guard-core="={version}"\n'
         )
         (
@@ -82,21 +105,23 @@ fn main() { block_on(async {
 }); }
 """)
         command(
-            [ROOT / "tools/cargo.sh", "run", "--manifest-path", folder / "Cargo.toml"], timeout=900
+            [root / "tools/cargo.sh", "run", "--manifest-path", folder / "Cargo.toml"],
+            cwd=folder,
+            timeout=900,
         )
 
 
-def flutter(version, manifest):
-    source = ROOT / "packages/ondevice_guard/example"
-    destination = ROOT / ".local/published-flutter-consumer"
+def flutter(version, manifest, *, root=ROOT, output=None):
+    source = root / "packages/ondevice_guard/example"
+    destination = root / ".local/published-flutter-consumer"
     require(not destination.exists(), "Consumer workspace already exists")
     files = (
-        command(["git", "ls-files", "-z", "--", "packages/ondevice_guard/example"])
+        command(["git", "ls-files", "-z", "--", "packages/ondevice_guard/example"], cwd=root)
         .decode()
         .split("\0")
     )
     for name in filter(None, files):
-        path = ROOT / name
+        path = root / name
         relative = path.relative_to(source)
         # Resolve fresh registry locks; never copy local SDK products or caches.
         if path.name == "pubspec.lock":
@@ -122,7 +147,7 @@ def flutter(version, manifest):
         timeout=1200,
     )
     apk = destination / "build/app/outputs/flutter-apk/app-release.apk"
-    output = ROOT / "artifacts/consumer"
+    output = output or root / "artifacts/consumer"
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(apk, output / "app-release.apk")
     write_json(output / "publication-manifest.json", manifest)
@@ -133,6 +158,7 @@ def flutter(version, manifest):
             apkSha256=sha256(apk),
             version=version,
             publicationRunId=os.environ["GITHUB_RUN_ID"],
+            publicationRunAttempt=os.environ["GITHUB_RUN_ATTEMPT"],
         ),
     )
     device = None
@@ -162,11 +188,11 @@ def flutter(version, manifest):
             require(not cleanup_simulator(device), "Published-consumer simulator cleanup failed")
 
 
-def verify_android_input():
-    folder = ROOT / "artifacts/consumer"
+def verify_android_input(*, root=ROOT, folder=None):
+    folder = folder or root / "artifacts/consumer"
     manifest = json.loads((folder / "publication-manifest.json").read_text())
     receipt = json.loads((folder / "consumer.json").read_text())
-    commit = command(["git", "rev-parse", "HEAD"]).decode().strip()
+    commit = command(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
     require(
         receipt["sourceCommit"] == manifest["sourceCommit"] == commit,
         "Consumer source commit mismatch",
@@ -174,6 +200,10 @@ def verify_android_input():
     require(
         receipt["publicationRunId"] == os.environ["GITHUB_RUN_ID"],
         "Consumer belongs to another publication run",
+    )
+    require(
+        receipt["publicationRunAttempt"] == os.environ["GITHUB_RUN_ATTEMPT"],
+        "Consumer belongs to another publication attempt; rerun all consumer jobs",
     )
     require(
         receipt["version"] == manifest["version"]

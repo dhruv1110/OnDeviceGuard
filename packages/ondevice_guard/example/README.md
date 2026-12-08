@@ -23,10 +23,11 @@ for package tests, formatting and Pigeon generation checks.
 
 ## Run the native demo and integration tests
 
-First complete the root [producer recipe](../../../README.md#producer-build-and-verify).
+First complete the [producer recipe](../../../CONTRIBUTING.md#producer-build-and-verify).
 It requires macOS, Xcode, Java 21, the pinned Android SDK/NDK and Rust targets. The producer
 must build the iOS XCFramework and generated Swift source and stage the Android Maven
-artifact; the unpublished beta cannot fetch those artifacts from public registries.
+artifact for the version in this checkout. Published SDK consumers use matching
+prebuilt release artifacts; this path exercises your local source changes.
 
 From the repository root, point Android at the locally staged Maven repository before
 entering the example. iOS uses the locally included XCFramework.

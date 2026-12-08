@@ -97,6 +97,11 @@ class VersionTests(unittest.TestCase):
                 with self.subTest(version=version):
                     release_version.synchronize(version, root)
                     release_version.check(version, root)
+                    readme = (root / "README.md").read_text()
+                    self.assertNotIn(initial_version, readme)
+                    self.assertIn(f"flutter pub add ondevice_guard:{version}", readme)
+                    self.assertIn(f'exact: "{version}"', readme)
+                    self.assertIn(f"releases/tag/v{version}", readme)
                     self.assertEqual(
                         tomllib.loads(manifest.read_text())["workspace"]["dependencies"][
                             "unrelated"
@@ -291,18 +296,22 @@ class QualificationTests(unittest.TestCase):
     def test_wrong_candidate_run_is_rejected_before_artifact_extraction(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = pathlib.Path(temporary) / "download"
-            with (
-                mock.patch.object(cd_candidate, "command", return_value=b"commit\n") as command,
-                mock.patch.object(
-                    cd_candidate,
-                    "gh",
-                    side_effect=[{**self.run, "head_sha": "other"}, {"jobs": self.jobs}],
-                ),
-            ):
-                with self.assertRaises(ValueError):
-                    cd_candidate.download(42, folder)
-            self.assertFalse(folder.exists())
-            self.assertEqual(command.call_args_list, [mock.call(["git", "rev-parse", "HEAD"])])
+            for source in (ROOT, pathlib.Path(temporary) / "frozen-source"):
+                with (
+                    self.subTest(source=source),
+                    mock.patch.object(cd_candidate, "command", return_value=b"commit\n") as command,
+                    mock.patch.object(
+                        cd_candidate,
+                        "gh",
+                        side_effect=[{**self.run, "head_sha": "other"}, {"jobs": self.jobs}],
+                    ),
+                ):
+                    with self.assertRaises(ValueError):
+                        cd_candidate.download(42, folder, root=source)
+                self.assertFalse(folder.exists())
+                self.assertEqual(
+                    command.call_args_list, [mock.call(["git", "rev-parse", "HEAD"], cwd=source)]
+                )
 
     def test_failed_skipped_missing_or_cancelled_job_is_not_approval(self):
         for state in ("failure", "skipped", "cancelled", None):

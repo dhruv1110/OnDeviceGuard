@@ -872,18 +872,153 @@ def complete():
             release_lock(owner, release=True)
 
 
+def complete_bootstrap(source):
+    # This is verification/completion only, never an alternate registry-publishing path.
+    from recover_flutter_bootstrap import (
+        check_completion,
+        context,
+        proof,
+        recovery_run,
+    )
+
+    run = recovery_run()
+    tag, manifest, policy, _ = context(source.resolve())
+    result = read(ROOT / "artifacts/bootstrap-recovery.json")
+    android = read(ROOT / "artifacts/bootstrap-android.json")
+    jobs = gh(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")["jobs"]
+    check_completion(result, android, manifest, policy, run, jobs)
+    consumer = read(ROOT / "artifacts/consumer/consumer.json")
+    require(
+        consumer["sourceCommit"] == policy["sourceCommit"]
+        and consumer["publicationRunId"] == str(run["id"])
+        and consumer["publicationRunAttempt"] == str(run["run_attempt"])
+        and consumer["apkSha256"]
+        == android["runtime"]["apkSha256"]
+        == sha256(ROOT / "artifacts/consumer/app-release.apk"),
+        "Recovery Android did not test this run's published-consumer APK",
+    )
+    binary = next(a for a in manifest["artifacts"] if a["name"].startswith("OnDeviceGuardFFI-"))
+    remote = verify_remote(
+        policy["version"],
+        policy["sourceCommit"],
+        binary,
+        fetch=lambda path: gh(path),
+        ci_run_id=policy["qualificationRunId"],
+    )
+    require(
+        len(remote) == 4 and all(value.get("passed") is True for value in remote.values()),
+        "Published immutable source or Swift checksum verification failed",
+    )
+    previous = release_asset(tag, "publication-complete.json")
+    if previous is None:
+        name = f"flutter-bootstrap-recovery-{run['id']}-{run['run_attempt']}.json"
+        # Stable bytes within an attempt; timestamps come only from the tested receipt.
+        recovered = proof(manifest, policy, run) | {
+            "generatedByPinnedFlutter": True,
+            "publishedSwiftRustFlutterConsumersPassed": True,
+            "androidRuntime": android["runtime"],
+        }
+        checkpoint(tag, name, recovered)
+        completed = {
+            "sourceCommit": policy["sourceCommit"],
+            "version": policy["version"],
+            "qualificationRunId": policy["qualificationRunId"],
+            "publicationRunId": policy["originalPublicationRunId"],
+            "recoveryRunId": run["id"],
+            "recoveryRunAttempt": run["run_attempt"],
+            "flutterBootstrapRecoveryAsset": name,
+            "allChannelsVerified": True,
+            "publishedConsumersPassed": True,
+            "physicalDeviceQualification": "not-performed",
+        }
+        checkpoint(tag, "publication-complete.json", completed)
+    else:
+        completed = json.loads(previous)
+        require(
+            completed.get("sourceCommit") == policy["sourceCommit"]
+            and completed.get("version") == policy["version"]
+            and completed.get("qualificationRunId") == policy["qualificationRunId"]
+            and completed.get("allChannelsVerified") is True
+            and completed.get("publishedConsumersPassed") is True,
+            "Existing recovery completion conflicts with this SDK",
+        )
+        saved = json.loads(
+            release_asset(tag, completed["flutterBootstrapRecoveryAsset"], required=True)
+        )
+        saved_run = gh(f"actions/runs/{int(saved['recoveryRunId'])}")
+        require(
+            saved_run.get("path") == ".github/workflows/recover-flutter-bootstrap.yml"
+            and saved_run.get("event") == "workflow_dispatch"
+            and saved_run.get("head_branch") == "main"
+            and saved_run.get("head_sha") == saved["verifierCommit"],
+            "Existing recovery checkpoint has an unexpected verifier",
+        )
+        saved_run["run_attempt"] = saved["recoveryRunAttempt"]
+        saved_jobs = gh(
+            f"actions/runs/{saved_run['id']}/attempts/{saved_run['run_attempt']}/jobs?per_page=100"
+        )["jobs"]
+        check_completion(
+            saved,
+            {
+                key: saved[key]
+                for key in (
+                    "recoveryRunId",
+                    "recoveryRunAttempt",
+                    "verifierCommit",
+                    "recoveryPolicySha256",
+                )
+            }
+            | {"runtime": saved["androidRuntime"]},
+            manifest,
+            policy,
+            saved_run,
+            saved_jobs,
+        )
+    release = gh("releases/tags/" + tag)
+    pending = "CD status: **incomplete**. Registry promotion and published-consumer verification are pending."
+    complete_line = "CD status: **complete**. GitHub/SwiftPM, Maven Central, crates.io and pub.dev are published and clean consumers passed."
+    require(
+        pending in release["body"] or complete_line in release["body"],
+        "Unexpected release status text",
+    )
+    body = release["body"].replace(pending, complete_line)
+    marker = "<!-- flutter-bootstrap-recovery -->"
+    if marker not in body:
+        body += (
+            f"\n\n{marker}\nFlutter bootstrap verification: all 807 qualified files are unchanged. "
+            "Flutter 3.44.6 generated three additional example plugin registrants; their exact hashes "
+            "were reviewed and reproduced with the pinned toolchain. "
+            f"[Hosted recovery and fresh consumers](https://github.com/{REPOSITORY}/actions/runs/{completed['recoveryRunId']}) "
+            f"passed. See `{completed['flutterBootstrapRecoveryAsset']}` for the public evidence. "
+            "The original tag-push run retains the bootstrap failure history. No SDK tag or asset was replaced.\n"
+        )
+    gh(f"releases/{release['id']}", method="PATCH", payload={"body": body})
+    lock = gh_optional("git/ref/heads/codex/release-lock")
+    if lock:
+        owner = json.loads(gh("git/commits/" + lock["object"]["sha"])["message"])[
+            "preparationRunId"
+        ]
+        if owner == str(policy["preparationRunId"]):
+            release_lock(owner, release=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["identify", "stage", "central", "rust", "pub", "complete"]
+        "action",
+        choices=["identify", "stage", "central", "rust", "pub", "complete", "complete-bootstrap"],
     )
     parser.add_argument("--folder", type=pathlib.Path, default=ROOT / "artifacts/candidate")
+    parser.add_argument("--source", type=pathlib.Path)
     args = parser.parse_args()
     try:
         if args.action == "identify":
             identify()
         elif args.action == "stage":
             stage(args.folder)
+        elif args.action == "complete-bootstrap":
+            require(args.source is not None, "Provide the frozen SDK source checkout")
+            complete_bootstrap(args.source)
         else:
             {"central": central, "rust": rust, "pub": pub, "complete": complete}[args.action]()
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:

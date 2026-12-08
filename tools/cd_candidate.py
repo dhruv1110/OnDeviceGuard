@@ -252,9 +252,9 @@ def verify_receipts(manifest, receipts, run, *, tree, lock_sha):
         )
 
 
-def verify(folder, run_id):
+def verify(folder, run_id, *, root=ROOT):
     manifest = read(folder / "publication-manifest.json")
-    commit = command(["git", "rev-parse", "HEAD"]).decode().strip()
+    commit = command(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
     require(
         manifest.get("schemaVersion") == 2 and manifest.get("sourceCommit") == commit,
         "Invalid candidate manifest identity",
@@ -263,7 +263,7 @@ def verify(folder, run_id):
         manifest.get("qualificationProfile") == "hosted", "CD requires the explicit hosted profile"
     )
     require(manifest.get("localPreparationPassed") is True, "Candidate preparation did not pass")
-    check(manifest["version"])
+    check(manifest["version"], root=root)
     verify_artifacts(folder, manifest)
     version = manifest["version"]
     expected = {
@@ -278,7 +278,7 @@ def verify(folder, run_id):
     )
     binary = next(a for a in manifest["artifacts"] if a["name"].startswith("OnDeviceGuardFFI-"))
     checksum = re.findall(
-        r'^let releaseChecksum = "([a-f0-9]{64})"$', (ROOT / "Package.swift").read_text(), re.M
+        r'^let releaseChecksum = "([a-f0-9]{64})"$', (root / "Package.swift").read_text(), re.M
     )
     require(checksum == [binary["sha256"]], "Swift checksum differs from committed candidate")
     run = gh(f"actions/runs/{int(run_id)}")
@@ -300,14 +300,14 @@ def verify(folder, run_id):
         manifest,
         receipts,
         run,
-        tree=source_fingerprint(include_inventory=False),
-        lock_sha=sha256(ROOT / "Cargo.lock"),
+        tree=source_fingerprint(root, include_inventory=False),
+        lock_sha=sha256(root / "Cargo.lock"),
     )
     return manifest
 
 
-def download(run_id, folder):
-    commit = command(["git", "rev-parse", "HEAD"]).decode().strip()
+def download(run_id, folder, *, root=ROOT):
+    commit = command(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
     run = gh(f"actions/runs/{int(run_id)}")
     jobs = gh(f"actions/runs/{int(run_id)}/attempts/{int(run['run_attempt'])}/jobs?per_page=100")[
         "jobs"
