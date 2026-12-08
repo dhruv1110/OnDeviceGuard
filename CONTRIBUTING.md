@@ -83,7 +83,7 @@ output with the pinned Dart formatter.
 ## Native adapters and distributions
 
 Native bridge/FFI changes require consumer tests against rebuilt native artifacts. Follow
-the [producer recipe](README.md#producer-build-and-verify), then run `swift test` and
+the [producer recipe](#producer-build-and-verify), then run `swift test` and
 `native/android/gradlew -p native/android :jvm-test:test`. The
 [example guide](packages/ondevice_guard/example/README.md) covers attached-device Flutter
 integration tests. These are separate from the mocked Flutter source tests.
@@ -116,6 +116,119 @@ qualification is not implied. Preparation tools never upload; the explicit CD pu
 is a separate boundary. See [releasing](docs/RELEASING.md) for setup and recovery. For
 workflow/tooling changes also run `python3 tools/check_workflows.py`. Passing a source
 lane does not waive distribution qualification.
+
+## Producer build and verify
+
+Use this lane to build native artifacts from this checkout and run the real
+Swift/Kotlin/Flutter consumers. Published SDK consumers use prebuilt binaries;
+the Rust and mocked Flutter source lanes above do not need this setup.
+
+### Prerequisites
+
+Artifact production currently requires **macOS**, Xcode with its command-line
+tools selected, Python **3.11+**, Java **21** and an Android SDK with
+`ANDROID_HOME` set to its absolute location. Put `sdkmanager` on your path and
+accept the required Android SDK licenses. The build scripts use the macOS NDK
+layout. The Rust core itself is platform independent.
+
+Producer pins are Rust **1.100.1**, UniFFI **0.33.0**, Flutter **3.44.6** / Dart
+**3.12.2**, Pigeon **30.0.4**, NDK **28.2.13676358**, Java **21**, Gradle **9.1.0**,
+AGP **9.0.1**, Kotlin **2.3.20**, JNA **5.19.1** and coroutines **1.10.2**.
+Rust and Dart lockfiles are committed. Consumer minimums have only been
+validated on these toolchains; older versions need separate validation.
+
+From the repository root, with Rustup installed:
+
+```sh
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component rust-docs
+rustup target add --toolchain 1.100.1 aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-linux-android x86_64-linux-android
+sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+```
+
+The `rust-docs` component is required for standard-library notice collection.
+If using the workspace-local Rust installation selected by `tools/cargo.sh`,
+install these components and targets into that installation.
+
+Prepare an isolated Flutter CLI with the reviewed simulator startup fix. Clone
+once; on later runs reuse the owned `.tools/flutter` checkout. The helper rejects
+global/FVM SDKs and checks the pinned revision and patch hashes.
+
+```sh
+git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
+export PATH="$PWD/.tools/flutter/bin:$PATH"
+```
+
+### Resolve dependencies and compliance evidence
+
+From the root, using the prepared Flutter CLI, Java 21 and Android SDK:
+
+```sh
+mkdir -p artifacts
+cd packages/ondevice_guard
+flutter pub get --enforce-lockfile
+flutter pub deps --json > ../../artifacts/pub-dependencies.json
+cd ../..
+native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon
+python3 tools/third_party.py
+python3 tools/security_scan.py
+tools/cargo.sh install cargo-audit --version 0.23.0 --locked --root .tools/security
+python3 tools/rustsec_audit.py
+```
+
+This records resolved dependency graphs, notices, corresponding sources and
+advisory evidence. The source-test notice helper is not a substitute for this step.
+
+### Build and stage local SDKs
+
+```sh
+tools/cargo.sh test --workspace --locked
+tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
+python3 tools/build_native.py all
+swift test
+native/android/gradlew -p native/android :jvm-test:test --no-daemon
+python3 tools/stage_maven.py
+python3 tools/check_sources.py --artifacts
+```
+
+The build regenerates UniFFI bindings and produces the iOS XCFramework, macOS
+test slice and Android libraries. It copies native inputs into the ignored
+consumer locations; Maven staging writes `native/android/build/maven`.
+Review regenerated diffs using the [architecture guide](docs/ARCHITECTURE.md#generated-and-copied-files).
+Do not reformat generated bindings.
+
+Supported slices are iOS **15+ arm64**, arm64/x86_64 iOS simulator, macOS **12+
+arm64** for tests, and Android **API 24+ arm64-v8a/x86_64**. Android applications
+must restrict `ndk.abiFilters` to those two ABIs. With Flutter 3.44.6, also set
+`disable-abi-filtering=true` in the application's Android Gradle properties.
+Check the final APK for transitive ABIs, including JNA.
+
+You can now [run the example](packages/ondevice_guard/example/README.md#run-the-native-demo-and-integration-tests).
+For local Android Flutter builds, export `ONDEVICE_GUARD_MAVEN_REPOSITORY` as the
+absolute path to `native/android/build/maven` before invoking Flutter/Gradle.
+The prepared Flutter iOS package uses its included XCFramework for SPM/CocoaPods.
+
+### Inspect distributions and qualification
+
+```sh
+python3 tools/run_privacy_probe.py
+python3 tools/assemble_distribution.py --online
+```
+
+Assembly prepares inspectable local distributions and a manifest recording
+checksums and outstanding publication gates. It never uploads. It can update
+the root Swift release checksum; review that candidate change before publication.
+Use the self-contained local SPM archive when a matching source tag/binary asset
+is unavailable. Registry publication, source/tag/asset matching, signing, publisher
+authority and candidate-specific runtime/privacy evidence are separate gates;
+see [releasing](docs/RELEASING.md).
+
+`python3 tools/check_native.py <final.apk>` checks **all** packaged native
+libraries for supported ABIs, 16 KB ELF alignment and stored APK alignment.
+Passing static checks does not replace execution on a 16 KB Android device.
+The standalone publication verifier defaults to physical-device qualification;
+CD explicitly selects the hosted profile. Neither source tests nor preparation
+commands establish physical-device qualification.
 
 ## Changes and review
 

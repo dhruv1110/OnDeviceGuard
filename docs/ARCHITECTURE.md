@@ -88,7 +88,7 @@ git diff -- generated
 
 This generates source bindings only. The `apple`, `android` and `all` build modes also copy
 bindings into ignored native packaging locations and attest compiled artifacts. They require
-the prerequisites and compliance bundle in the [producer recipe](../README.md#producer-build-and-verify).
+the prerequisites and compliance bundle in the [producer recipe](../CONTRIBUTING.md#producer-build-and-verify).
 The root Swift package deliberately includes the two handwritten Swift helpers listed above.
 
 Pigeon **30.0.4** produces `lib/src/guard.g.dart`, Android `Guard.g.kt` and iOS `Guard.g.swift`

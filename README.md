@@ -1,105 +1,300 @@
 # OnDeviceGuard
 
-Local deterministic text checks and redaction, implemented once in Rust and exposed through generated Swift/Kotlin bindings and a typed Flutter bridge. SDK version: **0.1.0-beta.1**. This beta is intended for integration evaluation; production accuracy and physical-device qualification require separate evidence. See [qualification](docs/QUALIFICATION.md) for the scope of the checks.
+**Check and redact selected sensitive text before your app shares it.**
 
-The baseline detects payment-card candidates with Luhn checks, IBAN candidates for 17 declared countries, US SSN structures, selected GitHub PAT formats, PEM private-key blocks, and bounded custom Rust regex rules. It reports explicit per-rule coverage and original UTF-8/UTF-16 spans. It contains no model, OCR, image, streaming, analytics, account, or runtime download dependency. See [coverage and limits](docs/COVERAGE.md) before integrating. A complete scan describes the configured rules, not a guarantee that text contains no sensitive data.
+OnDeviceGuard is an on-device SDK for Flutter, Swift, Kotlin and Rust. Add it to a
+support form, an AI prompt composer or a text export flow to check for supported
+payment identifiers and credentials, then let your app allow, warn, redact, block
+or request review. One Rust engine supplies the detection and policy behavior
+across languages. Runtime checks need no server, account or model download.
 
-## Flutter
+For example, the default policy transforms this synthetic input:
 
-The Flutter package is `ondevice_guard`, with [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages) as its selected publisher. Published versions include prebuilt native artifacts. For an unpublished candidate, use the checkout with locally built native artifacts (commands below), or the assembled local distribution. Package source lives in `packages/ondevice_guard`.
-
-```dart
-final guard = await OnDeviceGuard.create();
-GuardValidatedPolicy? policy;
-GuardTextSnapshot? snapshot;
-GuardEvaluation? job;
-try {
-  policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
-  snapshot = await guard.captureText(inputText);
-  job = await guard.startText(snapshot, policy); // admission, not completion
-  final result = await job.result; // shared/cached Future
-  if (result.status == GuardStatus.complete &&
-      result.action == GuardAction.redact) {
-    final redacted = await job.readRedactedText();
-    // Hand off this returned copy according to your application's policy.
-  }
-  // Other decisions require explicit application handling. Never treat a
-  // timeout, cancellation, error or incomplete result as an approval.
-} finally {
-  try {
-    await job?.release();
-    await snapshot?.release();
-    await policy?.release();
-  } finally {
-    await guard.close(); // also runs if setup or individual release fails
-  }
-}
-// UI code holding the job can call cancel() while result is pending.
+```text
+Input:    Card 4111 1111 1111 1111.
+Output:   Card [REDACTED_PAYMENT_CARD].
+Decision: complete / redact
 ```
 
-Swift uses `GuardEngine(limits: nil)`, `defaultPolicy()`, `captureText(_:)` (bounded before conversion), `startText(snapshot:policy:)`, `await job.result()`, `job.readRedactedText()`, and `await engine.shutdown()`. Kotlin supplies a bounded `captureText(String)` extension and equivalent methods, suspending `result()`/`shutdown()`, and explicit `destroy()` for native wrapper cleanup. `shutdown()` waits for worker exit; Kotlin's generated `AutoCloseable.close()` only disposes the wrapper. See [native tests](native) for runnable consumers.
+Your app calls the SDK before sending or saving text and uses the evaluated copy.
+OnDeviceGuard does not intercept your app's networking or storage.
 
-## Contributing
+**Published beta: [0.1.0-beta.2](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.2).**
+Use it for integration evaluation; production accuracy and physical-device
+qualification require separate evidence. See [qualification](docs/QUALIFICATION.md).
 
-Rust and source checks run with Python 3.11+ and the pinned Rust toolchain, without a mobile SDK:
+[What it offers](#what-it-offers) · [Adopt the SDK](#adopt-the-sdk) ·
+[Run locally](#run-locally) · [Contribute](#contributing) · [Docs](#documentation)
+
+## What it offers
+
+- **Local, deterministic checks.** Built-in candidate rules and bounded custom
+  Rust regex rules, with no model inference, analytics or runtime downloads.
+- **Decisions you can act on.** Policies choose match actions and what happens
+  when a rule cannot finish. The default policy redacts matches and requests
+  review when required coverage is unavailable.
+- **Coverage and original offsets.** Results report which rules ran, findings
+  and original UTF-8/UTF-16 spans for highlighting text in your UI.
+- **Explicit resource ownership.** Immutable input snapshots, bounded admission,
+  cancellation, releasable handles and shutdown that waits for the worker.
+
+The built-in rules check:
+
+- **Payment-card candidates:** 13–19 digits with a Luhn checksum.
+- **IBAN candidates:** length and checksum checks for 17 declared countries.
+- **US SSN candidates:** selected formatted or context-prefixed structures.
+- **GitHub personal access tokens:** selected classic and fine-grained formats.
+- **PEM private-key blocks:** supported headers, matching footers and body shape.
+
+These checks identify candidates; they do not verify issuance or credential
+validity. **Names, email addresses, phone numbers, postal addresses, arbitrary
+passwords and medical facts are outside default coverage.** Models, OCR, images
+and streaming are outside the current SDK. Read the exact
+[coverage and limits](docs/COVERAGE.md) before choosing it for your use case.
+
+A `complete` result means the required rules finished, not that all sensitive
+data was found. Defaults include a 256 KiB UTF-8 input limit, one active job, four
+queued jobs and a one-second cooperative deadline including queue wait.
+
+## Adopt the SDK
+
+The published **0.1.0-beta.2** Flutter package, Maven artifact and Swift release
+use prebuilt native binaries; consumer builds do not invoke Rust. Keep package
+and native artifact versions aligned. This checkout's manifests currently target
+**0.1.0-beta.1**; use the [local build path](#run-locally) when developing it.
+
+Mobile targets are **iOS 15+** and **Android API 24+**, with Android limited to
+**arm64-v8a / x86_64**. Flutter web and desktop plugins are not provided; the
+macOS arm64 native slice is used for tests. The validated producer uses Flutter
+**3.44.6** / Dart **3.12.2** and Java **21**; older toolchains need separate validation.
+
+### Flutter
+
+From your Flutter app:
 
 ```sh
+flutter pub add ondevice_guard:0.1.0-beta.2
+```
+
+In `android/app/build.gradle.kts`, merge these settings into the existing block:
+
+```kotlin
+android {
+    defaultConfig {
+        minSdk = 24 // Or your application's higher minimum.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+}
+```
+
+With Flutter 3.44.6, also add `disable-abi-filtering=true` to
+`android/gradle.properties` to preserve that explicit ABI selection. Set the iOS
+deployment target to 15.0 or higher. The package includes the iOS XCFramework for
+SPM and CocoaPods; Android resolves the matching artifact from Maven Central.
+
+This function illustrates the default policy's handoff: return the redacted
+copy, or the exact captured input when the completed decision is `allow`.
+Other decisions return `null` for the app to handle.
+
+```dart
+import 'package:ondevice_guard/ondevice_guard.dart';
+
+Future<String?> prepareTextForSubmission(String input) async {
+  final guard = await OnDeviceGuard.create();
+  GuardValidatedPolicy? policy;
+  GuardTextSnapshot? snapshot;
+  GuardEvaluation? job;
+  try {
+    policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
+    snapshot = await guard.captureText(input);
+    job = await guard.startText(snapshot, policy); // Admitted, still pending.
+    final result = await job.result;
+    if (result.status != GuardStatus.complete) return null;
+    if (result.action == GuardAction.redact) {
+      return await job.readRedactedText();
+    }
+    if (result.action == GuardAction.allow) return input;
+    return null; // Hold warnings, review and block decisions.
+  } finally {
+    try {
+      await job?.release();
+      await snapshot?.release();
+      await policy?.release();
+    } finally {
+      await guard.close(); // Also runs if setup or a release fails.
+    }
+  }
+}
+```
+
+Submit only the returned value after your application's own checks. A `null`
+result or an exception must hold the submission; never fall back to sending the
+original input. If the user edits the text, evaluate a new snapshot. Only
+`complete/redact` exposes a transformed artifact. Call `job.cancel()` explicitly
+when abandoning pending work, then await its terminal result; dropping a future
+does not guarantee cancellation.
+
+For a working UI and native integration tests, see the
+[example app](packages/ondevice_guard/example/README.md). A long-lived host can
+reuse its engine and validated policy, releasing each job/snapshot and closing
+the engine when finished. See the [package guide](packages/ondevice_guard/README.md)
+and [lifetime contract](docs/COVERAGE.md#decisions-and-artifacts).
+
+### Swift
+
+In Xcode, add `https://github.com/dhruv1110/OnDeviceGuard` as a package dependency,
+select the exact version **0.1.0-beta.2**, and link the `OnDeviceGuard` product.
+For a `Package.swift` dependency:
+
+```swift
+.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "0.1.0-beta.2")
+```
+
+Import `OnDeviceGuard`. The flow is `GuardEngine(limits: nil)` →
+`validatePolicy(policy: defaultPolicy())` → `captureText(_:)` →
+`startText(snapshot:policy:)` → `await job.result()`.
+Read a redacted copy only for `complete/redact`, release handles and
+`await engine.shutdown()`. See the [Swift consumer tests](native/apple/Tests/ContractTests.swift)
+for concrete calls, offsets and cancellation.
+
+### Kotlin / Android
+
+Use `mavenCentral()` in your dependency repositories, apply the Android minimum
+and ABI settings above, and add:
+
+```kotlin
+dependencies {
+    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.2")
+}
+```
+
+Import `io.github.dhruv1110.ondeviceguard.*`. Use `GuardEngine(null)`,
+`defaultPolicy()`, `captureText(String)` and `startText(snapshot, policy)`;
+`job.result()` and `engine.shutdown()` are suspending calls. Release handles,
+await shutdown and explicitly `destroy()` native wrappers. The generated
+`AutoCloseable.close()` only disposes a wrapper; it does not wait for worker exit.
+See the [Kotlin consumer tests](native/android/jvm-test/src/test/kotlin/ContractTest.kt).
+
+### Rust
+
+The platform-independent core can be used directly from a checkout. In your
+application's `Cargo.toml`, replace the path with your checkout location:
+
+```toml
+[dependencies]
+ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }
+```
+
+Use the pinned Rust **1.100.1** toolchain. The
+[core guide](crates/engine/README.md) has a full async lifecycle example; the
+engine works with a compatible future executor and requires no mobile SDK.
+
+## Run locally
+
+Choose the smallest setup for the code you want to work on.
+
+### Start with the Rust engine
+
+Prerequisites: Git, Python **3.11+** and Rust **1.100.1** with `rustfmt`/`clippy`.
+No mobile SDK or Python third-party packages are needed. With Rustup installed:
+
+```sh
+git clone https://github.com/dhruv1110/OnDeviceGuard.git
+cd OnDeviceGuard
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
 python3 tools/check_sources.py
 tools/cargo.sh test --workspace --locked
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for formatting/lint checks, the Flutter source-test
-lane and native qualification. The [architecture guide](docs/ARCHITECTURE.md) identifies
-authored sources, generated outputs and their regeneration commands.
+This runs engine/bindings tests and the shared synthetic corpus. Cargo may fetch
+locked dependencies on the first run. `tools/cargo.sh` selects a workspace-local
+Rust installation when present, otherwise installed Cargo. Public API docs:
+
+```sh
+tools/cargo.sh doc --workspace --no-deps --locked --open
+```
+
+### Work on Flutter without native builds
+
+Install Flutter **3.44.6** / Dart **3.12.2**, then from the repository root:
+
+```sh
+python3 tools/prepare_flutter_source_tests.py
+cd packages/ondevice_guard
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test
+cd example
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test
+```
+
+These tests mock native transport and exercise the Dart API and demo UI. The
+helper stages the tracked notice asset only; it does not build native binaries
+or prepare release compliance evidence.
+
+### Run the app on a device or simulator
+
+First [build and stage native artifacts](CONTRIBUTING.md#producer-build-and-verify)
+on macOS with Xcode and the pinned Android producer tools. Then, from the root:
+
+```sh
+export ONDEVICE_GUARD_MAVEN_REPOSITORY="$PWD/native/android/build/maven"
+cd packages/ondevice_guard/example
+flutter pub get --enforce-lockfile
+flutter devices
+flutter run -d <device-id>
+```
+
+Choose an iOS device/simulator or a supported Android device/emulator. The demo
+uses synthetic text, needs no credentials and submits nothing. See the
+[example guide](packages/ondevice_guard/example/README.md) for integration tests.
+The Maven override must be an absolute path; it selects this checkout's staged
+artifact instead of a public registry version. iOS uses the locally built XCFramework.
+
+## Contributing
+
+Contributions can improve detector regressions, custom-policy examples, Unicode
+span handling, adapter lifetimes, documentation and setup instructions. Use
+synthetic inputs when reporting a bug, with expected/actual behavior and platform
+details. Report vulnerabilities through the [private security channel](SECURITY.md).
+
+- **Detection, policy, normalization and spans:** start in [`crates/engine`](crates/engine).
+- **Flutter API and transport:** start in [`packages/ondevice_guard`](packages/ondevice_guard).
+- **Swift/Kotlin exposure:** start in [`crates/bindings`](crates/bindings) and
+  the authored native adapters listed in the [source map](docs/ARCHITECTURE.md#find-the-owning-source).
+- **Builds, packaging and release verification:** start in [`tools`](tools).
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full formatting, lint and test
+lane for your change. Keep policy behavior in Rust, regenerate bindings with the
+pinned commands, and preserve fail-closed decisions and content-free diagnostics.
+In your pull request, explain the behavior, checks run and qualification still
+pending. Source tests alone do not qualify a shipped artifact.
 
 ## Producer build and verify
 
-Artifact production currently requires macOS, Xcode and Android NDK **28.2.13676358**. The Rust crate itself is platform independent. Producer pins: Rust **1.100.1**, UniFFI **0.33.0**, Flutter **3.44.6** / Dart **3.12.2**, Pigeon **30.0.4**, Java **21**, Gradle **9.1.0**, AGP **9.0.1**, Kotlin **2.3.20**, JNA **5.19.1**, coroutines **1.10.2**. Rust and Dart dependency lockfiles are committed. Consumer minimums have only been validated on these toolchains; older versions need separate validation.
-
-```sh
-# Prepare an isolated producer CLI with the reviewed simulator startup fix.
-git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
-python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
-export PATH="$PWD/.tools/flutter/bin:$PATH"
-# Resolve producer dependencies and record their graphs first.
-mkdir -p artifacts
-cd packages/ondevice_guard
-flutter pub get
-flutter pub deps --json > ../../artifacts/pub-dependencies.json
-cd ../..
-native/android/gradlew -p native/android :guard:exportRuntimeInventory
-python3 tools/third_party.py
-python3 tools/security_scan.py
-# Install cargo-audit 0.23.0 --locked under .tools/security first.
-python3 tools/rustsec_audit.py
-tools/cargo.sh test --workspace --locked
-tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
-python3 tools/build_native.py all
-swift test
-native/android/gradlew -p native/android :jvm-test:test
-python3 tools/stage_maven.py
-python3 tools/run_privacy_probe.py
-python3 tools/assemble_distribution.py --online
-```
-
-The Android build requires `ANDROID_HOME` and Java 21. Install the pinned Rust `rust-docs` component for standard-library notice collection, even when using a minimal producer toolchain profile. Install Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `x86_64-apple-ios`, `aarch64-linux-android`, `x86_64-linux-android` first. `tools/cargo.sh` uses a workspace-local Rust installation when present, otherwise the installed Cargo. No consumer build invokes Rust. Supported artifact slices: iOS 15+ arm64 and arm64/x86_64 simulator; macOS 12+ arm64 for tests; Android API 24+ arm64-v8a/x86_64. Android consumers must restrict their application's `ndk.abiFilters` to the supported set. With pinned Flutter 3.44.6, also set `disable-abi-filtering=true` in the application's Android Gradle properties to preserve that explicit selection. Check the final APK for transitive ABIs.
-
-For Flutter local Android builds set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to the absolute `native/android/build/maven` directory. This optional override is intended for local artifact validation; published consumers resolve the pinned coordinate `io.github.dhruv1110:ondevice-guard:0.1.0-beta.1` from Maven Central after it exists. The prepared Flutter package includes the iOS XCFramework for SPM and CocoaPods. A producer checkout must build it first. Then run `flutter analyze`, `flutter test`, and the example integration test on an attached device/simulator. The example requires no credentials and submits nothing.
-
-`python3 tools/check_native.py <final.apk>` inspects **all** packaged native libraries, including JNA, for supported ABIs, 16 KB ELF alignment and stored APK alignment. Passing static checks does not replace execution on a 16 KB Android device.
+The full [producer recipe](CONTRIBUTING.md#producer-build-and-verify) covers
+toolchain installation, license/security evidence, native builds and local Maven
+staging. This is needed for native development and artifact production.
+Published SDK consumers use the prebuilt binaries described above.
+For signing, publication gates and the manual Actions entry point, use the
+[release guide](docs/RELEASING.md). Preparation tools never upload.
 
 ## Documentation
 
-- [Coverage, policy and lifetime contract](docs/COVERAGE.md)
-- [Security and privacy boundaries](SECURITY.md)
+- [Coverage, policy, limits and lifetime](docs/COVERAGE.md)
+- [Security and privacy boundaries; vulnerability reporting](SECURITY.md)
+- [Contributor checks and native build recipe](CONTRIBUTING.md)
+- [Architecture, source ownership and binding generation](docs/ARCHITECTURE.md)
+- [Demo and integration tests](packages/ondevice_guard/example/README.md)
 - [Third-party provenance](docs/THIRD_PARTY.md)
 - [Runtime qualification and release evidence](docs/QUALIFICATION.md)
 - [GitHub Actions CD and release setup](docs/RELEASING.md)
-- [Architecture and source ownership](docs/ARCHITECTURE.md)
-- [Contributor checks](CONTRIBUTING.md)
 
-Project-authored source is MIT OR Apache-2.0. Dependencies retain their licenses,
-including UniFFI MPL-2.0. Distribution requires complete third-party notices and
-corresponding-source access as required by their licenses.
+## License
 
-The distribution manifest records artifact checksums and outstanding publication gates. `tools/prepare_release.py --verify-publication --online --pgp-public-key <public-key>` defaults to the strict physical-device profile and never uploads. CD explicitly selects hosted qualification for beta and stable releases and verifies candidate-bound simulator/emulator, host privacy, signing, reporting, publisher, source/tag/asset and advisory evidence. See the [release guide](docs/RELEASING.md) for setup and the manual Actions entry point. Until the source tag and matching GitHub binary asset exist, use the self-contained local SPM archive for review. Prepared inputs alone are not published releases.
+Project-authored source is [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+Dependencies retain their licenses, including UniFFI MPL-2.0. Distributions must
+include the required third-party notices and corresponding-source access.
+Local processing does not establish legal or store compliance; see [SECURITY.md](SECURITY.md).
