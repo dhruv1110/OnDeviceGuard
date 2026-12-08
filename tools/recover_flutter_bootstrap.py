@@ -74,6 +74,8 @@ def check_flutter_files(expected, observed, policy):
 
 
 def regenerate(archive, source, policy):
+    # A fresh SDK may print bootstrap progress before its first machine-readable report.
+    command(["flutter", "--version"], timeout=300)
     version = json.loads(command(["flutter", "--version", "--machine"]))
     require(
         version["frameworkVersion"] == policy["flutterVersion"]

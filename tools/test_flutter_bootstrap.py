@@ -98,13 +98,21 @@ class BootstrapFilesTests(unittest.TestCase):
             }
             for mutate in (False, True):
                 calls = []
+                warmed = False
 
                 def command(args, *, cwd=None, timeout=None):
+                    nonlocal warmed
                     calls.append(args)
+                    if args == ["flutter", "--version"]:
+                        warmed = True
+                        return (
+                            b"Building flutter tool...\nResolving dependencies...\nFlutter 3.44.6\n"
+                        )
                     if args == ["flutter", "--version", "--machine"]:
-                        return json.dumps(
+                        report = json.dumps(
                             {"frameworkVersion": "3.44.6", "dartSdkVersion": "3.12.2"}
                         ).encode()
+                        return report if warmed else b"Building flutter tool...\n" + report
                     self.assertEqual(args, ["flutter", "pub", "get", "--enforce-lockfile"])
                     self.assertFalse(cwd.resolve().is_relative_to(ROOT.resolve()))
                     for name in ("pubspec.lock", "example/pubspec.lock"):
@@ -123,7 +131,7 @@ class BootstrapFilesTests(unittest.TestCase):
                             recovery.regenerate(archive, source, policy)
                     else:
                         recovery.regenerate(archive, source, policy)
-                self.assertEqual(len(calls), 2)
+                self.assertEqual(len(calls), 3)
 
 
 class BootstrapCompletionTests(unittest.TestCase):
