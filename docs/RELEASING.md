@@ -87,8 +87,9 @@ review and close older superseded sync PRs.
 **Pub.dev requires a one-time first publication before OIDC can be enabled.** If the
 package is absent, the first pipeline pauses at Flutter after GitHub, Maven and Rust
 publication; the release remains **incomplete**. Download the verified
-`ondevice_guard-<version>-pub-inputs.zip`, check `SHA256SUMS`, extract into a fresh folder,
-and run `flutter pub publish` there with Flutter 3.44.6 and an authorized uploader. Use
+`ondevice_guard-<version>-pub-inputs.zip`, check `SHA256SUMS`, extract into a fresh folder
+outside any Git checkout, and run `flutter pub publish` there with Flutter 3.44.6 and an
+authorized uploader. Ancestor Git ignore rules can otherwise hide the package's files. Use
 those exact inputs. Assign the package to `dhruv.dev`; in its Admin settings enable GitHub
 publication from `dhruv1110/OnDeviceGuard`, tag pattern `v{{version}}`, required environment
 `release`. Rerun the **original tag-push Publish SDK run**. It verifies the manually

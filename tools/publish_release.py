@@ -790,7 +790,8 @@ def pub():
     )
     owner = json.loads(http("https://pub.dev/api/packages/ondevice_guard/publisher", limit=100000))
     require(owner.get("publisherId") == "dhruv.dev", "Unexpected Flutter publisher")
-    with tempfile.TemporaryDirectory(dir=WORK) as temporary:
+    # Ancestor Git ignore rules can hide every file even when .pubignore is present.
+    with tempfile.TemporaryDirectory(prefix="ondeviceguard-pub-") as temporary:
         stage = pathlib.Path(temporary) / "package"
         extract_zip(archive, stage)
         command(["flutter", "pub", "get"], cwd=stage, timeout=600)

@@ -485,6 +485,49 @@ class RecoveryTests(unittest.TestCase):
             lock.assert_not_called()
             edit.assert_not_called()
 
+    def test_pub_stages_outside_checkout_to_avoid_ancestor_ignore_rules(self):
+        (ROOT / ".local").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / ".local") as temporary:
+            root = pathlib.Path(temporary)
+            work = root / "artifacts/publish"
+            work.mkdir(parents=True)
+            archive = root / "pub-inputs.zip"
+            specification = b"name: synthetic_package\nversion: 1.0.0\n"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("pubspec.yaml", specification)
+                bundle.writestr("LICENSE", "Synthetic test license")
+            commands = []
+
+            def flutter(args, *, cwd, timeout):
+                self.assertFalse(pathlib.Path(cwd).resolve().is_relative_to(ROOT.resolve()))
+                self.assertEqual((cwd / "pubspec.yaml").read_bytes(), specification)
+                commands.append(args)
+                return b""
+
+            with (
+                mock.patch.object(publish_release, "WORK", work),
+                mock.patch.object(
+                    publish_release, "published", return_value=("v1.0.0", {"version": "1.0.0"})
+                ),
+                mock.patch.object(publish_release, "pub_expected", return_value=(archive, {})),
+                mock.patch.object(publish_release, "pub_available", side_effect=[False, True]),
+                mock.patch.object(
+                    publish_release,
+                    "http",
+                    side_effect=[b"{}", b'{"publisherId":"dhruv.dev"}'],
+                ),
+                mock.patch.object(publish_release, "command", side_effect=flutter),
+            ):
+                publish_release.pub()
+            self.assertEqual(
+                commands,
+                [
+                    ["flutter", "pub", "get"],
+                    ["flutter", "pub", "publish", "--dry-run"],
+                    ["flutter", "pub", "publish", "--force"],
+                ],
+            )
+
     def test_pub_existing_contents_must_match_before_skipping_publication(self):
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode="w:gz") as archive:
