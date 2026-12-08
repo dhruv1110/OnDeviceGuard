@@ -19,7 +19,7 @@ Decision: complete / redact
 Your app calls the SDK before sending or saving text and uses the evaluated copy.
 OnDeviceGuard does not intercept your app's networking or storage.
 
-**Published beta: [0.1.0-beta.2](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.2).**
+**Published SDK: [0.1.0-beta.2](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.2).**
 Use it for integration evaluation; production accuracy and physical-device
 qualification require separate evidence. See [qualification](docs/QUALIFICATION.md).
 
@@ -58,10 +58,10 @@ queued jobs and a one-second cooperative deadline including queue wait.
 
 ## Adopt the SDK
 
-The published **0.1.0-beta.2** Flutter package, Maven artifact and Swift release
+SDK version: **0.1.0-beta.2**. The published Flutter package, Maven artifact and Swift release
 use prebuilt native binaries; consumer builds do not invoke Rust. Keep package
-and native artifact versions aligned. This checkout's manifests currently target
-**0.1.0-beta.1**; use the [local build path](#run-locally) when developing it.
+and native artifact versions aligned. Use the [local build path](#run-locally)
+when developing this checkout.
 
 Mobile targets are **iOS 15+** and **Android API 24+**, with Android limited to
 **arm64-v8a / x86_64**. Flutter web and desktop plugins are not provided; the
@@ -143,7 +143,7 @@ and [lifetime contract](docs/COVERAGE.md#decisions-and-artifacts).
 ### Swift
 
 In Xcode, add `https://github.com/dhruv1110/OnDeviceGuard` as a package dependency,
-select the exact version **0.1.0-beta.2**, and link the `OnDeviceGuard` product.
+select the exact SDK version listed above, and link the `OnDeviceGuard` product.
 For a `Package.swift` dependency:
 
 ```swift
@@ -280,6 +280,9 @@ staging. This is needed for native development and artifact production.
 Published SDK consumers use the prebuilt binaries described above.
 For signing, publication gates and the manual Actions entry point, use the
 [release guide](docs/RELEASING.md). Preparation tools never upload.
+Maintainers launch **Release SDK** from `main`; it qualifies a frozen candidate,
+then a tag-triggered workflow publishes all four SDK channels and checks fresh
+consumers. Publication completes before the separate metadata-sync PR is merged.
 
 ## Documentation
 

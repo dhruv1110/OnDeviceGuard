@@ -8,15 +8,58 @@ exact CI run, publishes all four channels, and verifies fresh public consumers.
 The annotated tag anchors the qualified package digests and Maven payload hashes before
 signing. Every registry step checks those immutable anchors, including on retries.
 
+## Release lifecycle
+
+One live launch coordinates two workflows and a separate validation run:
+
+1. **Freeze and version.** `release.yml` starts from the selected `main` commit,
+   acquires `codex/release-lock`, selects the version, and synchronizes Cargo manifests
+   and lockfile, Flutter, Maven, the podspec, SwiftPM, examples and changelog. It builds
+   the Apple archive and commits its checksum on `codex/release/<version>`.
+2. **Qualify that commit.** The launcher dispatches `ci.yml` with release-candidate
+   validation enabled. All five jobs must succeed: `core`, `flutter-source`, `native`,
+   `core-sanitizers` and `android-runtime`. These cover source/tooling checks, generated
+   bindings, native consumers, iOS simulator integration, scoped mobile host privacy
+   controls, Android packaging, and actual Android 16 KB execution. The rebuilt Apple
+   archive must reproduce the committed checksum.
+3. **Promote and hand off.** The release App creates the immutable annotated
+   `v<version>` tag, anchoring the source commit, exact qualification run and
+   artifact hashes. It also opens a draft metadata-sync PR targeting `main`.
+4. **Publish the tested inputs.** The tag push starts `publish.yml`. It rechecks the
+   handoff and the successful qualification attempt's evidence, signs the tested Maven payloads without
+   rebuilding them, publishes GitHub assets and checks the public Swift URL/checksum.
+   It then publishes Maven Central, the Rust core to crates.io, and Flutter to pub.dev.
+5. **Exercise public consumers.** Fresh consumers resolve the SwiftPM tag, Rust crate,
+   Flutter package and Maven coordinate. Swift and Rust execute SDK operations; Flutter
+   runs its integration corpus on an iOS simulator and builds a Maven-backed release
+   APK, which then runs on an Android 16 KB emulator.
+6. **Record completion.** Only after every destination and consumer check succeeds
+   does the publisher attach `publication-complete.json`, change the release notes from
+   **incomplete** to **complete**, and release the lock. A successful launcher alone
+   means the handoff succeeded; it does not mean publication has finished.
+7. **Sync `main`.** Review the metadata PR, resolve any conflicts while preserving
+   newer `main` changes, wait for its applicable PR checks, then merge. This brings the
+   checkout's versions, changelog and Swift checksum in line with the published release.
+   The merge does not republish packages or move the release tag. Publication does not
+   wait for this PR; merge it before starting the next release.
+
+The four channels are the Flutter `ondevice_guard` package, Maven coordinate
+`io.github.dhruv1110:ondevice-guard`, SwiftPM's `OnDeviceGuard` product backed by the
+GitHub-hosted XCFramework, and Rust's `ondevice-guard-core` crate. GitHub assets include
+the four SDK distribution archives, core crate, checksums, `cd-manifest.json` and
+sanitized qualification receipts. Partial publication remains visibly incomplete;
+there is no rollback that removes already published package versions.
+
 CD explicitly selects the tracked **hosted** profile for beta and stable versions.
 Physical-device qualification is not performed or implied. The standalone preparation
 verifier still defaults to its separate `physical` profile. License/provenance,
 advisory, reporting, signing, source/tag/asset, native/runtime and privacy checks remain
 required. Preparation tools never upload; GitHub mutations live in `cd_release.py` and
 registry/release uploads in `publish_release.py`. SDK runtime APIs remain unchanged.
-Changes to CD tooling on `codex/**` branches also run all five existing validation lanes
+Changes to CD tooling on `codex/**` implementation branches also run all five validation lanes
 through a reusable workflow, without release credentials or publication. These branch
-checks do not replace the exact dispatched candidate qualification used by CD.
+checks exclude `codex/release/**` and the lock branch. They do not replace the exact
+dispatched candidate qualification used by CD.
 
 ## Administrator setup
 
@@ -66,6 +109,12 @@ References: [GitHub workflow triggering](https://docs.github.com/en/actions/how-
 
 ## Launch and bootstrap
 
+Merge the intended SDK changes and the previous metadata-sync PR into `main` first.
+Check that [administrator setup](#administrator-setup) is complete before the first release. In GitHub,
+open **Actions → Release SDK → Run workflow**, select `main`, choose `release_type`,
+and explicitly set `dry_run`. The workflow default is **false**, so leaving it unchecked
+starts a live release.
+
 First run with `dry_run=true`. It creates a separate
 `codex/release/<version>-dry-run-<run-id>` branch and exercises the real hosted producer
 and qualification jobs, without tagging, publishing or opening a sync PR. A later live
@@ -76,7 +125,25 @@ gh workflow run release.yml --repo dhruv1110/OnDeviceGuard --ref main \
   -f release_type=next-beta -f dry_run=true
 ```
 
-Use `dry_run=false` for publication. Selection considers the checkout, tags and all three
+After the dry run succeeds, launch a separate live run:
+
+```sh
+gh workflow run release.yml --repo dhruv1110/OnDeviceGuard --ref main \
+  -f release_type=next-beta -f dry_run=false
+```
+
+For a specific version choose `release_type=exact` and supply `version=X.Y.Z-beta.N`
+or `version=X.Y.Z`. A stable promotion uses `release_type=stable`; it still runs the
+complete hosted qualification and publication flow. A dry run does not reserve a live
+version or replace the live candidate's qualification.
+
+Watch **Release SDK**, follow its dispatched **SDK validation** run, and then watch
+the separate **Publish SDK** run triggered by the tag. Confirm **CD status: complete**
+and `publication-complete.json` on the GitHub release before declaring success.
+`cd-manifest.json` records source/CI identity, artifact hashes, signing identity and the
+hosted profile; `native.json`, `sanitizers.json` and `android.json` record qualification.
+
+Selection considers the checkout, tags and all three
 registries. `next-beta` increments the beta counter, or starts the next patch's beta after
 a stable version; `stable` removes the beta suffix; `patch`/`minor`/`major` increment the
 numeric base. `exact` requires `version`. Accepted forms are `X.Y.Z` and `X.Y.Z-beta.N`,
@@ -84,8 +151,13 @@ without leading zeroes/build metadata. Dependency pins do not change. Existing t
 assets, including `v0.1.0-beta.1`, are never overwritten. Merge the newest sync PR after
 review and close older superseded sync PRs.
 
+The first Flutter publication is already complete for `0.1.0-beta.2`, under publisher
+`dhruv.dev`. GitHub publishing is configured for `dhruv1110/OnDeviceGuard`, tag pushes
+matching `v{{version}}`, and environment `release`. Subsequent releases use OIDC;
+maintainers do not repeat the manual bootstrap below.
+
 **Pub.dev requires a one-time first publication before OIDC can be enabled.** If the
-package is absent, the first pipeline pauses at Flutter after GitHub, Maven and Rust
+package is absent, the first pipeline stops with a failed Flutter step after GitHub, Maven and Rust
 publication; the release remains **incomplete**. Download the verified
 `ondevice_guard-<version>-pub-inputs.zip`, check `SHA256SUMS`, extract into a fresh folder
 outside any Git checkout, and run `flutter pub publish` there with Flutter 3.44.6 and an
@@ -93,9 +165,19 @@ authorized uploader. Ancestor Git ignore rules can otherwise hide the package's 
 those exact inputs. Assign the package to `dhruv.dev`; in its Admin settings enable GitHub
 publication from `dhruv1110/OnDeviceGuard`, tag pattern `v{{version}}`, required environment
 `release`. Rerun the **original tag-push Publish SDK run**. It verifies the manually
-published contents and finishes the consumers; no pub.dev credential is stored in GitHub.
+published contents and finishes the consumers when they match the qualified inputs;
+no pub.dev credential is stored in GitHub. The beta.2 discrepancy below required its
+separate, explicitly recorded verification recovery instead.
 
 ### Beta.2 bootstrap verification recovery
+
+This one-time recovery completed successfully. The
+[original qualification](https://github.com/dhruv1110/OnDeviceGuard/actions/runs/48104206990)
+and [hosted recovery/consumers](https://github.com/dhruv1110/OnDeviceGuard/actions/runs/48145757865)
+support the [completed beta.2 release](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.2).
+Its public `flutter-bootstrap-recovery-48145757865-1.json` and
+`publication-complete.json` receipts preserve the evidence. This section documents that
+historical exception; future releases use the normal tag-triggered publisher.
 
 The first `0.1.0-beta.2` pub upload retained every one of the 807 qualified files but also
 included three example plugin registrants generated by Flutter 3.44.6 during `pub get`.

@@ -97,6 +97,11 @@ class VersionTests(unittest.TestCase):
                 with self.subTest(version=version):
                     release_version.synchronize(version, root)
                     release_version.check(version, root)
+                    readme = (root / "README.md").read_text()
+                    self.assertNotIn(initial_version, readme)
+                    self.assertIn(f"flutter pub add ondevice_guard:{version}", readme)
+                    self.assertIn(f'exact: "{version}"', readme)
+                    self.assertIn(f"releases/tag/v{version}", readme)
                     self.assertEqual(
                         tomllib.loads(manifest.read_text())["workspace"]["dependencies"][
                             "unrelated"

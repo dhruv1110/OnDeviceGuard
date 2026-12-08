@@ -3,7 +3,7 @@ members = ["crates/engine", "crates/bindings"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2024"
 license = "Apache-2.0 OR MIT"
 authors = ["dhruv1110"]
