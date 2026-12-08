@@ -1,6 +1,6 @@
 name: ondevice_guard
 description: Local deterministic text PII and credential checks, explicit coverage and safe redaction, powered by a shared Rust engine.
-version: 0.1.0-beta.1
+version: 0.1.0-beta.2
 homepage: https://github.com/dhruv1110/OnDeviceGuard
 repository: https://github.com/dhruv1110/OnDeviceGuard
 issue_tracker: https://github.com/dhruv1110/OnDeviceGuard/issues

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-beta.2",
+  "branch": "codex/release/0.1.0-beta.2-dry-run-47979814753",
+  "baseCommit": "22226ed154d592db32db63acbf0da743371a44d0",
+  "preparationRunId": "47979814753",
+  "releaseType": "next-beta",
+  "exact": "",
+  "dryRun": true,
+  "createdAt": "2026-12-08T03:34:17.016849+00:00",
+  "releaseNotes": "- Resolve draft releases explicitly and reject conflicting publication state (3210b49)\n- Anchor published packages to immutable qualified tag metadata (2d63cd3)\n- Harden synchronized versioning and hosted publication evidence (a2cb346)\n- Pin candidate CI verification and patch serde_json security advisories (c691869)\n- Add hosted SDK release and publication workflows (4492bc3)\n- Prevent Android qualification app kills during emulator cold start (ea6d2dd)"
+}
