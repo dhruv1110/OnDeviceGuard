@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -246,6 +248,31 @@ class BootstrapCompletionTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "another publication attempt"),
             ):
                 verify_published_consumers.verify_android_input(root=ROOT, folder=folder)
+
+    @unittest.skipUnless(
+        shutil.which("cargo") or (ROOT / ".tools/cargo/bin/cargo").is_file(), "Cargo is unavailable"
+    )
+    def test_published_rust_consumer_has_an_independent_workspace(self):
+        def locate(args, *, cwd, timeout):
+            result = subprocess.run(
+                [
+                    str(ROOT / "tools/cargo.sh"),
+                    "locate-project",
+                    "--workspace",
+                    "--manifest-path",
+                    str(cwd / "Cargo.toml"),
+                ],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(pathlib.Path(json.loads(result.stdout)["root"]).parent, cwd)
+            return b""
+
+        with mock.patch.object(verify_published_consumers, "command", side_effect=locate):
+            verify_published_consumers.rust("0.1.0-beta.2")
 
 
 if __name__ == "__main__":

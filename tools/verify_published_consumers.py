@@ -52,7 +52,7 @@ def rust(version, *, root=ROOT):
         folder = pathlib.Path(temporary)
         (folder / "src").mkdir()
         (folder / "Cargo.toml").write_text(
-            '[package]\nname="published-consumer"\nversion="0.0.0"\nedition="2024"\n'
+            '[workspace]\n\n[package]\nname="published-consumer"\nversion="0.0.0"\nedition="2024"\n'
             f'[dependencies]\nondevice-guard-core="={version}"\n'
         )
         (
