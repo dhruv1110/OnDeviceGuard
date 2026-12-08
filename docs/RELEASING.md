@@ -23,10 +23,10 @@ One live launch coordinates two workflows and a separate validation run:
    controls, Android packaging, and actual Android 16 KB execution. The rebuilt Apple
    archive must reproduce the committed checksum.
 3. **Promote and hand off.** The release App creates the immutable annotated
-   `v<version>` tag, anchoring the source commit, exact qualification run/attempt and
+   `v<version>` tag, anchoring the source commit, exact qualification run and
    artifact hashes. It also opens a draft metadata-sync PR targeting `main`.
 4. **Publish the tested inputs.** The tag push starts `publish.yml`. It rechecks the
-   handoff and qualification evidence, signs the tested Maven payloads without
+   handoff and the successful qualification attempt's evidence, signs the tested Maven payloads without
    rebuilding them, publishes GitHub assets and checks the public Swift URL/checksum.
    It then publishes Maven Central, the Rust core to crates.io, and Flutter to pub.dev.
 5. **Exercise public consumers.** Fresh consumers resolve the SwiftPM tag, Rust crate,
@@ -157,7 +157,7 @@ matching `v{{version}}`, and environment `release`. Subsequent releases use OIDC
 maintainers do not repeat the manual bootstrap below.
 
 **Pub.dev requires a one-time first publication before OIDC can be enabled.** If the
-package is absent, the first pipeline pauses at Flutter after GitHub, Maven and Rust
+package is absent, the first pipeline stops with a failed Flutter step after GitHub, Maven and Rust
 publication; the release remains **incomplete**. Download the verified
 `ondevice_guard-<version>-pub-inputs.zip`, check `SHA256SUMS`, extract into a fresh folder
 outside any Git checkout, and run `flutter pub publish` there with Flutter 3.44.6 and an
