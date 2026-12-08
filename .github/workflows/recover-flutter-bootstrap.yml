@@ -1,0 +1,119 @@
+name: Verify beta.2 Flutter bootstrap recovery
+run-name: Verify beta.2 bootstrap (complete=${{ inputs.complete_release }})
+on:
+  workflow_dispatch:
+    inputs:
+      complete_release:
+        description: Mark the existing release complete only after every recovery/consumer check passes
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sdk-registry-publication
+  cancel-in-progress: false
+jobs:
+  verify-consumers:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: v0.1.0-beta.2
+          path: .local/bootstrap-source
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '14742923'
+      - name: Install pinned consumer prerequisites
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+          gpg --version > /dev/null
+      - name: Verify original qualification, reproduce registrants and exercise public SDKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/recover_flutter_bootstrap.py consumers --source .local/bootstrap-source
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bootstrap-recovery-consumers
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/consumer/app-release.apk
+            artifacts/consumer/consumer.json
+            artifacts/consumer/publication-manifest.json
+            artifacts/bootstrap-recovery.json
+  verify-android-consumer:
+    needs: verify-consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.tools/android-avd
+      ANDROID_USER_HOME: ${{ github.workspace }}/.tools/android-user
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: v0.1.0-beta.2
+          path: .local/bootstrap-source
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: bootstrap-recovery-consumers
+          path: artifacts
+      - uses: ./.github/actions/android-emulator
+      - name: Exercise published Flutter and Maven on 16 KB pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/recover_flutter_bootstrap.py android --source .local/bootstrap-source
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bootstrap-android-verification
+          overwrite: true
+          if-no-files-found: error
+          path: artifacts/bootstrap-android.json
+      - name: Stop this job's emulator
+        if: always()
+        run: timeout 15 adb -s emulator-5584 emu kill || true
+  complete:
+    if: inputs.complete_release
+    needs: [verify-consumers, verify-android-consumer]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: v0.1.0-beta.2
+          path: .local/bootstrap-source
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: bootstrap-recovery-consumers
+          path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: bootstrap-android-verification
+          path: artifacts
+      - name: Reverify destinations and record transparent bootstrap recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/publish_release.py complete-bootstrap --source .local/bootstrap-source

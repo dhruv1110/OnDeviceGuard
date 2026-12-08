@@ -18,6 +18,10 @@ example/android/gradlew
 example/android/gradlew.bat
 pubspec.lock
 example/pubspec.lock
+# Flutter pub get regenerates these example files; they are not SDK inputs.
+example/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+example/ios/Runner/GeneratedPluginRegistrant.h
+example/ios/Runner/GeneratedPluginRegistrant.m
 # Frameworks and OnDeviceGuard.g.swift are intentionally included in pub.
 !ios/ondevice_guard/Frameworks/
 !ios/ondevice_guard/Frameworks/**
