@@ -1,0 +1,135 @@
+name: Publish SDK
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sdk-registry-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the annotated CD handoff
+        id: candidate
+        run: python3 tools/publish_release.py identify
+      - name: Download and verify the exact qualified inputs
+        env:
+          QUALIFICATION_RUN: ${{ steps.candidate.outputs.run_id }}
+        run: python3 tools/cd_candidate.py verify --download --run-id "$QUALIFICATION_RUN"
+      - uses: ./.github/actions/flutter
+      - name: Install pinned Rust and check signing tools
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          gpg --version > /dev/null
+      - name: Sign the tested payloads and publish GitHub assets
+        env:
+          ONDEVICE_GUARD_SIGNING_KEY: ${{ secrets.ONDEVICE_GUARD_SIGNING_KEY }}
+          ONDEVICE_GUARD_SIGNING_PASSWORD: ${{ secrets.ONDEVICE_GUARD_SIGNING_PASSWORD }}
+          MAVEN_NAMESPACE_VERIFIED: ${{ vars.MAVEN_NAMESPACE_VERIFIED }}
+          PUB_PUBLISHER_VERIFIED: ${{ vars.PUB_PUBLISHER_VERIFIED }}
+          CRATES_IO_READY: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING == 'true' || secrets.CRATES_IO_BOOTSTRAP_TOKEN != '' }}
+        run: python3 tools/publish_release.py stage
+      - name: Validate and promote Maven Central
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          CENTRAL_RECOVERY_DEPLOYMENT_ID: ${{ vars.CENTRAL_RECOVERY_DEPLOYMENT_ID }}
+        run: python3 tools/publish_release.py central
+      - name: Authenticate to crates.io with OIDC
+        if: vars.CRATES_IO_TRUSTED_PUBLISHING == 'true'
+        id: rust-auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      - name: Publish and verify the Rust core
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.rust-auth.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+        run: python3 tools/publish_release.py rust
+      - name: Authenticate to pub.dev with OIDC
+        if: steps.candidate.outputs.pub_exists == 'true'
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: '3.12.2'
+      - name: Publish and verify Flutter
+        run: python3 tools/publish_release.py pub
+  verify-consumers:
+    needs: publish
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '14742923'
+      - name: Install consumer build prerequisites
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Exercise fresh published SDK consumers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/verify_published_consumers.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: published-android-consumer
+          overwrite: true
+          if-no-files-found: error
+          path: artifacts/consumer/*
+  verify-android-consumer:
+    needs: verify-consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.tools/android-avd
+      ANDROID_USER_HOME: ${{ github.workspace }}/.tools/android-user
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: published-android-consumer
+          path: artifacts/consumer
+      - uses: ./.github/actions/android-emulator
+      - name: Exercise published Flutter and Maven binaries on 16 KB pages
+        run: |
+          python3 tools/verify_published_consumers.py --android-input
+          python3 tools/android_runtime.py --device emulator-5584 --apk artifacts/consumer/app-release.apk --candidate-manifest artifacts/consumer/publication-manifest.json
+      - name: Stop this job's emulator
+        if: always()
+        run: timeout 15 adb -s emulator-5584 emu kill || true
+  complete:
+    needs: [publish, verify-consumers, verify-android-consumer]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify all destinations and mark the release complete
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/publish_release.py complete

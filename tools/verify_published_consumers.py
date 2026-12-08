@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Build fresh registry consumers without native staging or path dependency overrides."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import shutil
+import tempfile
+
+from cd_common import command, write_json
+from ios_integration import cleanup_simulator, simulator_configuration
+from publish_release import WORK, published
+from release_common import ROOT, sha256
+from release_validation import require
+
+
+def swift(version):
+    with tempfile.TemporaryDirectory(dir=ROOT / ".local") as temporary:
+        folder = pathlib.Path(temporary)
+        (folder / "Sources/Consumer").mkdir(parents=True)
+        (folder / "Package.swift").write_text(
+            "// swift-tools-version: 5.9\nimport PackageDescription\n"
+            'let package = Package(name: "Consumer", platforms: [.macOS(.v12)], '
+            'dependencies: [.package(url: "https://github.com/dhruv1110/OnDeviceGuard", '
+            f'exact: "{version}")], targets: [.executableTarget(name: "Consumer", '
+            'dependencies: [.product(name: "OnDeviceGuard", package: "OnDeviceGuard")])])\n'
+        )
+        (folder / "Sources/Consumer/main.swift").write_text("""import OnDeviceGuard
+let engine = try GuardEngine(limits: nil)
+let policy = try engine.validatePolicy(policy: defaultPolicy())
+let snapshot = try engine.captureText("4111111111111111")
+let job = try engine.startText(snapshot: snapshot, policy: policy)
+let result = try await job.result()
+precondition(result.status == .complete && result.action == .redact)
+let redacted = try job.readRedactedText()
+let notices = try thirdPartyNotices()
+precondition(redacted == "[REDACTED_PAYMENT_CARD]")
+precondition(!notices.isEmpty)
+job.release()
+snapshot.release()
+await engine.shutdown()
+""")
+        command(["swift", "run"], cwd=folder, timeout=900)
+
+
+def rust(version):
+    with tempfile.TemporaryDirectory(dir=ROOT / ".local") as temporary:
+        folder = pathlib.Path(temporary)
+        (folder / "src").mkdir()
+        (folder / "Cargo.toml").write_text(
+            '[package]\nname="published-consumer"\nversion="0.0.0"\nedition="2024"\n'
+            f'[dependencies]\nondevice-guard-core="={version}"\n'
+        )
+        (
+            folder / "src/main.rs"
+        ).write_text("""use ondevice_guard_core::{Action, GuardEngine, Limits, Policy, Status};
+use std::{future::Future, sync::Arc, task::{Context, Poll, Wake, Waker}};
+struct ThreadWake(std::thread::Thread);
+impl Wake for ThreadWake { fn wake(self: Arc<Self>) { self.0.unpark(); } }
+fn block_on<F: Future>(future: F) -> F::Output {
+    let waker = Waker::from(Arc::new(ThreadWake(std::thread::current())));
+    let mut context = Context::from_waker(&waker);
+    let mut future = std::pin::pin!(future);
+    loop { match future.as_mut().poll(&mut context) {
+        Poll::Ready(value) => return value, Poll::Pending => std::thread::park(),
+    } }
+}
+fn main() { block_on(async {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let policy = engine.validate_policy(Policy::default()).unwrap();
+    let snapshot = engine.capture_text("4111111111111111").unwrap();
+    let job = engine.start_text(&snapshot, policy).unwrap();
+    let result = job.completion().await.unwrap();
+    assert_eq!(result.status, Status::Complete);
+    assert_eq!(result.action, Action::Redact);
+    assert_eq!(job.read_redacted_text().unwrap(), "[REDACTED_PAYMENT_CARD]");
+    job.release(); snapshot.release(); engine.close().await;
+}); }
+""")
+        command(
+            [ROOT / "tools/cargo.sh", "run", "--manifest-path", folder / "Cargo.toml"], timeout=900
+        )
+
+
+def flutter(version, manifest):
+    source = ROOT / "packages/ondevice_guard/example"
+    destination = ROOT / ".local/published-flutter-consumer"
+    require(not destination.exists(), "Consumer workspace already exists")
+    files = (
+        command(["git", "ls-files", "-z", "--", "packages/ondevice_guard/example"])
+        .decode()
+        .split("\0")
+    )
+    for name in filter(None, files):
+        path = ROOT / name
+        relative = path.relative_to(source)
+        # Resolve fresh registry locks; never copy local SDK products or caches.
+        if path.name == "pubspec.lock":
+            continue
+        require(path.is_file() and not path.is_symlink(), "Unsafe consumer source")
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    spec = destination / "pubspec.yaml"
+    text, count = re.subn(
+        r"(?m)^  ondevice_guard:\n(?:    [^\n]*\n)+",
+        f"  ondevice_guard: '{version}'\n",
+        spec.read_text(),
+    )
+    require(count == 1 and "path: ../" not in text, "Consumer still has a local SDK dependency")
+    spec.write_text(text)
+    environment = {k: v for k, v in os.environ.items() if k != "ONDEVICE_GUARD_MAVEN_REPOSITORY"}
+    command(["flutter", "pub", "get"], cwd=destination, env=environment, timeout=600)
+    command(
+        ["flutter", "build", "apk", "--release", "--target-platform", "android-arm64,android-x64"],
+        cwd=destination,
+        env=environment,
+        timeout=1200,
+    )
+    apk = destination / "build/app/outputs/flutter-apk/app-release.apk"
+    output = ROOT / "artifacts/consumer"
+    output.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(apk, output / "app-release.apk")
+    write_json(output / "publication-manifest.json", manifest)
+    write_json(
+        output / "consumer.json",
+        dict(
+            sourceCommit=manifest["sourceCommit"],
+            apkSha256=sha256(apk),
+            version=version,
+            publicationRunId=os.environ["GITHUB_RUN_ID"],
+        ),
+    )
+    device = None
+    try:
+        runtimes = json.loads(command(["xcrun", "simctl", "list", "runtimes", "--json"]))[
+            "runtimes"
+        ]
+        runtime, kind = simulator_configuration(runtimes)
+        device = (
+            command(
+                ["xcrun", "simctl", "create", "OnDeviceGuard-published-consumer", kind, runtime]
+            )
+            .decode()
+            .strip()
+        )
+        require(re.fullmatch(r"[A-Fa-f0-9-]{36}", device), "Invalid simulator identity")
+        command(["xcrun", "simctl", "boot", device])
+        command(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=240)
+        command(
+            ["flutter", "test", "integration_test/plugin_integration_test.dart", "-d", device],
+            cwd=destination,
+            env=environment,
+            timeout=1200,
+        )
+    finally:
+        if device:
+            require(not cleanup_simulator(device), "Published-consumer simulator cleanup failed")
+
+
+def verify_android_input():
+    folder = ROOT / "artifacts/consumer"
+    manifest = json.loads((folder / "publication-manifest.json").read_text())
+    receipt = json.loads((folder / "consumer.json").read_text())
+    commit = command(["git", "rev-parse", "HEAD"]).decode().strip()
+    require(
+        receipt["sourceCommit"] == manifest["sourceCommit"] == commit,
+        "Consumer source commit mismatch",
+    )
+    require(
+        receipt["publicationRunId"] == os.environ["GITHUB_RUN_ID"],
+        "Consumer belongs to another publication run",
+    )
+    require(
+        receipt["version"] == manifest["version"]
+        and receipt["apkSha256"] == sha256(folder / "app-release.apk"),
+        "Published consumer APK/identity mismatch",
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--android-input", action="store_true")
+    args = parser.parse_args()
+    if args.android_input:
+        verify_android_input()
+        raise SystemExit(0)
+    WORK.mkdir(parents=True, exist_ok=True)
+    _, manifest = published()
+    swift(manifest["version"])
+    rust(manifest["version"])
+    flutter(manifest["version"], manifest)
+    print(
+        "Fresh SwiftPM, crates.io and Flutter/pub.dev consumers passed; Android APK resolves Maven Central."
+    )

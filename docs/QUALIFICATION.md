@@ -99,10 +99,14 @@ For a signed Maven candidate, pass `--pgp-public-key /path/to/public-key.asc` to
 to the release verifier and preserves the cryptographic result in the four-SDK
 distribution manifest. Private signing keys are never inputs to the assembler.
 
-Account authority, OpenPGP signing, physical iOS/Android execution and the final integrating
-host's egress/log review require their own evidence. Representative annotated data and
-independent pilots are separate evaluation work. Do not infer those results from a synthetic
-corpus, sanitizer run, emulator, static alignment audit or source CI.
+Account authority and OpenPGP signing retain their own evidence gates. CD explicitly
+selects the hosted profile for beta and stable versions and requires simulator/emulator
+and candidate-specific test-host privacy receipts, without inventing physical evidence.
+The standalone verifier's default physical profile remains strict. Physical iOS/Android
+execution and each integrating host's egress/log review remain separate qualification.
+Representative annotated data and independent pilots are also separate evaluation work.
+See [CD setup, hosted privacy scope and recovery](RELEASING.md). Do not infer physical or
+general host assurance from a corpus, sanitizer, emulator, alignment audit or source CI.
 
 References: [Android 16 KB testing](https://developer.android.com/guide/practices/page-sizes#test),
 [Rust sanitizer support](https://doc.rust-lang.org/unstable-book/compiler-flags/sanitizer.html),

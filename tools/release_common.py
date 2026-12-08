@@ -16,7 +16,7 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def source_fingerprint(root=ROOT):
+def source_fingerprint(root=ROOT, *, include_inventory=True):
     """Hash authored producer/runtime inputs and the resolved compliance inventory.
 
     Copied UniFFI bindings are represented by their canonical generated sources.
@@ -31,6 +31,19 @@ def source_fingerprint(root=ROOT):
         "Package.swift",
         "pyproject.toml",
         "requirements-dev.txt",
+        ".github/workflows/*.yml",
+        ".github/actions/**/*.yml",
+        "release/*.asc",
+        "release/*.json",
+        "fixtures/*.json",
+        "fixtures/*.sha256",
+        "tools/host_privacy/*",
+        "packages/ondevice_guard/example/lib/*.dart",
+        "packages/ondevice_guard/example/integration_test/*.dart",
+        "packages/ondevice_guard/example/android/**/*.xml",
+        "packages/ondevice_guard/example/android/**/*.kts",
+        "packages/ondevice_guard/example/pubspec.yaml",
+        "packages/ondevice_guard/example/pubspec.lock",
         "rust-toolchain.toml",
         "crates/**/*.rs",
         "crates/**/*.toml",
@@ -87,7 +100,7 @@ def source_fingerprint(root=ROOT):
         digest.update(content)
         digest.update(b"\0")
     inventory = root / "artifacts/compliance/inventory.json"
-    if inventory.exists():
+    if include_inventory and inventory.exists():
         digest.update(inventory.read_bytes())
     return digest.hexdigest()
 

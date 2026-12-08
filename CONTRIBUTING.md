@@ -1,6 +1,6 @@
 # Contributing
 
-OnDeviceGuard is an unpublished beta. Start with the [coverage/lifetime contract](docs/COVERAGE.md),
+OnDeviceGuard is a beta. Start with the [coverage/lifetime contract](docs/COVERAGE.md),
 [security boundaries](SECURITY.md) and [architecture/source map](docs/ARCHITECTURE.md).
 Use synthetic examples; report vulnerabilities through the private channel in `SECURITY.md`.
 This root guide is the contribution entry point [surfaced by GitHub](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors).
@@ -109,10 +109,13 @@ qualification when changing dependencies, generators or packaging. Changing an F
 exported native types also requires the JNA first-use review described in
 [third-party provenance](docs/THIRD_PARTY.md).
 
-Prepared distribution inputs remain unpublished. Publication additionally requires the
-existing signing, reporting, publisher authority, source/tag/asset and candidate-specific
-device/egress evidence gates. The release tools never upload; passing a source lane does
-not waive these gates.
+Prepared distribution inputs remain unpublished. Publication requires signing, reporting,
+publisher authority, source/tag/asset and candidate-specific runtime/privacy evidence.
+CD explicitly selects hosted qualification for beta and stable releases; physical-device
+qualification is not implied. Preparation tools never upload; the explicit CD publisher
+is a separate boundary. See [releasing](docs/RELEASING.md) for setup and recovery. For
+workflow/tooling changes also run `python3 tools/check_workflows.py`. Passing a source
+lane does not waive distribution qualification.
 
 ## Changes and review
 

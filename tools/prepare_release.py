@@ -33,6 +33,7 @@ PUBLIC_DOCS = [
     "docs/COVERAGE.md",
     "docs/THIRD_PARTY.md",
     "docs/QUALIFICATION.md",
+    "docs/RELEASING.md",
 ]
 
 
@@ -314,7 +315,29 @@ def validate_security_evidence(fingerprint):
     )
 
 
-def prepare(online=False, verify_publication=False, pgp_public_key=None):
+def update_swift_checksum(binary, *, check_only=False):
+    manifest = ROOT / "Package.swift"
+    original = manifest.read_text()
+    updated, count = re.subn(
+        r'let releaseChecksum = "[^"\r\n]*"',
+        f'let releaseChecksum = "{binary["sha256"]}"',
+        original,
+    )
+    require(count == 1, "Swift release checksum slot is missing")
+    if check_only:
+        require(updated == original, "Built Apple checksum differs from the committed candidate")
+    elif updated != original:
+        manifest.write_text(updated)
+
+
+def prepare(
+    online=False,
+    verify_publication=False,
+    pgp_public_key=None,
+    *,
+    check_checksum=False,
+    qualification_profile="physical",
+):
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
     inventory = validate_compliance()
     fingerprint = validate_native_attestations()
@@ -333,14 +356,7 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
     binary = archive_zip(asset, output / f"OnDeviceGuardFFI-{version}.xcframework.zip")
     # Keep local developer builds working while a plain Git checkout resolves the
     # immutable release asset after publication.
-    manifest = ROOT / "Package.swift"
-    text = manifest.read_text()
-    text, count = re.subn(
-        r'let releaseChecksum = "[^"]*"', f'let releaseChecksum = "{binary["sha256"]}"', text
-    )
-    require(count == 1, "Swift release checksum slot is missing")
-    if text != manifest.read_text():
-        manifest.write_text(text)
+    update_swift_checksum(binary, check_only=check_checksum)
     archive = stage_pub(output)
     flutter = archive_zip(archive, output / f"ondevice_guard-{version}-pub-inputs.zip")
     central, missing_signatures = maven_bundle(output, version)
@@ -372,6 +388,7 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
         private_reporting=enabled,
         source_dirty=source_dirty,
         remote_checks=remote_checks,
+        qualification_profile=qualification_profile,
     )
     validate_security_evidence(fingerprint)
     report = dict(
@@ -380,6 +397,7 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
         status="prepared-unpublished",
         sourceFingerprint=fingerprint,
         sourceCommit=commit,
+        qualificationProfile=qualification_profile,
         artifacts=[binary, flutter, central],
         dependencyComponents=len(inventory["components"]),
         localPreparationPassed=True,
@@ -406,6 +424,14 @@ def prepare(online=False, verify_publication=False, pgp_public_key=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--check-checksum",
+        action="store_true",
+        help="Verify, never edit, the committed Swift checksum",
+    )
+    parser.add_argument(
+        "--qualification-profile", choices=["physical", "hosted"], default="physical"
+    )
+    parser.add_argument(
         "--online",
         action="store_true",
         help="Verify public GitHub reporting, CI, source tag and Swift asset; read-only requests",
@@ -421,4 +447,14 @@ if __name__ == "__main__":
         help="Public verification key only; never a signing secret",
     )
     args = parser.parse_args()
-    raise SystemExit(0 if prepare(args.online, args.verify_publication, args.pgp_public_key) else 1)
+    raise SystemExit(
+        0
+        if prepare(
+            args.online,
+            args.verify_publication,
+            args.pgp_public_key,
+            check_checksum=args.check_checksum,
+            qualification_profile=args.qualification_profile,
+        )
+        else 1
+    )

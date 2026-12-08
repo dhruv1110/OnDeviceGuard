@@ -1,0 +1,144 @@
+name: Release SDK
+run-name: Release SDK (${{ inputs.release_type }}, dry_run=${{ inputs.dry_run }})
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Version increment (stable promotes the current beta without increasing its base)
+        type: choice
+        options: [next-beta, stable, patch, minor, major, exact]
+        default: next-beta
+      version:
+        description: Required only for exact (X.Y.Z or X.Y.Z-beta.N)
+        type: string
+        default: ''
+      dry_run:
+        description: Create and qualify a candidate branch without tagging or publishing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sdk-release-launcher
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: release
+    outputs:
+      candidate: ${{ steps.commit.outputs.candidate }}
+      branch: ${{ steps.commit.outputs.branch }}
+      version: ${{ steps.commit.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Mint selection and lock token
+        id: select-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-actions: read
+      - name: Select or resume the frozen version
+        env:
+          GH_TOKEN: ${{ steps.select-token.outputs.token }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          EXACT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python3 tools/cd_release.py select --type "$RELEASE_TYPE" --version "$EXACT_VERSION" --dry-run "$DRY_RUN"
+          mkdir -p artifacts/release-selection
+          cp .local/cd-selection.json artifacts/release-selection/cd-selection.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-selection
+          path: artifacts/release-selection/cd-selection.json
+          overwrite: true
+          if-no-files-found: error
+      - uses: ./.github/actions/producer
+      - name: Build and pin the candidate Apple checksum
+        run: |
+          python3 tools/build_native.py bindings
+          python3 tools/build_native.py apple
+          python3 tools/cd_release.py checksum
+      - name: Mint fresh candidate commit token
+        id: commit-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Commit candidate on its release branch
+        id: commit
+        env:
+          GH_TOKEN: ${{ steps.commit-token.outputs.token }}
+        run: python3 tools/cd_release.py commit
+  qualify:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 145
+    environment: release
+    outputs:
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.prepare.outputs.candidate }}
+          persist-credentials: false
+      - name: Mint qualification dispatch token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-actions: write
+          permission-contents: read
+      - name: Dispatch or resume full SDK validation
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          CANDIDATE_BRANCH: ${{ needs.prepare.outputs.branch }}
+          CANDIDATE_COMMIT: ${{ needs.prepare.outputs.candidate }}
+        run: python3 tools/cd_release.py dispatch --branch "$CANDIDATE_BRANCH" --commit "$CANDIDATE_COMMIT" --release-id "$GITHUB_RUN_ID"
+      - name: Wait for every qualification job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_RUN: ${{ steps.dispatch.outputs.run_id }}
+          CANDIDATE_COMMIT: ${{ needs.prepare.outputs.candidate }}
+        run: python3 tools/cd_release.py wait --run-id "$QUALIFICATION_RUN" --commit "$CANDIDATE_COMMIT"
+  promote:
+    needs: [prepare, qualify]
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.prepare.outputs.candidate }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download and verify the exact candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_RUN: ${{ needs.qualify.outputs.run_id }}
+        run: python3 tools/cd_candidate.py verify --download --run-id "$QUALIFICATION_RUN"
+      - name: Mint tag and metadata PR token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-actions: read
+      - name: Promote or finish the dry run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          QUALIFICATION_RUN: ${{ needs.qualify.outputs.run_id }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 tools/cd_release.py promote --run-id "$QUALIFICATION_RUN" --folder artifacts/candidate --dry-run "$DRY_RUN"

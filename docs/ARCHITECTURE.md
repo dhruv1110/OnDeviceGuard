@@ -54,6 +54,8 @@ contain a subset of those files; archive readers can use the
   file hashing and deterministic archives; [`release_validation.py`](../tools/release_validation.py)
   holds pure attestation, freshness and publication-gate checks. [`third_party/`](../third_party) holds reviewed
   provenance pins, license material and advisory policy.
+  The explicit CD boundary (`cd_release.py` / `publish_release.py`) orchestrates GitHub
+  and registry mutations; preparation tools remain upload-free. See [releasing](RELEASING.md).
 - [`Package.swift`](../Package.swift), [`native/android/`](../native/android), and the
   Flutter package's `android/`/`ios/` manifests define the consumer packaging boundaries.
 

@@ -56,6 +56,60 @@ class RemoteReleaseTests(unittest.TestCase):
     def test_exact_remote_source_ci_and_asset_pass(self):
         self.assertTrue(all(check["passed"] for check in self.verify().values()))
 
+    def test_pinned_candidate_run_does_not_wait_for_new_tag_source_ci(self):
+        seen = []
+
+        def pinned(path):
+            seen.append(path)
+            if path == "/actions/runs/42":
+                return dict(
+                    id=42,
+                    run_attempt=2,
+                    head_sha=self.commit,
+                    event="workflow_dispatch",
+                    path=".github/workflows/ci.yml",
+                    status="completed",
+                    conclusion="success",
+                    repository={"full_name": REPOSITORY},
+                    html_url="https://github.com/example/run/42",
+                )
+            return self.fetch(path)
+
+        checks = self.verify(fetch=pinned, ci_run_id=42)
+        self.assertTrue(all(check["passed"] for check in checks.values()))
+        self.assertIn("/actions/runs/42/attempts/2/jobs?per_page=100", seen)
+        self.assertFalse(any(path.startswith("/actions/workflows/") for path in seen))
+
+    def test_pinned_candidate_failure_or_wrong_identity_cannot_fall_back_to_other_ci(self):
+        for field, value in (
+            ("head_sha", "wrong"),
+            ("conclusion", "failure"),
+            ("status", "in_progress"),
+            ("path", "other.yml"),
+            ("event", "push"),
+        ):
+
+            def pinned(path):
+                if path == "/actions/runs/42":
+                    result = dict(
+                        id=42,
+                        run_attempt=1,
+                        head_sha=self.commit,
+                        event="workflow_dispatch",
+                        path=".github/workflows/ci.yml",
+                        status="completed",
+                        conclusion="success",
+                        repository={"full_name": REPOSITORY},
+                    )
+                    result[field] = value
+                    return result
+                return self.fetch(path)
+
+            with self.subTest(field=field):
+                checks = self.verify(fetch=pinned, ci_run_id=42)
+                self.assertFalse(checks["hostedSourceCi"]["passed"])
+                self.assertFalse(checks["hostedNativeCi"]["passed"])
+
     def test_tag_pointing_to_another_commit_fails(self):
         self.reference["sha"] = "c" * 40
         self.assertFalse(self.verify()["publishedSourceTag"]["passed"])
