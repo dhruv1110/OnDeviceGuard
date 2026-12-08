@@ -59,7 +59,7 @@ For the pinned Flutter 3.44.6 toolchain, also set `disable-abi-filtering=true` i
 the application's `android/gradle.properties`; this preserves the application's
 explicit selection instead of Flutter adding its default ABIs. Verify the final APK.
 SPM and CocoaPods consume the included XCFramework. Android uses the pinned
-Maven artifact `io.github.dhruv1110:ondevice-guard:0.1.0-beta.1`.
+Maven artifact `io.github.dhruv1110:ondevice-guard:0.1.0-beta.2`.
 Local testing can set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to a staged Maven repository.
 
 For source contributions and tests that mock the native transport, follow the repository's
