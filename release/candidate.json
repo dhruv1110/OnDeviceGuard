@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-beta.2",
+  "branch": "codex/release/0.1.0-beta.2-dry-run-48078351353",
+  "baseCommit": "d8a74daa5740b191d6a2e11fb006370446924e12",
+  "preparationRunId": "48078351353",
+  "releaseType": "next-beta",
+  "exact": "",
+  "dryRun": true,
+  "createdAt": "2026-12-08T14:11:00.759340+00:00",
+  "releaseNotes": "- Stage Flutter publication outside ignored Git checkout paths (31e2d81)\n- Keep CD validation independent of the candidate version (1007e09)\n- Resolve draft releases explicitly and reject conflicting publication state (3210b49)\n- Anchor published packages to immutable qualified tag metadata (2d63cd3)\n- Harden synchronized versioning and hosted publication evidence (a2cb346)\n- Pin candidate CI verification and patch serde_json security advisories (c691869)\n- Add hosted SDK release and publication workflows (4492bc3)\n- Prevent Android qualification app kills during emulator cold start (ea6d2dd)"
+}

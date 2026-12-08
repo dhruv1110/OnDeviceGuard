@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'ondevice_guard'
-  s.version          = '0.1.0-beta.1'
+  s.version          = '0.1.0-beta.2'
   s.summary          = 'Local deterministic text PII and credential checks.'
   s.description      = <<-DESC
 Shared Rust engine with explicit coverage, bounded evaluations and safe redaction.
