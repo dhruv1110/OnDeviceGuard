@@ -1,9 +1,19 @@
 # OnDeviceGuard example
 
-The demo checks synthetic text on the device and shows the result status/action. It never
-submits text and needs no account or credentials. Only a complete/redact result exposes a
-redacted copy; other outcomes require application handling. The demo illustrates the
-supported baseline, not comprehensive PII detection. See [coverage](../../../docs/COVERAGE.md).
+## Try both workflows
+
+The example app uses synthetic values. It sends and saves nothing.
+
+| Screen | Try this | Expected result |
+| --- | --- | --- |
+| Local text check | Tap **Check text** with the prefilled card number. | The result includes `[REDACTED_PAYMENT_CARD]`. |
+| Guarded support request | Open **Try guarded form** using the edit icon. Tap **Check request** with the prefilled email. | The message stays editable and submission is held. |
+| Guarded support request | Replace the message with `Please check my order` and retry. | A confirmation appears. Nothing is transmitted. |
+
+The [first screen](lib/main.dart) uses the low-level baseline. The
+[second screen](lib/guarded_form.dart) shares one policy across the subject
+and message, adds a labeled-secret rule to the message and uses different
+feedback triggers. See the [cookbook](../doc/PACKS.md) and [coverage](../doc/COVERAGE.md).
 
 ## Widget tests without native builds
 

@@ -56,13 +56,16 @@ private actor GuardBridge: GuardHostApi {
         return value
     }
 
-    func createEngine(limits: GuardLimits?) async throws -> GuardCreated {
+    func createEngine(limits: GuardLimits?, debugMode: Bool) async throws -> GuardCreated {
         try safe {
             guard !detached else { throw failure("Closed") }
             guard sessions.count < 4 else { throw failure("ResourceLimit") }
-            let engine = try GuardEngine(limits: limits?.nativeValue())
+            let engine = try GuardEngine(limits: limits?.nativeValue(), showDeveloperNotice: false)
             let id = UUID().uuidString
             sessions[id] = Session(engine)
+            if debugMode, let notice = takeDeveloperNotice(debugEnabled: true) {
+                print(notice)
+            }
             return GuardCreated(engineId: id, capabilities: engine.capabilities().flutterValue())
         }
     }
@@ -77,6 +80,45 @@ private actor GuardBridge: GuardHostApi {
             let id = UUID().uuidString
             value.policies[id] = try value.engine.validatePolicy(policy: policy.nativeValue())
             return id
+        }
+    }
+
+    func compilePlan(engineId: String, document: String) async throws -> String {
+        try safe {
+            let value = try session(engineId)
+            guard value.policies.count < 64, document.utf8.count <= 524288 else {
+                throw failure("ResourceLimit")
+            }
+            let id = UUID().uuidString
+            value.policies[id] = try value.engine.compilePlan(document: document)
+            return id
+        }
+    }
+
+    func describePlan(engineId: String, policyId: String) async throws -> String {
+        try safe {
+            guard let policy = try session(engineId).policies[policyId] else {
+                throw failure("InvalidReference")
+            }
+            return policy.describePlan()
+        }
+    }
+
+    func packCatalog(engineId: String) async throws -> String {
+        try safe { try session(engineId).engine.packCatalog() }
+    }
+
+    func packReport(engineId: String, jobId: String) async throws -> String {
+        let job = try safe { () -> EvaluationHandle in
+            guard let job = try session(engineId).jobs[jobId] else { throw failure("ReleasedReference") }
+            return job
+        }
+        do {
+            return try await job.packReport()
+        } catch let error as GuardError {
+            throw failure(String(describing: error))
+        } catch {
+            throw failure("InternalFailure")
         }
     }
 

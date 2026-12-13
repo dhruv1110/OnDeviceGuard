@@ -27,3 +27,9 @@ Primary references:
 - [Pigeon](https://pub.dev/packages/pigeon), [Flutter licenses](https://github.com/flutter/flutter/blob/master/LICENSE), [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines).
 - [OSV batch API](https://google.github.io/osv.dev/post-v1-querybatch/), [RustSec advisory database](https://github.com/RustSec/advisory-db).
 - [Maven Central publication requirements](https://central.sonatype.org/publish/requirements/), [Android 16 KB validation](https://developer.android.com/guide/practices/page-sizes).
+
+The pack compiler uses the already locked `serde_json` as a runtime dependency.
+Regenerate the runtime inventory and repeat the producer audit before release. The new
+UniFFI methods reuse handles, RustBuffer, RustCallStatus and primitive return values.
+The generated direct-mapping registration remains in place. Repeat cold-start and
+mobile qualification with the matching binaries.

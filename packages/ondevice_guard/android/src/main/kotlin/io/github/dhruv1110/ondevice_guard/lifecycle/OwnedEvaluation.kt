@@ -65,6 +65,8 @@ internal class OwnedEvaluation(val handle: EvaluationHandle) {
     internal class ResultLease(private val owner: OwnedEvaluation) : AutoCloseable {
         private val closed = AtomicBoolean(false)
 
+        suspend fun packReport(): String = owner.handle.packReport()
+
         suspend fun result(): EvaluationResult = owner.handle.result()
 
         override fun close() {

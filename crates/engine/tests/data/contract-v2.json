@@ -1,0 +1,243 @@
+{
+  "schemaVersion": 2,
+  "cases": [
+    {
+      "id": "pan",
+      "pack": "identity.india@1",
+      "text": "😀 abcpa1234z",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "indiaPan@1"
+      ],
+      "redacted": "😀 [REDACTED_INDIA_PAN]"
+    },
+    {
+      "id": "pan-type",
+      "pack": "identity.india@1",
+      "text": "ABCZA1234Z",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "aadhaar",
+      "pack": "identity.india@1",
+      "text": "2345 6789 0124",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "indiaAadhaar@1"
+      ],
+      "redacted": "[REDACTED_INDIA_AADHAAR]"
+    },
+    {
+      "id": "aadhaar-check",
+      "pack": "identity.india@1",
+      "text": "2345 6789 0125",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "nino",
+      "pack": "identity.unitedKingdom@1",
+      "text": "AB 12 34 56 C",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "ukNino@1"
+      ],
+      "redacted": "[REDACTED_UK_NINO]"
+    },
+    {
+      "id": "nino-prefix",
+      "pack": "identity.unitedKingdom@1",
+      "text": "BG 12 34 56 C",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "sin",
+      "pack": "identity.canada@1",
+      "text": "123-456-782",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "canadaSin@1"
+      ],
+      "redacted": "[REDACTED_CANADA_SIN]"
+    },
+    {
+      "id": "sin-check",
+      "pack": "identity.canada@1",
+      "text": "123-456-783",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "aba",
+      "pack": "financial.usRouting@1",
+      "text": "Routing: 123456780",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "usRoutingNumber@1"
+      ],
+      "redacted": "Routing: [REDACTED_US_ROUTING_NUMBER]"
+    },
+    {
+      "id": "aba-context",
+      "pack": "financial.usRouting@1",
+      "text": "123456780",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "additional-iban",
+      "pack": "financial.internationalBanking@1",
+      "text": "GR9611111111111111111111111",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "ibanExtended@1"
+      ],
+      "redacted": "[REDACTED_IBAN]"
+    },
+    {
+      "id": "original-iban",
+      "pack": "financial.iban@1",
+      "text": "GR9611111111111111111111111",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "email",
+      "pack": "contact.all@1",
+      "text": "✉️ lab+demo@example.invalid",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "emailAddress@1"
+      ],
+      "redacted": "✉️ [REDACTED_EMAIL_ADDRESS]"
+    },
+    {
+      "id": "invalid-mail",
+      "pack": "contact.all@1",
+      "text": "demo@localhost",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "international",
+      "pack": "contact.internationalPhone@1",
+      "text": "+1 (202) 555-0104",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "internationalPhone@1"
+      ],
+      "redacted": "[REDACTED_INTERNATIONAL_PHONE]"
+    },
+    {
+      "id": "local",
+      "pack": "contact.internationalPhone@1",
+      "text": "202-555-0104",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "unknown-country",
+      "pack": "contact.all@1",
+      "text": "+999 123456789",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "header",
+      "pack": "credentials.authorization@1",
+      "text": "Authorization: Bearer demo.invalid",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "authorization@1"
+      ],
+      "redacted": "Authorization: Bearer [REDACTED_AUTHORIZATION]"
+    },
+    {
+      "id": "uri",
+      "pack": "credentials.databases@1",
+      "text": "redis://demo:example@cache.invalid",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "databasePassword@1"
+      ],
+      "redacted": "redis://demo:[REDACTED_DATABASE_PASSWORD]@cache.invalid"
+    },
+    {
+      "id": "label",
+      "pack": "contextual.labeledSecrets@1",
+      "text": "\"password\": \"example only\"",
+      "status": "complete",
+      "action": "redact",
+      "detectors": [
+        "labeledSecret@1"
+      ],
+      "redacted": "\"password\": \"[REDACTED_LABELED_SECRET]\""
+    },
+    {
+      "id": "placeholder",
+      "pack": "contextual.labeledSecrets@1",
+      "text": "password=********",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "unterminated",
+      "pack": "contextual.labeledSecrets@1",
+      "text": "password=\"example",
+      "status": "incomplete",
+      "action": "needsReview",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "separate",
+      "pack": "privacy.extended@1",
+      "text": "password=example",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    },
+    {
+      "id": "baseline",
+      "pack": "baseline.supportedPiiAndSecrets@1",
+      "text": "lab@example.invalid",
+      "status": "complete",
+      "action": "allow",
+      "detectors": [],
+      "redacted": null
+    }
+  ]
+}

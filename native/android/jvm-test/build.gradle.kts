@@ -15,6 +15,7 @@ dependencies {
 tasks.test {
     systemProperty("jna.library.path", rootProject.file("../../target/debug").absolutePath)
     systemProperty("guard.corpus", rootProject.file("../../fixtures/contract-v1.json").absolutePath)
+    systemProperty("guard.packCorpus", rootProject.file("../../fixtures/contract-v2.json").absolutePath)
     maxHeapSize = "256m"
     forkEvery = 1 // ColdStartTest must get a fresh JVM/JNA descriptor cache.
 }

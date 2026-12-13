@@ -23,6 +23,7 @@ APPLE_ATTESTATION = pathlib.Path("artifacts/apple-build.json")
 INTEGRATION_INPUTS = (
     "packages/ondevice_guard/example/integration_test/plugin_integration_test.dart",
     "packages/ondevice_guard/example/assets/contract-v1.json",
+    "packages/ondevice_guard/example/assets/contract-v2.json",
 )
 
 

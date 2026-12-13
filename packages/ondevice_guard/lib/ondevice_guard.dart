@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
+import 'package:flutter/foundation.dart' show kDebugMode, listEquals, setEquals;
 import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'src/guard.g.dart';
 export 'src/guard.g.dart'
@@ -17,14 +22,23 @@ export 'src/guard.g.dart'
         GuardCapabilities,
         GuardDiagnostics;
 
+part 'src/pack_ids.dart';
+part 'src/plans.dart';
+part 'src/service.dart';
+part 'src/forms.dart';
+
 /// The supported, deterministic baseline. It does not detect every kind of PII.
 GuardPolicy supportedPiiAndSecretsPolicy() => GuardPolicy(
   id: 'supportedPiiAndSecrets',
   version: '1',
   rules: [
-    for (final detector in GuardDetector.values.where(
-      (d) => d != GuardDetector.customRegex,
-    ))
+    for (final detector in const [
+      GuardDetector.paymentCard,
+      GuardDetector.iban,
+      GuardDetector.usSsn,
+      GuardDetector.githubPat,
+      GuardDetector.privateKey,
+    ])
       GuardRule(
         id: detector.name,
         detector: detector,
@@ -51,7 +65,7 @@ final class OnDeviceGuard {
   static Future<OnDeviceGuard> create({GuardLimits? limits}) async {
     final api = GuardHostApi();
     final maxInputBytes = limits?.maxInputBytes ?? 262144;
-    final created = await api.createEngine(limits);
+    final created = await api.createEngine(limits, kDebugMode);
     return OnDeviceGuard._(
       api,
       created.engineId,

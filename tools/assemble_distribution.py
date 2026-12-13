@@ -38,14 +38,18 @@ def assemble(
         *PUBLIC_DOCS,
         "generated/OnDeviceGuard.swift",
         "generated/TextAccess.swift",
+        "generated/PackIds.swift",
         "generated/NoticeAccess.swift",
         "generated/PrivacyInfo.xcprivacy",
         "generated/ThirdPartyNotices.txt",
         "generated/OnDeviceGuardFFI.h",
         "generated/OnDeviceGuardFFI.modulemap",
         "native/apple/Tests/ContractTests.swift",
+        "native/apple/Tests/DeveloperNoticeTests.swift",
         "fixtures/contract-v1.json",
+        "fixtures/contract-v2.json",
         "fixtures/contract-v1.sha256",
+        "fixtures/contract-v2.sha256",
     ]
     for name in files:
         check_private_files([ROOT / name])

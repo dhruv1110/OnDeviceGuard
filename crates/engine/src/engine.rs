@@ -1,4 +1,4 @@
-use crate::detectors::{self, IBAN_LENGTHS, ScanFailure, ValidatedPolicy};
+use crate::detectors::{IBAN_LENGTHS, ScanFailure};
 use crate::normalize::{OriginalSpans, TextView};
 use crate::*;
 use serde::Serialize;
@@ -60,7 +60,7 @@ struct Quota {
 }
 
 struct Completed {
-    result: EvaluationResult,
+    result: EvaluationResult<String>,
     artifact: Option<Zeroizing<String>>,
 }
 
@@ -103,7 +103,7 @@ struct JobData {
     id: String,
     snapshot_id: String,
     owner: Weak<Shared>,
-    policy: Arc<ValidatedPolicy>,
+    policy: Arc<ExecutionPlan>,
     text: Mutex<Option<Arc<Allocation>>>,
     created: Instant,
     canceled: AtomicBool,
@@ -112,12 +112,17 @@ struct JobData {
 }
 
 impl JobData {
-    fn base_result(&self, status: Status, action: Action, reason: &str) -> EvaluationResult {
+    fn base_result(
+        &self,
+        status: Status,
+        action: Action,
+        reason: &str,
+    ) -> EvaluationResult<String> {
         EvaluationResult {
             evaluation_id: self.id.clone(),
             snapshot_id: self.snapshot_id.clone(),
-            policy_id: self.policy.policy.id.clone(),
-            policy_version: self.policy.policy.version.clone(),
+            policy_id: self.policy.id.clone(),
+            policy_version: self.policy.version.clone(),
             status,
             action,
             findings: vec![],
@@ -127,7 +132,7 @@ impl JobData {
                 .iter()
                 .map(|r| Coverage {
                     rule_id: r.rule.id.clone(),
-                    detector: r.rule.detector,
+                    detector: r.rule.detector.clone(),
                     required: r.rule.required,
                     state: if status == Status::Canceled {
                         CoverageState::Canceled
@@ -220,6 +225,33 @@ impl EvaluationHandle {
             waiter: Arc::new(Waiter::default()),
         }
     }
+    /// Terminal metadata with versioned detector IDs for every rule.
+    pub async fn report(&self) -> Result<EvaluationResult<String>, Error> {
+        let wait = self.completion();
+        std::future::poll_fn(|cx| wait.poll_report(cx)).await
+    }
+
+    /// Versioned local report for native consumers. Includes caller labels, never log it.
+    pub async fn report_json(&self) -> Result<String, Error> {
+        let report = self.report().await?;
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Wire<'a> {
+            schema_version: u32,
+            packs: &'a [String],
+            can_submit: bool,
+            #[serde(flatten)]
+            report: &'a EvaluationResult<String>,
+        }
+        serde_json::to_string(&Wire {
+            schema_version: 2,
+            packs: self.data.policy.pack_ids(),
+            can_submit: report.can_submit(),
+            report: &report,
+        })
+        .map_err(|_| Error::InternalFailure)
+    }
+
     /// Copies the transformed artifact only for complete/redact results.
     ///
     /// Returns ArtifactUnavailable before completion or for any other decision,
@@ -257,6 +289,15 @@ pub struct ResultFuture {
 impl Future for ResultFuture {
     type Output = Result<EvaluationResult, Error>;
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        if !self.data.policy.legacy {
+            return Poll::Ready(Err(Error::UnsupportedCapability));
+        }
+        self.poll_report(cx)
+            .map(|r| r.and_then(EvaluationResult::legacy))
+    }
+}
+impl ResultFuture {
+    fn poll_report(&self, cx: &mut Context<'_>) -> Poll<Result<EvaluationResult<String>, Error>> {
         if self.data.released.load(Ordering::Acquire) {
             return Poll::Ready(Err(Error::ReleasedReference));
         }
@@ -353,7 +394,21 @@ impl GuardEngine {
     /// Validates limits and starts one worker with a bounded nonblocking queue.
     /// Returns InvalidConfiguration for unsupported limits or InternalFailure
     /// if random-ID generation or worker startup fails.
+    /// Debug builds print the fixed developer notice once per process.
     pub fn new(limits: Limits) -> Result<Self, Error> {
+        let engine = Self::new_without_developer_notice(limits)?;
+        #[cfg(debug_assertions)]
+        crate::developer_notice::print_once();
+        Ok(engine)
+    }
+
+    /// Creates an engine for adapters that handle the developer notice themselves.
+    ///
+    /// Prebuilt native binaries cannot infer the consuming application's build
+    /// mode. Adapters use this constructor and call [`crate::take_developer_notice`]
+    /// only after checking their host's debug mode.
+    #[doc(hidden)]
+    pub fn new_without_developer_notice(limits: Limits) -> Result<Self, Error> {
         limits.validate()?;
         let (tx, rx) = mpsc::sync_channel(limits.max_queued_jobs as usize);
         let shared = Arc::new(Shared {
@@ -430,14 +485,7 @@ impl GuardEngine {
             schema_version: 1,
             core_version: env!("CARGO_PKG_VERSION").into(),
             profile: "strictLocal".into(),
-            detectors: vec![
-                Detector::PaymentCard,
-                Detector::Iban,
-                Detector::UsSsn,
-                Detector::GithubPat,
-                Detector::PrivateKey,
-                Detector::CustomRegex,
-            ],
+            detectors: packs::LEGACY.to_vec(),
             iban_countries: IBAN_LENGTHS.iter().map(|(c, _)| c.to_string()).collect(),
             models: false,
             ocr: false,
@@ -530,6 +578,24 @@ impl GuardEngine {
         &self,
         snapshot: &Arc<TextSnapshot>,
         policy: Arc<ValidatedPolicy>,
+    ) -> Result<Arc<EvaluationHandle>, Error> {
+        self.start_plan(snapshot, policy.execution_plan())
+    }
+
+    /// Validate and compile a pinned pack policy for reuse across many fields.
+    pub fn compile_plan(&self, document: &str) -> Result<Arc<ExecutionPlan>, Error> {
+        if !self.shared.open.load(Ordering::Acquire) {
+            return Err(Error::Closed);
+        }
+        Ok(Arc::new(ExecutionPlan::from_json(document)?))
+    }
+
+    /// Admit a compiled plan, retaining its immutable input until work finishes.
+    /// Await [EvaluationHandle::report] for versioned detector IDs.
+    pub fn start_plan(
+        &self,
+        snapshot: &Arc<TextSnapshot>,
+        policy: Arc<ExecutionPlan>,
     ) -> Result<Arc<EvaluationHandle>, Error> {
         let _admission = lock(&self.shared.admission);
         if !self.shared.open.load(Ordering::Acquire) {
@@ -644,19 +710,24 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
     let text = lock(&job.text).clone()?;
     let original: &str = &text.text;
     let mut original_spans = OriginalSpans::new(original);
-    let needs_view = job.policy.rules.iter().any(|r| {
-        matches!(
-            r.rule.detector,
-            Detector::PaymentCard | Detector::Iban | Detector::UsSsn
-        )
-    });
-    let view = if needs_view {
+    let view = if job.policy.needs_view {
         TextView::new(original, limits.max_normalized_bytes as usize, || {
             job.interrupted(limits)
         })
+        .ok()
     } else {
-        Ok(TextView::empty())
+        None
     };
+    let candidates = job
+        .policy
+        .prefilter
+        .as_ref()
+        .filter(|_| !job.interrupted(limits))
+        .map(|set| set.matches(original));
+    // Reuse only successful scans with identical configuration and exclusions.
+    // Ranges point into the unsorted finding ledger, never into mutable source text.
+    let mut ranges: Vec<Option<std::ops::Range<usize>>> =
+        Vec::with_capacity(job.policy.rules.len());
     let mut result = job.base_result(Status::Complete, Action::Allow, "");
     result.coverage.clear();
     result.warnings.clear();
@@ -670,20 +741,38 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
             Err(ScanFailure::ShortCircuit)
         } else if job.interrupted(limits) {
             Err(ScanFailure::DeadlineExceeded)
-        } else if let Ok(view) = &view {
-            detectors::scan(
+        } else if job.policy.legacy && job.policy.needs_view && view.is_none() {
+            Err(ScanFailure::NormalizationLimit)
+        } else if let Some(range) = rule.reuse.and_then(|i| ranges[i].clone()) {
+            if result.findings.len() + range.len() > limits.max_findings as usize {
+                Err(ScanFailure::FindingLimit)
+            } else {
+                let mut copy = result.findings[range].to_vec();
+                for f in &mut copy {
+                    f.rule_id.clone_from(&rule.rule.id);
+                }
+                Ok(copy)
+            }
+        } else if candidates
+            .as_ref()
+            .zip(rule.pattern_index)
+            .is_some_and(|(set, i)| !set.matched(i))
+        {
+            Ok(vec![])
+        } else {
+            packs::scan(
                 rule,
-                view,
+                view.as_ref(),
                 &mut original_spans,
                 (limits.max_findings as usize).saturating_sub(result.findings.len()),
                 || job.interrupted(limits),
             )
-        } else {
-            Err(ScanFailure::NormalizationLimit)
         };
+        let start = result.findings.len();
+        ranges.push(scan_result.as_ref().ok().map(|f| start..start + f.len()));
         let mut coverage = Coverage {
             rule_id: rule.rule.id.clone(),
-            detector: rule.rule.detector,
+            detector: rule.rule.detector.clone(),
             required: rule.rule.required,
             state: CoverageState::Completed,
             processed_utf8_bytes: original.len() as u32,
@@ -727,7 +816,13 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
         .findings
         .sort_by_key(|f| (f.start_utf8, f.end_utf8, f.rule_id.clone()));
     let mut artifact = if result.status == Status::Complete && result.action == Action::Redact {
-        Some(Zeroizing::new(redact_text(original, redact)))
+        let artifact = redact_text(original, redact).map(Zeroizing::new);
+        if artifact.is_none() {
+            result.status = Status::Failed;
+            result.action = Action::NeedsReview;
+            result.warnings.push("invalidCandidate".into());
+        }
+        artifact
     } else {
         None
     };
@@ -744,9 +839,9 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
     Some(Completed { result, artifact })
 }
 
-fn redact_text(original: &str, mut findings: Vec<Finding>) -> String {
+fn redact_text(original: &str, mut findings: Vec<Finding<String>>) -> Option<String> {
     findings.sort_by_key(|f| (f.start_utf8, f.end_utf8));
-    let mut merged: Vec<(usize, usize, Detector)> = Vec::new();
+    let mut merged: Vec<(usize, usize, String)> = Vec::new();
     for f in findings {
         let (start, end) = (f.start_utf8 as usize, f.end_utf8 as usize);
         if let Some(last) = merged.last_mut()
@@ -760,14 +855,14 @@ fn redact_text(original: &str, mut findings: Vec<Finding>) -> String {
     let mut output = String::new();
     let mut cursor = 0;
     for (start, end, detector) in merged {
-        output.push_str(&original[cursor..start]);
+        output.push_str(original.get(cursor..start)?);
         output.push_str("[REDACTED_");
-        output.push_str(detector.label());
+        output.push_str(&packs::lookup(&detector).ok()?.label);
         output.push(']');
         cursor = end;
     }
-    output.push_str(&original[cursor..]);
-    output
+    output.push_str(original.get(cursor..)?);
+    Some(output)
 }
 
 #[cfg(test)]
@@ -825,7 +920,9 @@ mod tests {
             id: "job".into(),
             snapshot_id: "snapshot".into(),
             owner: Arc::downgrade(&engine.shared),
-            policy: Arc::new(ValidatedPolicy::new(Policy::default()).unwrap()),
+            policy: ValidatedPolicy::new(Policy::default())
+                .unwrap()
+                .execution_plan(),
             text: Mutex::new(None),
             created: Instant::now(),
             canceled: AtomicBool::new(false),
@@ -894,7 +991,9 @@ mod tests {
             id: "job".into(),
             snapshot_id: "snapshot".into(),
             owner: Weak::new(),
-            policy: Arc::new(ValidatedPolicy::new(Policy::default()).unwrap()),
+            policy: ValidatedPolicy::new(Policy::default())
+                .unwrap()
+                .execution_plan(),
             text: Mutex::new(Some(Arc::new(Allocation {
                 bytes: 16,
                 text: Zeroizing::new("4111111111111111".into()),

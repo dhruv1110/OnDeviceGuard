@@ -5,40 +5,69 @@ beta is intended for integration evaluation. Runtime use requires no account,
 model download or analytics. Published packages include prebuilt native artifacts;
 consumer builds do not require Rust.
 
+For the source preview, see the [guarded form and pack cookbook](doc/PACKS.md),
+[agent questionnaire](doc/agents/INTEGRATION.md) and [pinned inventory](doc/capabilities.json).
+These additions require matching native artifacts. The example app includes a guarded
+support form under the edit icon.
+
 Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
+
+## Choose a workflow
+
+| Goal | Guide |
+| --- | --- |
+| Protect a form and ask the user to fix matches | [Managed form](doc/PACKS.md#flutter-quick-start) |
+| Reuse a named policy without a widget | [Save and send callbacks](doc/PACKS.md#guard-other-save-and-send-paths) |
+| Inspect a transformed copy | [Low-level example](#review-a-redacted-copy) |
+| Understand coverage and false positives | [Detector reference](doc/COVERAGE.md) |
+
+## Review a redacted copy
+
+The low-level API below works with the published beta.2. The function returns
+a transformed copy only when redaction succeeds. A null return or an exception
+never authorizes sending the original.
 
 ```dart
 import 'package:ondevice_guard/ondevice_guard.dart';
-final guard = await OnDeviceGuard.create();
-GuardValidatedPolicy? policy;
-GuardTextSnapshot? snapshot;
-GuardEvaluation? job;
-try {
-  policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
-  snapshot = await guard.captureText(inputText);
-  job = await guard.startText(snapshot, policy);
-  final result = await job.result;
-  if (result.status == GuardStatus.complete && result.action == GuardAction.redact) {
-    final redacted = await job.readRedactedText();
-    // Hand off this exact copy according to application policy.
-  }
-} finally {
+
+Future<String?> redactedCopy(String inputText) async {
+  final guard = await OnDeviceGuard.create();
+  GuardValidatedPolicy? policy;
+  GuardTextSnapshot? snapshot;
+  GuardEvaluation? job;
   try {
-    await job?.release();
-    await snapshot?.release();
-    await policy?.release();
+    policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
+    snapshot = await guard.captureText(inputText);
+    job = await guard.startText(snapshot, policy);
+    final result = await job.result;
+    if (result.status != GuardStatus.complete ||
+        result.action != GuardAction.redact) {
+      return null;
+    }
+    return await job.readRedactedText();
   } finally {
-    await guard.close(); // also runs if setup or individual release fails
+    try {
+      await job?.release();
+      await snapshot?.release();
+      await policy?.release();
+    } finally {
+      await guard.close();
+    }
   }
 }
 ```
+
+With `Card 4111 1111 1111 1111`, expect `Card [REDACTED_PAYMENT_CARD]`.
+With `Hello`, expect `null` because no redacted copy exists.
 
 Call `job.cancel()` while completion is pending. Handle incomplete, canceled,
 failed, block, needsReview and warnings explicitly. Complete means the configured
 rules ran, not that all sensitive data was found. Only complete/redact exposes a
 transformed artifact. Existing caller-owned copies cannot be revoked.
 
-Built-ins: Luhn card candidates; IBAN structures for AT/BE/CH/DE/DK/ES/FI/FR/GB/IE/IT/LU/NL/NO/PL/PT/SE;
+## Default coverage and limits
+
+The baseline covers Luhn card candidates, IBAN structures for AT/BE/CH/DE/DK/ES/FI/FR/GB/IE/IT/LU/NL/NO/PL/PT/SE;
 US SSN structures; selected GitHub PAT shapes; base64-shaped PEM private-key
 blocks. These are candidate checks, not issuance or credential validation.
 Custom Rust regex rules are supported. Email, names, addresses, phones, medical
@@ -52,7 +81,9 @@ findings, 8 snapshots/1 MiB retained original text, 1 active + 4 queued jobs and
 a one-second cooperative deadline. Zeroization is best effort; runtime/caller
 copies may persist. Hosts own policy, consent and networking/storage boundaries.
 
-Initial platforms: iOS 15+; Android API 24+, **arm64-v8a/x86_64 only**.
+## Platform setup
+
+Use iOS 15+ or Android API 24+, **arm64-v8a/x86_64 only**.
 Set those two application `abiFilters` in Android `defaultConfig` so transitive
 JNA binaries cannot make unsupported 32-bit installations appear usable.
 For the pinned Flutter 3.44.6 toolchain, also set `disable-abi-filtering=true` in

@@ -742,9 +742,15 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_ondevice_guard_checksum_func_default_policy(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_func_take_developer_notice(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_can_submit(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_id(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_report(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_read_redacted_text(
     ): Int
@@ -758,9 +764,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_capture_utf8(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_compile_plan(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_diagnostics(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_pack_catalog(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_shutdown(
     ): Int
@@ -771,6 +781,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_ondevice_guard_checksum_method_textsnapshot_id(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_textsnapshot_release(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_validatedpolicy_describe_plan(
     ): Int
     external fun uniffi_ondevice_guard_checksum_constructor_guardengine_new(
     ): Int
@@ -799,10 +811,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_ondevice_guard_fn_free_evaluationhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_ondevice_guard_fn_method_evaluationhandle_can_submit(`ptr`: Long,
+    ): Long
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_evaluationhandle_pack_report(`ptr`: Long,
+    ): Long
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_read_redacted_text(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_release(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -821,10 +837,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_capture_utf8(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_ondevice_guard_fn_method_guardengine_compile_plan(`ptr`: Long,`document`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_diagnostics(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_ondevice_guard_fn_method_guardengine_pack_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_guardengine_shutdown(`ptr`: Long,
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_start_text(`ptr`: Long,`snapshot`: Long,`policy`: Long,uniffi_out_err: Pointer, 
@@ -843,7 +863,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_ondevice_guard_fn_free_validatedpolicy(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_ondevice_guard_fn_method_validatedpolicy_describe_plan(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_func_default_policy(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_func_take_developer_notice(`debugEnabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_ondevice_guard_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -967,10 +991,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_ondevice_guard_checksum_func_default_policy() and 0xFFFF) != 62662) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_ondevice_guard_checksum_func_take_developer_notice() and 0xFFFF) != 15570) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_can_submit() and 0xFFFF) != 18929) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() and 0xFFFF) != 7233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_id() and 0xFFFF) != 7268) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_report() and 0xFFFF) != 3373) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_read_redacted_text() and 0xFFFF) != 31695) {
@@ -991,10 +1024,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capture_utf8() and 0xFFFF) != 59288) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_compile_plan() and 0xFFFF) != 14961) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() and 0xFFFF) != 60859) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() and 0xFFFF) != 7358) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_pack_catalog() and 0xFFFF) != 8686) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_shutdown() and 0xFFFF) != 23380) {
@@ -1010,6 +1049,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_textsnapshot_release() and 0xFFFF) != 58998) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_validatedpolicy_describe_plan() and 0xFFFF) != 25734) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_constructor_guardengine_new() and 0xFFFF) != 5694) {
@@ -1491,6 +1533,11 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface EvaluationHandleInterface {
     
     /**
+     * Correction-first handoff. Does not read or modify the artifact.
+     */
+    suspend fun `canSubmit`(): kotlin.Boolean
+    
+    /**
      * Competes with terminal publication. Requested publishes canceled metadata
      * immediately; worker interruption is cooperative. Repeated calls are safe.
      */
@@ -1500,6 +1547,11 @@ public interface EvaluationHandleInterface {
      * Random content-independent reference identifier.
      */
     fun `id`(): kotlin.String
+    
+    /**
+     * A local v2 result with pinned IDs and per-rule provenance. Never log this string.
+     */
+    suspend fun `packReport`(): kotlin.String
     
     /**
      * Copies the artifact only for complete/redact. Returns ArtifactUnavailable
@@ -1636,6 +1688,30 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
 
     
     /**
+     * Correction-first handoff. Does not read or modify the artifact.
+     */
+    @Throws(GuardException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `canSubmit`() : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_can_submit(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_ondevice_guard_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        GuardException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Competes with terminal publication. Requested publishes canceled metadata
      * immediately; worker interruption is cooperative. Repeated calls are safe.
      */override fun `cancel`(): CancelAck {
@@ -1666,6 +1742,30 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     )
     }
     
+
+    
+    /**
+     * A local v2 result with pinned IDs and per-rule provenance. Never log this string.
+     */
+    @Throws(GuardException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `packReport`() : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_pack_report(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_ondevice_guard_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        GuardException.ErrorHandler,
+    )
+    }
 
     
     /**
@@ -1888,6 +1988,11 @@ public interface GuardEngineInterface {
     fun `captureUtf8`(`input`: kotlin.ByteArray): TextSnapshot
     
     /**
+     * Compile a versioned, bounded local policy. No network or filesystem resolution.
+     */
+    fun `compilePlan`(`document`: kotlin.String): ValidatedPolicy
+    
+    /**
      * Samples aggregate counters and fixed identifiers, including after shutdown.
      * No input, hashes, snapshot IDs, policy/rule labels, or patterns are included.
      */
@@ -1897,6 +2002,11 @@ public interface GuardEngineInterface {
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */
     fun `maxInputBytes`(): kotlin.UInt
+    
+    /**
+     * Immutable public catalogue for this exact binary.
+     */
+    fun `packCatalog`(): kotlin.String
     
     /**
      * Once polled, closes admission, cancels unfinished work, revokes artifact
@@ -1955,7 +2065,8 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
      * Starts one worker with validated limits; None selects core defaults.
      * Invalid bounds yield InvalidConfiguration; startup can yield InternalFailure.
      */
-    constructor(`limits`: Limits?) :
+    @JvmOverloads
+    constructor(`limits`: Limits?, showDeveloperNotice: Boolean = true) :
         this(UniffiWithHandle, 
     uniffiRustCallWithError(GuardException) { _status ->
     UniffiLib.uniffi_ondevice_guard_fn_constructor_guardengine_new(
@@ -1963,7 +2074,10 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
         
         FfiConverterOptionalTypeLimits.lower(`limits`),_status)
 }
-    )
+    ) {
+        // Authored host-debug hook; regenerated by tools/binding_notice_hooks.py.
+        OnDeviceGuardDeveloperNotice.showIfDebug(showDeveloperNotice)
+    }
 
     protected val handle: Long
     protected val cleanable: UniffiCleaner.Cleanable?
@@ -2104,6 +2218,24 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
 
     
     /**
+     * Compile a versioned, bounded local policy. No network or filesystem resolution.
+     */
+    @Throws(GuardException::class)override fun `compilePlan`(`document`: kotlin.String): ValidatedPolicy {
+            return FfiConverterTypeValidatedPolicy.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_compile_plan(
+        it,
+        
+        FfiConverterString.lower(`document`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Samples aggregate counters and fixed identifiers, including after shutdown.
      * No input, hashes, snapshot IDs, policy/rule labels, or patterns are included.
      */override fun `diagnostics`(): Diagnostics {
@@ -2127,6 +2259,23 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Immutable public catalogue for this exact binary.
+     */
+    @Throws(GuardException::class)override fun `packCatalog`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_pack_catalog(
         it,
         _status)
 }
@@ -2639,6 +2788,11 @@ public object FfiConverterTypeTextSnapshot: FfiConverter<TextSnapshot, Long> {
  */
 public interface ValidatedPolicyInterface {
     
+    /**
+     * Includes caller-controlled rule and policy IDs. Not a diagnostic export.
+     */
+    fun `describePlan`(): kotlin.String
+    
     companion object
 }
 
@@ -2751,6 +2905,22 @@ open class ValidatedPolicy: Disposable, AutoCloseable, ValidatedPolicyInterface
             }
         }
     }
+
+    
+    /**
+     * Includes caller-controlled rule and policy IDs. Not a diagnostic export.
+     */override fun `describePlan`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_validatedpolicy_describe_plan(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
 
@@ -4346,6 +4516,22 @@ public object FfiConverterSequenceTypeDetector: FfiConverterRustBuffer<List<Dete
     UniffiLib.uniffi_ondevice_guard_fn_func_default_policy(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Fixed, content-free developer notice, claimed once across native adapters.
+         * The host adapter must pass false outside debug builds. This never prints or
+         * opens a link; generated constructor hooks choose the host's logging sink.
+         */ fun `takeDeveloperNotice`(`debugEnabled`: kotlin.Boolean): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_func_take_developer_notice(
+    
+        
+        FfiConverterBoolean.lower(`debugEnabled`),_status)
 }
     )
     }

@@ -1,8 +1,8 @@
 allprojects {
     repositories {
+        System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
         google()
         mavenCentral()
-        System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
     }
 }
 

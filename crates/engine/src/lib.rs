@@ -55,11 +55,15 @@
 //! # }
 //! ```
 mod detectors;
+mod developer_notice;
 mod engine;
 mod normalize;
+pub mod packs;
 mod types;
-pub use detectors::{ValidatedPolicy, luhn, valid_iban, valid_ssn};
+pub use detectors::{luhn, valid_iban, valid_ssn};
+pub use developer_notice::take_developer_notice;
 pub use engine::{
     CloseFuture, Diagnostics, EvaluationHandle, GuardEngine, ResultFuture, TextSnapshot,
 };
+pub use packs::{ExecutionPlan, ValidatedPolicy};
 pub use types::*;

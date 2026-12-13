@@ -1,4 +1,4 @@
-use crate::{Detector, Error, Finding};
+use crate::{Error, Finding, packs::Descriptor};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 use zeroize::Zeroizing;
@@ -21,12 +21,6 @@ pub(crate) struct TextView {
 }
 
 impl TextView {
-    pub fn empty() -> Self {
-        Self {
-            text: Zeroizing::new(String::new()),
-            segments: vec![],
-        }
-    }
     pub fn new(
         input: &str,
         max: usize,
@@ -71,9 +65,9 @@ impl TextView {
         &self,
         start: usize,
         end: usize,
-        detector: Detector,
+        detector: &Descriptor,
         rule: &str,
-    ) -> Option<Finding> {
+    ) -> Option<Finding<String>> {
         if start >= end {
             return None;
         }
@@ -91,9 +85,9 @@ impl TextView {
             end_utf8: b.original_end_utf8,
             start_utf16: a.original_start_utf16,
             end_utf16: b.original_end_utf16,
-            detector,
+            detector: detector.id.clone(),
             rule_id: rule.into(),
-            category: detector.category().into(),
+            category: detector.category.clone(),
             evidence: "deterministicPattern".into(),
         })
     }
@@ -131,10 +125,10 @@ impl<'a> OriginalSpans<'a> {
         &mut self,
         start: usize,
         end: usize,
-        detector: Detector,
+        detector: &Descriptor,
         rule: &str,
         mut interrupted: impl FnMut() -> bool,
-    ) -> Option<Finding> {
+    ) -> Option<Finding<String>> {
         debug_assert!(start < end && end <= self.input.len());
         debug_assert!(self.input.is_char_boundary(start) && self.input.is_char_boundary(end));
         if self.boundaries.is_none() {
@@ -162,9 +156,9 @@ impl<'a> OriginalSpans<'a> {
             end_utf8: b.utf8,
             start_utf16: a.utf16,
             end_utf16: b.utf16,
-            detector,
+            detector: detector.id.clone(),
             rule_id: rule.into(),
-            category: detector.category().into(),
+            category: detector.category.clone(),
             evidence: "deterministicPattern".into(),
         })
     }
@@ -177,7 +171,10 @@ mod tests {
 
     // Deliberately retains the pre-index algorithm as an independent equivalence
     // oracle. It is used only on small synthetic test inputs.
-    fn reference_finding(input: &str, start: usize, end: usize) -> Finding {
+    fn custom() -> &'static Descriptor {
+        crate::packs::lookup("customRegex@1").unwrap()
+    }
+    fn reference_finding(input: &str, start: usize, end: usize) -> Finding<String> {
         let (mut expanded_start, mut expanded_end) = (start, end);
         for (offset, cluster) in input.grapheme_indices(true) {
             let limit = offset + cluster.len();
@@ -194,9 +191,9 @@ mod tests {
             end_utf8: expanded_end as u32,
             start_utf16: input[..expanded_start].encode_utf16().count() as u32,
             end_utf16: input[..expanded_end].encode_utf16().count() as u32,
-            detector: Detector::CustomRegex,
+            detector: custom().id.clone(),
             rule_id: "test".into(),
-            category: Detector::CustomRegex.category().into(),
+            category: custom().category.clone(),
             evidence: "deterministicPattern".into(),
         }
     }
@@ -218,7 +215,7 @@ mod tests {
             for (i, &start) in offsets.iter().enumerate() {
                 for &end in &offsets[i + 1..] {
                     let actual = spans
-                        .finding(start, end, Detector::CustomRegex, "test", || false)
+                        .finding(start, end, custom(), "test", || false)
                         .unwrap();
                     assert_eq!(actual, reference_finding(input, start, end));
                 }
@@ -235,18 +232,16 @@ mod tests {
         let mut checks = 0;
         assert!(
             spans
-                .finding(0, 1, Detector::CustomRegex, "test", || {
+                .finding(0, 1, custom(), "test", || {
                     checks += 1;
                     checks == 2
                 })
                 .is_none()
         );
         assert!(spans.boundaries.is_none());
-        spans
-            .finding(0, 1, Detector::CustomRegex, "test", || false)
-            .unwrap();
+        spans.finding(0, 1, custom(), "test", || false).unwrap();
         let actual = spans
-            .finding(5, 6, Detector::CustomRegex, "test", || {
+            .finding(5, 6, custom(), "test", || {
                 panic!("an existing index must not rescan the original text")
             })
             .unwrap();
@@ -276,7 +271,7 @@ mod tests {
                 let b = 1 + b as usize % (offsets.len() - 1);
                 let start = offsets[a.min(b - 1)];
                 let end = offsets[b.max(a + 1)];
-                let actual = spans.finding(start, end, Detector::CustomRegex, "test", || false).unwrap();
+                let actual = spans.finding(start, end, custom(), "test", || false).unwrap();
                 prop_assert_eq!(actual, reference_finding(&input, start, end));
             }
             prop_assert!(spans.boundaries.as_ref().unwrap().len() <= input.len() + 1);

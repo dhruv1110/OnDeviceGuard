@@ -11,6 +11,26 @@ void require(bool condition) {
 Future<void> qualify() async {
   final guard = await OnDeviceGuard.create();
   try {
+    final packs =
+        jsonDecode(await rootBundle.loadString('assets/contract-v2.json'))
+            as Map<String, dynamic>;
+    for (final c in packs['cases'] as List) {
+      final session = await guard.createTextSession(
+        GuardPlan.compose([GuardPack.ref(c['pack'] as String)]),
+      );
+      try {
+        final report = await session.evaluate(c['text'] as String);
+        final detectors = report.findings.map((f) => f['detector']).toList();
+        if (report.status.name != c['status'] ||
+            report.action.name != c['action'] ||
+            report.canSubmit != (c['action'] == 'allow') ||
+            jsonEncode(detectors) != jsonEncode(c['detectors'])) {
+          throw StateError('pack_contract_failed');
+        }
+      } finally {
+        await session.close();
+      }
+    }
     final policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
     try {
       final corpus =

@@ -26,6 +26,25 @@ qualification require separate evidence. See [qualification](docs/QUALIFICATION.
 [What it offers](#what-it-offers) · [Adopt the SDK](#adopt-the-sdk) ·
 [Run locally](#run-locally) · [Contribute](#contributing) · [Docs](#documentation)
 
+## Choose your integration
+
+| Using | Start here | What happens on a match |
+| --- | --- | --- |
+| Published beta.2 | [Install and check text](#adopt-the-sdk) | The low-level API can return a redacted copy for the app to review. |
+| This checkout with matching native builds | [Guarded forms and policy packs](docs/PACKS.md) | The managed submit helper waits for the user to edit the original and try again. |
+| A coding agent | [Configuration questions and examples](docs/agents/INTEGRATION.md) | Confirm the integration requirements before coding. |
+
+In the source preview, an existing controller-backed field inside a `GuardForm`
+can inherit the form policy with one line.
+
+```dart
+TextField(controller: title).guarded(name: 'title')
+```
+
+Declare every input you intend to protect and write only inside the guarded
+callback. [See a complete form](docs/PACKS.md#flutter-quick-start) or
+[try the demo](packages/ondevice_guard/example/README.md).
+
 ## What it offers
 
 - **Local, deterministic checks.** Built-in candidate rules and bounded custom
@@ -38,7 +57,7 @@ qualification require separate evidence. See [qualification](docs/QUALIFICATION.
 - **Explicit resource ownership.** Immutable input snapshots, bounded admission,
   cancellation, releasable handles and shutdown that waits for the worker.
 
-The built-in rules check:
+The default policy checks five types of candidates.
 
 - **Payment-card candidates:** 13–19 digits with a Luhn checksum.
 - **IBAN candidates:** length and checksum checks for 17 declared countries.
@@ -92,9 +111,9 @@ With Flutter 3.44.6, also add `disable-abi-filtering=true` to
 deployment target to 15.0 or higher. The package includes the iOS XCFramework for
 SPM and CocoaPods; Android resolves the matching artifact from Maven Central.
 
-This function illustrates the default policy's handoff: return the redacted
-copy, or the exact captured input when the completed decision is `allow`.
-Other decisions return `null` for the app to handle.
+The following low-level example returns a copy for review on `complete/redact`
+and the original on `complete/allow`. It returns `null` for other outcomes.
+For correction before submission, use the [managed workflow](docs/PACKS.md).
 
 ```dart
 import 'package:ondevice_guard/ondevice_guard.dart';
@@ -285,6 +304,9 @@ then a tag-triggered workflow publishes all four SDK channels and checks fresh
 consumers. Publication completes before the separate metadata-sync PR is merged.
 
 ## Documentation
+
+- [Forms, save and send callbacks, and custom packs](docs/PACKS.md)
+- [Agent integration guide](docs/agents/INTEGRATION.md) and [machine-readable inventory](docs/agents/capabilities.json)
 
 - [Coverage, policy, limits and lifetime](docs/COVERAGE.md)
 - [Security and privacy boundaries; vulnerability reporting](SECURITY.md)

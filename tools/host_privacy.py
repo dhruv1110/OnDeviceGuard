@@ -33,9 +33,10 @@ OUT = ROOT / ".local/qualification/host-privacy"
 
 
 def marker_hits(text):
-    corpus = json.loads((ROOT / "fixtures/contract-v1.json").read_text())
     markers = {"4111111111111111", "4111 1111 1111 1111", "ODG_SYNTHETIC_PRIVACY_CANARY"}
-    markers.update(c["text"] for c in corpus["cases"] if c["detectors"] and len(c["text"]) >= 8)
+    for version in ("v1", "v2"):
+        corpus = json.loads((ROOT / f"fixtures/contract-{version}.json").read_text())
+        markers.update(c["text"] for c in corpus["cases"] if c["detectors"] and len(c["text"]) >= 8)
     return sum(text.count(marker) for marker in markers)
 
 
@@ -53,6 +54,43 @@ def report_start(kind):
     )
 
 
+def ios_corpus_logs(device, pid, launch_started):
+    """Retry only read-only log collection, keeping the entire launch in scope."""
+    deadline = time.monotonic() + 240
+    while (remaining := deadline - time.monotonic()) > 0:
+        timeout = min(120, remaining)
+        # A slow launch or retry must not age earlier markers out of the query.
+        window = max(300, int(time.monotonic() - launch_started + timeout) + 2)
+        try:
+            logs = command(
+                [
+                    "xcrun",
+                    "simctl",
+                    "spawn",
+                    device,
+                    "log",
+                    "show",
+                    "--last",
+                    f"{window}s",
+                    "--style",
+                    "json",
+                    "--info",
+                    "--debug",
+                    "--predicate",
+                    f"processID == {pid}",
+                ],
+                timeout=timeout,
+            ).decode()
+        except subprocess.TimeoutExpired:
+            # Discard partial output. Never restart the host or its observer.
+            pass
+        else:
+            if "ODG_HOST_CORPUS_PASSED" in logs or "ODG_HOST_CORPUS_FAILED" in logs:
+                return logs
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+    raise subprocess.TimeoutExpired("ios-corpus-logs", 240)
+
+
 def ios(flutter):
     OUT.mkdir(parents=True, exist_ok=True)
     output = OUT / "ios.json"
@@ -61,8 +99,11 @@ def ios(flutter):
     device = None
     fingerprint = source_fingerprint()
     report.update(sourceFingerprint=fingerprint, scope=__doc__.split("iOS observes", 1)[1].strip())
+    stage = "verify-inputs"
+    started = time.monotonic()
     try:
         binding = verified_inputs(fingerprint)
+        stage = "build-observer"
         sdk = command(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"]).decode().strip()
         arch = (
             "arm64"
@@ -87,6 +128,7 @@ def ios(flutter):
         config.write_text(
             f"ARCHS = {arch}\nONLY_ACTIVE_ARCH = YES\nCOMPILER_INDEX_STORE_ENABLE = NO\n"
         )
+        stage = "build-host"
         with (OUT / "ios-build.log").open("w") as stream:
             built = subprocess.run(
                 [
@@ -105,18 +147,24 @@ def ios(flutter):
                 env={**os.environ, "XCODE_XCCONFIG_FILE": str(config)},
             )
         require(built.returncode == 0, "Host build failed")
+        stage = "select-runtime"
         runtimes = json.loads(command(["xcrun", "simctl", "list", "runtimes", "--json"]))[
             "runtimes"
         ]
         runtime, kind = simulator_configuration(runtimes)
+        report["runtime"] = runtime
+        stage = "create-simulator"
         device = (
             command(["xcrun", "simctl", "create", "OnDeviceGuard-CD-privacy", kind, runtime])
             .decode()
             .strip()
         )
         require(re.fullmatch(r"[A-Fa-f0-9-]{36}", device), "Invalid simulator identity")
+        stage = "boot-simulator"
         command(["xcrun", "simctl", "boot", device])
-        command(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=240)
+        stage = "wait-for-boot"
+        command(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=480)
+        stage = "read-host-identity"
         app = ROOT / "packages/ondevice_guard/example/build/ios/iphonesimulator/Runner.app"
         bundle = (
             command(
@@ -126,9 +174,12 @@ def ios(flutter):
             .strip()
         )
         require(re.fullmatch(r"[A-Za-z0-9.-]+", bundle), "Invalid host identity")
-        command(["xcrun", "simctl", "install", device, app])
+        stage = "install-host"
+        command(["xcrun", "simctl", "install", device, app], timeout=300)
         environment = {**os.environ, "SIMCTL_CHILD_DYLD_INSERT_LIBRARIES": str(helper)}
         stdout, stderr = OUT / "ios-stdout.log", OUT / "ios-stderr.log"
+        stage = "launch-host"
+        launch_started = time.monotonic()
         launch = command(
             [
                 "xcrun",
@@ -141,34 +192,16 @@ def ios(flutter):
                 "--disable-vm-service-publication",
             ],
             env=environment,
+            timeout=300,
         ).decode()
-        pid = int(re.search(r": (\d+)", launch)[1])
+        match = re.search(r": (\d+)", launch)
+        require(match is not None, "Missing host PID")
+        pid = int(match[1])
         process_identity = command(["ps", "-p", str(pid), "-o", "lstart=,comm="])
-        deadline, logs = time.monotonic() + 120, ""
-        while time.monotonic() < deadline:
-            logs = command(
-                [
-                    "xcrun",
-                    "simctl",
-                    "spawn",
-                    device,
-                    "log",
-                    "show",
-                    "--last",
-                    "5m",
-                    "--style",
-                    "json",
-                    "--info",
-                    "--debug",
-                    "--predicate",
-                    f"processID == {pid}",
-                ],
-                timeout=45,
-            ).decode()
-            if "ODG_HOST_CORPUS_PASSED" in logs or "ODG_HOST_CORPUS_FAILED" in logs:
-                break
-            time.sleep(2)
+        stage = "collect-host-logs"
+        logs = ios_corpus_logs(device, pid, launch_started)
         (OUT / "ios-unified.log").write_text(logs)
+        stage = "inspect-host"
         # Also require that the original process remains alive through log inspection.
         require(
             command(["ps", "-p", str(pid), "-o", "lstart=,comm="]) == process_identity,
@@ -185,11 +218,12 @@ def ios(flutter):
         counts = collections.Counter(re.findall(r"event=(\w+)", events))
         # The control is a different process: its deliberate events cannot contaminate the host receipt.
         # Interposer writes to stderr, which command() intentionally does not return.
+        stage = "positive-control"
         tested = subprocess.run(
             ["xcrun", "simctl", "spawn", device, str(control)],
             env=environment,
             capture_output=True,
-            timeout=45,
+            timeout=120,
         )
         positive = tested.stdout + tested.stderr
         expected = ("loaded", "external_connect", "external_sendto", "external_lookup")
@@ -198,13 +232,13 @@ def ios(flutter):
             and all(f"event={x}".encode() in positive for x in expected),
             logInspectionCompleted=True,
             syntheticMarkerHits=marker_hits(text),
-            runtime=runtime,
             observedOutboundAttempts=sum(v for k, v in counts.items() if k.startswith("external_")),
             observerLoaded=counts["loaded"] == 1,
-            corpusPassed="ODG_HOST_CORPUS_PASSED" in text,
+            corpusPassed="ODG_HOST_CORPUS_PASSED" in text and "ODG_HOST_CORPUS_FAILED" not in text,
             appleBuildAttestationSha256=binding["appleBuildAttestationSha256"],
             helperSha256=sha256(helper),
         )
+        stage = "verify-evidence"
         report["passed"] = (
             report["positiveControlPassed"]
             and report["observerLoaded"]
@@ -215,8 +249,12 @@ def ios(flutter):
             and source_fingerprint() == fingerprint
         )
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        report["failureType"] = type(error).__name__
+        # Never print exception text, command arguments, or captured host output.
+        report.update(failureType=type(error).__name__, failureStage=stage)
+        if isinstance(error, subprocess.TimeoutExpired):
+            report["timeoutSeconds"] = error.timeout
     finally:
+        report["elapsedSeconds"] = round(time.monotonic() - started, 2)
         if device:
             errors = cleanup_simulator(device)
             report["cleanupPassed"] = not errors

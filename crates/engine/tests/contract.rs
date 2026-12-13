@@ -417,3 +417,165 @@ fn many_original_findings_preserve_unicode_offsets_and_untouched_text() {
     snapshot.release();
     wait(engine.close());
 }
+
+#[test]
+fn pinned_pack_contract() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        id: String,
+        pack: String,
+        text: String,
+        status: Status,
+        action: Action,
+        detectors: Vec<String>,
+        redacted: Option<String>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Corpus {
+        cases: Vec<Case>,
+    }
+    let corpus: Corpus = serde_json::from_str(include_str!("data/contract-v2.json")).unwrap();
+    let e = GuardEngine::new(Limits::default()).unwrap();
+    for c in corpus.cases {
+        let session = e.text_session(&[&c.pack]).unwrap();
+        let job = session.start(&c.text).unwrap();
+        let r = wait(job.report()).unwrap();
+        assert_eq!((r.status, r.action), (c.status, c.action), "{}", c.id);
+        assert_eq!(r.can_submit(), c.action == Action::Allow, "{}", c.id);
+        assert_eq!(
+            r.findings.iter().map(|f| &f.detector).collect::<Vec<_>>(),
+            c.detectors.iter().collect::<Vec<_>>(),
+            "{}",
+            c.id
+        );
+        let wire = wait(job.report_json()).unwrap();
+        assert!(!wire.contains(&c.text));
+        let report: serde_json::Value = serde_json::from_str(&wire).unwrap();
+        assert_eq!(report["schemaVersion"], 2);
+        assert_eq!(report["canSubmit"], r.can_submit());
+        assert_eq!(job.read_redacted_text().ok(), c.redacted, "{}", c.id);
+        job.release();
+    }
+    wait(e.close());
+}
+
+#[test]
+fn every_pack_compiles_and_extending_is_explicit() {
+    let e = GuardEngine::new(Limits::default()).unwrap();
+    let inventory = packs::catalog_json().unwrap();
+    let catalog: serde_json::Value = serde_json::from_str(&inventory).unwrap();
+    // "pattern" is also a public algorithm name. Only the regex field is private.
+    for detector in catalog["detectors"].as_array().unwrap() {
+        assert!(!detector.as_object().unwrap().contains_key("pattern"));
+    }
+    for item in catalog["packs"].as_array().unwrap() {
+        e.text_session(&[item["id"].as_str().unwrap()]).unwrap();
+    }
+    let session = e.text_session(&[packs::ids::CONTACT_ALL_V1]).unwrap();
+    assert_eq!(wait(session.submit("hello", str::len)).unwrap(), Some(5));
+    assert_eq!(
+        wait(session.submit("demo@example.invalid", str::len)).unwrap(),
+        None
+    );
+    assert!(e.text_session(&["contact.all@999"]).is_err());
+    wait(e.close());
+}
+
+#[test]
+fn invalid_graphs_and_weakened_mandatory_rules_are_rejected() {
+    let base = serde_json::json!({"schemaVersion":2,"id":"demo","version":"1","packs":["contact.all@1"],"mandatory":["identity.india@1"]});
+    for patch in [
+        serde_json::json!({"exclude":["indiaPan@1"]}),
+        serde_json::json!({"overrides":[{"detector":"indiaAadhaar@1","onMatch":"warn"}]}),
+        serde_json::json!({"packs":["contact.all"]}),
+        serde_json::json!({"schemaVersion":3}),
+        serde_json::json!({"packs":["org.example.demo@1"],"definitions":[{"id":"org.example.demo@1","includes":["org.example.demo@1"]}]}),
+        serde_json::json!({"definitions":[{"id":"org.example.demo@1","includes":["contact.all@1"]}]}),
+        serde_json::json!({"packs":["org.example.demo@1"],"definitions":[{"id":"org.example.demo@1","rules":[{"id":"zero","detector":"customRegex@1","required":true,"onMatch":"block","onUnavailable":"needsReview","pattern":"a*"}]}]}),
+    ] {
+        let mut doc = base.clone();
+        doc.as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        assert!(ExecutionPlan::from_json(&doc.to_string()).is_err());
+    }
+}
+
+#[test]
+fn private_rules_are_local_and_reuse_does_not_merge_decisions() {
+    let e = GuardEngine::new(Limits::default()).unwrap();
+    let doc = serde_json::json!({"schemaVersion":2,"id":"support","version":"1","packs":["org.example.demo@1"],"definitions":[{
+    "id":"org.example.demo@1","includes":["contact.email@1","contact.email@1"],
+    "rules":[
+        {"id":"extra","detector":"emailAddress@1","required":true,"onMatch":"block","onUnavailable":"needsReview"},
+        {"id":"ticket","detector":"customRegex@1","pattern":"TEST-[0-9]{4}","required":true,"onMatch":"redact","onUnavailable":"needsReview"}
+    ]}]});
+    let plan = e.compile_plan(&doc.to_string()).unwrap();
+    assert!(!plan.describe().contains("TEST-"));
+    assert_eq!(plan.pack_ids().len(), 2);
+    let session = e.text_session_from_json(&doc.to_string()).unwrap();
+    let job = session.start("demo@example.invalid").unwrap();
+    let r = wait(job.report()).unwrap();
+    assert_eq!(r.action, Action::Block);
+    assert_eq!(r.findings.len(), 2);
+    assert!(!r.can_submit());
+    assert!(job.read_redacted_text().is_err());
+    job.release();
+    assert!(
+        wait(session.submit("TEST-1234", str::len))
+            .unwrap()
+            .is_none()
+    );
+    wait(e.close());
+}
+
+#[test]
+fn synthetic_provider_shapes_through_combined_pack() {
+    let e = GuardEngine::new(Limits::default()).unwrap();
+    let session = e.text_session(&[packs::ids::CREDENTIALS_ALL_V1]).unwrap();
+    for (detector, prefix, count, suffix) in [
+        ("githubApp", "ghs_", 36, ""),
+        ("gitlabToken", "glpat-", 20, ""),
+        ("awsAccessKeyId", "AKIA", 16, ""),
+        ("googleApiKey", "AIza", 35, ""),
+        ("azureStorage", "AccountKey=", 86, "=="),
+        ("stripeKey", "sk_test_", 24, ""),
+        ("openAiKey", "sk-proj-", 30, ""),
+        ("anthropicKey", "sk-ant-api03-", 32, ""),
+        ("huggingFaceToken", "hf_", 32, ""),
+        ("slackToken", "xoxb-", 32, ""),
+        (
+            "discordWebhook",
+            "https://discord.com/api/webhooks/111111111111111111/",
+            42,
+            "",
+        ),
+        ("twilioKeyId", "SK", 32, ""),
+        ("sendgridKey", "SG.AAAAAAAAAAAAAAAAAAAAAA.", 43, ""),
+        ("npmToken", "npm_", 36, ""),
+        ("pypiToken", "pypi-AgEIcHlwaS5vcmc", 42, ""),
+        ("dockerToken", "dckr_pat_", 32, ""),
+        ("terraformToken", "AAAAAAAAAAAAAA.atlasv1.", 36, ""),
+        ("vercelToken", "vcp_", 24, ""),
+        ("cloudflareToken", "CF_API_TOKEN=", 40, ""),
+        ("datadogKey", "DD_API_KEY=", 32, ""),
+        ("sentryToken", "sntrys_", 36, ""),
+        ("jwt", "eyJDEMO.EXAMPLE.", 24, ""),
+    ] {
+        let job = session
+            .start(&format!("{prefix}{}{suffix}", "A".repeat(count)))
+            .unwrap();
+        let report = wait(job.report()).unwrap();
+        assert_eq!(report.status, Status::Complete, "{detector}");
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|f| f.detector == format!("{detector}@1")),
+            "{detector}"
+        );
+        assert!(!report.can_submit());
+        job.release();
+    }
+    wait(e.close());
+}

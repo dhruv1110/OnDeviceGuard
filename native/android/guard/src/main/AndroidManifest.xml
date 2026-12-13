@@ -1,1 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="io.github.dhruv1110.ondeviceguard.DeveloperNoticeProvider"
+            android:authorities="${applicationId}.ondeviceguard.developer-notice"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -4,8 +4,20 @@ The deterministic core has no networking, filesystem persistence, analytics or m
 
 Native Flutter adapters convert errors to content-free codes before Pigeon serializes them. Do not add automatic logging of policy records, inputs, platform exceptions or result debug descriptions. The host application, dependencies and operating system remain separate trust boundaries. Local processing does not establish HIPAA, GDPR, PCI or store compliance.
 
+Debug initialization may print a fixed, content-free developer feedback notice once per
+process. It contains only the project's feedback and GitHub links; it never opens a link,
+collects an identifier or sends telemetry. Standard release builds do not print the notice.
+
 The threat model covers accidental outbound disclosure and predictable integration mistakes. An attacker who controls the process, host policy, device or application binary can bypass an in-process SDK. Heuristics have false positives and false negatives. Required incomplete coverage must fail closed to review/block in the integrating flow. Off-device uploads must use approved content derived from the evaluated snapshot, not a later edited UI buffer.
 
 Report vulnerabilities using [GitHub private vulnerability reporting](https://github.com/dhruv1110/OnDeviceGuard/security/advisories/new). This repository has private reporting enabled; preparation checks reverify its status before release. If the private reporting form is unavailable, request a private channel through the verified `dhruv1110` profile without disclosing exploit details. Do not include live credentials or personal data, or disclose exploit material in a public issue. The repository maintainer coordinates triage; no response-time guarantee is established for this beta.
 
 The producer includes a synthetic Rust-core process probe under macOS network denial, with interposed network API calls and a positive control. It checks captured output for synthetic inputs. CD additionally requires scoped candidate-specific iOS simulator and Android 16 KB emulator test-host egress/log observations with positive controls. Its explicit hosted profile applies to beta and stable releases and never implies physical-device qualification. The standalone physical profile retains its physical evidence gates. These checks do not qualify other integrating hosts or rule out every networking API or OS-mediated side channel. See [release qualification](docs/RELEASING.md). Sanitizer and external expert review remain additional qualification work; no independent certification is claimed.
+
+## Local policy packs
+
+Treat app pack definitions, compiled descriptions, reports, field names and callback values
+as private. Restrict definitions to reviewed application data. The SDK loads no executable
+extensions or downloaded rules. Do not fetch policies from untrusted input. Pin revisions
+and review each update, especially exclusions and allowlists. Every app path must enforce
+its own save or send boundary. Widget feedback alone cannot intercept unguarded operations.
