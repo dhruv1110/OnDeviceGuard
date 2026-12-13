@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,6 +109,80 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
     expect(calls.where((method) => method == 'close'), hasLength(1));
+  });
+
+  testWidgets('Guarded form walkthrough holds the original until corrected', (
+    tester,
+  ) async {
+    final plans = <Map<String, dynamic>>[];
+    var hasEmail = false;
+    respond('compilePlan', (args) {
+      plans.add(
+        jsonDecode((args as List)[1] as String) as Map<String, dynamic>,
+      );
+      return 'policy-${plans.length}';
+    });
+    respond('captureText', (args) {
+      final units = ((args as List)[1] as List).cast<int>();
+      hasEmail = String.fromCharCodes(units).contains('@');
+      return 'snapshot';
+    });
+    respond(
+      'packReport',
+      (_) => jsonEncode({
+        'schemaVersion': 2,
+        'evaluationId': 'job',
+        'snapshotId': 'snapshot',
+        'status': 'complete',
+        'action': hasEmail ? 'redact' : 'allow',
+        'canSubmit': !hasEmail,
+        'warnings': [],
+        'findings': [
+          if (hasEmail) {'detector': 'emailAddress@1'},
+        ],
+        'coverage': [
+          {'state': 'completed'},
+        ],
+        'packs': ['contact.all@1'],
+      }),
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.byTooltip('Try guarded form'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guarded support request'), findsOneWidget);
+    final submit = find.text('Check request');
+    final confirmation = find.text('Checks complete. Nothing sent.');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(confirmation, findsNothing);
+    expect(
+      find.text('Remove demo@example.invalid and try again.'),
+      findsOneWidget,
+    );
+    expect(calls, isNot(contains('readRedactedText')));
+    expect(plans, hasLength(2));
+    for (final plan in plans) {
+      expect(plan['mandatory'], ['credentials.all@1']);
+      expect(plan['packs'], contains('contact.all@1'));
+    }
+    expect(
+      plans.first['packs'],
+      isNot(contains('contextual.labeledSecrets@1')),
+    );
+    expect(plans.last['packs'], contains('contextual.labeledSecrets@1'));
+
+    await tester.enterText(find.byType(TextFormField), 'Please check my order');
+    await tester.pump(const Duration(milliseconds: 401));
+    await tester.pumpAndSettle();
+    expect(confirmation, findsNothing);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(confirmation, findsOneWidget);
+    expect(plans, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(calls.where((name) => name == 'releasePolicy'), hasLength(2));
+    expect(calls.last, 'close');
   });
 
   testWidgets('Disposal during creation closes the arriving engine', (

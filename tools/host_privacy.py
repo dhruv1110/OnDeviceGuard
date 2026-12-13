@@ -33,9 +33,10 @@ OUT = ROOT / ".local/qualification/host-privacy"
 
 
 def marker_hits(text):
-    corpus = json.loads((ROOT / "fixtures/contract-v1.json").read_text())
     markers = {"4111111111111111", "4111 1111 1111 1111", "ODG_SYNTHETIC_PRIVACY_CANARY"}
-    markers.update(c["text"] for c in corpus["cases"] if c["detectors"] and len(c["text"]) >= 8)
+    for version in ("v1", "v2"):
+        corpus = json.loads((ROOT / f"fixtures/contract-{version}.json").read_text())
+        markers.update(c["text"] for c in corpus["cases"] if c["detectors"] and len(c["text"]) >= 8)
     return sum(text.count(marker) for marker in markers)
 
 

@@ -1,0 +1,609 @@
+{
+  "schemaVersion": 2,
+  "detectors": [
+    {
+      "id": "paymentCard@1",
+      "category": "piiFinancial",
+      "coverage": "13–19 digits with Luhn, spaces or hyphens",
+      "algorithm": "card",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "PAYMENT_CARD"
+    },
+    {
+      "id": "iban@1",
+      "category": "piiFinancial",
+      "coverage": "Original 17 countries, declared length and mod-97",
+      "algorithm": "iban",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "IBAN"
+    },
+    {
+      "id": "usSsn@1",
+      "category": "piiIdentity",
+      "coverage": "Formatted or labeled US SSN candidates",
+      "algorithm": "ssn",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "US_SSN"
+    },
+    {
+      "id": "githubPat@1",
+      "category": "secretCredential",
+      "coverage": "Classic and fine-grained GitHub PAT shapes",
+      "algorithm": "pattern",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "GITHUB_PAT"
+    },
+    {
+      "id": "privateKey@1",
+      "category": "secretCredential",
+      "coverage": "Supported PEM private key blocks",
+      "algorithm": "privateKey",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "PRIVATE_KEY"
+    },
+    {
+      "id": "customRegex@1",
+      "category": "custom",
+      "coverage": "Caller-provided bounded regex",
+      "algorithm": "custom",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "CUSTOM"
+    },
+    {
+      "id": "indiaPan@1",
+      "category": "piiIdentity",
+      "coverage": "PAN holder-type and structure",
+      "algorithm": "pattern",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "INDIA_PAN"
+    },
+    {
+      "id": "indiaAadhaar@1",
+      "category": "piiIdentity",
+      "coverage": "12 digits with Verhoeff check",
+      "algorithm": "aadhaar",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "INDIA_AADHAAR"
+    },
+    {
+      "id": "ukNino@1",
+      "category": "piiIdentity",
+      "coverage": "Permitted UK prefixes, six digits and suffix A–D",
+      "algorithm": "nino",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "UK_NINO"
+    },
+    {
+      "id": "canadaSin@1",
+      "category": "piiIdentity",
+      "coverage": "3-3-3 groups or labeled SIN, Luhn",
+      "algorithm": "sin",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "CANADA_SIN"
+    },
+    {
+      "id": "usRoutingNumber@1",
+      "category": "piiFinancial",
+      "coverage": "ABA or routing label and nine-digit weighted checksum",
+      "algorithm": "routing",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "US_ROUTING_NUMBER"
+    },
+    {
+      "id": "ibanExtended@1",
+      "category": "piiFinancial",
+      "coverage": "Additional fixed country lengths with mod-97",
+      "algorithm": "ibanExtended",
+      "view": "identifier",
+      "evidence": "deterministicPattern",
+      "label": "IBAN"
+    },
+    {
+      "id": "emailAddress@1",
+      "category": "piiContact",
+      "coverage": "ASCII non-quoted mailbox and dotted DNS domain",
+      "algorithm": "email",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "EMAIL_ADDRESS"
+    },
+    {
+      "id": "internationalPhone@1",
+      "category": "piiContact",
+      "coverage": "Explicit + and supported calling code, 7–15 digits",
+      "algorithm": "phone",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "INTERNATIONAL_PHONE"
+    },
+    {
+      "id": "githubApp@1",
+      "category": "secretCredential",
+      "coverage": "GitHub OAuth, user and installation token shapes",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "GITHUB_APP"
+    },
+    {
+      "id": "gitlabToken@1",
+      "category": "secretCredential",
+      "coverage": "GitLab personal access token shape",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "GITLAB_TOKEN"
+    },
+    {
+      "id": "awsAccessKeyId@1",
+      "category": "credentialIdentifier",
+      "coverage": "AWS access key identifiers only",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "AWS_ACCESS_KEY_ID"
+    },
+    {
+      "id": "googleApiKey@1",
+      "category": "secretCredential",
+      "coverage": "Google API key shape",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "GOOGLE_API_KEY"
+    },
+    {
+      "id": "azureStorage@1",
+      "category": "secretCredential",
+      "coverage": "Azure storage AccountKey field",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "AZURE_STORAGE"
+    },
+    {
+      "id": "stripeKey@1",
+      "category": "secretCredential",
+      "coverage": "Secret and restricted keys, excluding publishable keys",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "STRIPE_KEY"
+    },
+    {
+      "id": "openAiKey@1",
+      "category": "secretCredential",
+      "coverage": "Project and service account key shapes",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "OPEN_AI_KEY"
+    },
+    {
+      "id": "anthropicKey@1",
+      "category": "secretCredential",
+      "coverage": "Anthropic API key candidates",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "ANTHROPIC_KEY"
+    },
+    {
+      "id": "huggingFaceToken@1",
+      "category": "secretCredential",
+      "coverage": "Hugging Face user tokens",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "HUGGING_FACE_TOKEN"
+    },
+    {
+      "id": "slackToken@1",
+      "category": "secretCredential",
+      "coverage": "Selected Slack xox token shapes",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "SLACK_TOKEN"
+    },
+    {
+      "id": "discordWebhook@1",
+      "category": "secretCredential",
+      "coverage": "Discord webhook secret path segment",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "DISCORD_WEBHOOK"
+    },
+    {
+      "id": "twilioKeyId@1",
+      "category": "credentialIdentifier",
+      "coverage": "Twilio API key identifier only",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "TWILIO_KEY_ID"
+    },
+    {
+      "id": "sendgridKey@1",
+      "category": "secretCredential",
+      "coverage": "SendGrid API key shape",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "SENDGRID_KEY"
+    },
+    {
+      "id": "npmToken@1",
+      "category": "secretCredential",
+      "coverage": "npm token candidates",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "NPM_TOKEN"
+    },
+    {
+      "id": "pypiToken@1",
+      "category": "secretCredential",
+      "coverage": "PyPI upload tokens",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "PYPI_TOKEN"
+    },
+    {
+      "id": "dockerToken@1",
+      "category": "secretCredential",
+      "coverage": "Docker Hub PAT candidates",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "DOCKER_TOKEN"
+    },
+    {
+      "id": "terraformToken@1",
+      "category": "secretCredential",
+      "coverage": "Terraform Cloud API token shape",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "TERRAFORM_TOKEN"
+    },
+    {
+      "id": "vercelToken@1",
+      "category": "secretCredential",
+      "coverage": "Prefixed Vercel access tokens",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "VERCEL_TOKEN"
+    },
+    {
+      "id": "cloudflareToken@1",
+      "category": "secretCredential",
+      "coverage": "Named Cloudflare API token assignments",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "CLOUDFLARE_TOKEN"
+    },
+    {
+      "id": "datadogKey@1",
+      "category": "secretCredential",
+      "coverage": "Named Datadog API key assignments",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "DATADOG_KEY"
+    },
+    {
+      "id": "sentryToken@1",
+      "category": "secretCredential",
+      "coverage": "Sentry user and organization token candidates",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "SENTRY_TOKEN"
+    },
+    {
+      "id": "databasePassword@1",
+      "category": "secretCredential",
+      "coverage": "Password portion of supported database URI userinfo",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "DATABASE_PASSWORD"
+    },
+    {
+      "id": "authorization@1",
+      "category": "secretCredential",
+      "coverage": "Basic or Bearer authorization header value",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "AUTHORIZATION"
+    },
+    {
+      "id": "jwt@1",
+      "category": "secretCredential",
+      "coverage": "Three nonempty JWT-shaped segments beginning with eyJ",
+      "algorithm": "credential",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "JWT"
+    },
+    {
+      "id": "labeledSecret@1",
+      "category": "secretCredential",
+      "coverage": "Single-line assignments, including passwords and provider secrets",
+      "algorithm": "assignment",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "LABELED_SECRET"
+    }
+  ],
+  "packs": [
+    {
+      "id": "baseline.supportedPiiAndSecrets@1",
+      "detectors": [
+        "paymentCard@1",
+        "iban@1",
+        "usSsn@1",
+        "githubPat@1",
+        "privateKey@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "identity.india@1",
+      "detectors": [
+        "indiaPan@1",
+        "indiaAadhaar@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "identity.unitedStates@1",
+      "detectors": [
+        "usSsn@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "identity.unitedKingdom@1",
+      "detectors": [
+        "ukNino@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "identity.canada@1",
+      "detectors": [
+        "canadaSin@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "identity.all@1",
+      "detectors": [],
+      "includes": [
+        "identity.india@1",
+        "identity.unitedStates@1",
+        "identity.unitedKingdom@1",
+        "identity.canada@1"
+      ]
+    },
+    {
+      "id": "financial.paymentCards@1",
+      "detectors": [
+        "paymentCard@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "financial.iban@1",
+      "detectors": [
+        "iban@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "financial.internationalBanking@1",
+      "detectors": [
+        "iban@1",
+        "ibanExtended@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "financial.usRouting@1",
+      "detectors": [
+        "usRoutingNumber@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "financial.all@1",
+      "detectors": [],
+      "includes": [
+        "financial.paymentCards@1",
+        "financial.internationalBanking@1",
+        "financial.usRouting@1"
+      ]
+    },
+    {
+      "id": "contact.email@1",
+      "detectors": [
+        "emailAddress@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.internationalPhone@1",
+      "detectors": [
+        "internationalPhone@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.all@1",
+      "detectors": [],
+      "includes": [
+        "contact.email@1",
+        "contact.internationalPhone@1"
+      ]
+    },
+    {
+      "id": "credentials.github@1",
+      "detectors": [
+        "githubPat@1",
+        "githubApp@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.gitlab@1",
+      "detectors": [
+        "gitlabToken@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.aws@1",
+      "detectors": [
+        "awsAccessKeyId@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.googleCloud@1",
+      "detectors": [
+        "googleApiKey@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.azure@1",
+      "detectors": [
+        "azureStorage@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.stripe@1",
+      "detectors": [
+        "stripeKey@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.aiServices@1",
+      "detectors": [
+        "openAiKey@1",
+        "anthropicKey@1",
+        "huggingFaceToken@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.communication@1",
+      "detectors": [
+        "slackToken@1",
+        "discordWebhook@1",
+        "twilioKeyId@1",
+        "sendgridKey@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.developerTools@1",
+      "detectors": [
+        "npmToken@1",
+        "pypiToken@1",
+        "dockerToken@1",
+        "terraformToken@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.infrastructure@1",
+      "detectors": [
+        "vercelToken@1",
+        "cloudflareToken@1",
+        "datadogKey@1",
+        "sentryToken@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.databases@1",
+      "detectors": [
+        "databasePassword@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.authorization@1",
+      "detectors": [
+        "authorization@1",
+        "jwt@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.privateKeys@1",
+      "detectors": [
+        "privateKey@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "credentials.all@1",
+      "detectors": [],
+      "includes": [
+        "credentials.github@1",
+        "credentials.gitlab@1",
+        "credentials.aws@1",
+        "credentials.googleCloud@1",
+        "credentials.azure@1",
+        "credentials.stripe@1",
+        "credentials.aiServices@1",
+        "credentials.communication@1",
+        "credentials.developerTools@1",
+        "credentials.infrastructure@1",
+        "credentials.databases@1",
+        "credentials.authorization@1",
+        "credentials.privateKeys@1"
+      ]
+    },
+    {
+      "id": "contextual.labeledSecrets@1",
+      "detectors": [
+        "labeledSecret@1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "privacy.extended@1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@1",
+        "identity.all@1",
+        "financial.all@1",
+        "contact.all@1",
+        "credentials.all@1"
+      ]
+    }
+  ]
+}

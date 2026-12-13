@@ -930,8 +930,12 @@ class GuardPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable {
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol GuardHostApi {
-  func createEngine(limits: GuardLimits?) async throws -> GuardCreated
+  func createEngine(limits: GuardLimits?, debugMode: Bool) async throws -> GuardCreated
   func validatePolicy(engineId: String, policy: GuardPolicy) async throws -> String
+  func compilePlan(engineId: String, document: String) async throws -> String
+  func describePlan(engineId: String, policyId: String) async throws -> String
+  func packCatalog(engineId: String) async throws -> String
+  func packReport(engineId: String, jobId: String) async throws -> String
   func captureText(engineId: String, utf16: [Int64]) async throws -> String
   func startText(engineId: String, snapshotId: String, policyId: String) async throws -> String
   func result(engineId: String, jobId: String) async throws -> GuardResult
@@ -955,9 +959,10 @@ class GuardHostApiSetup {
       createEngineChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let limitsArg: GuardLimits? = nilOrValue(args[0])
+        let debugModeArg = args[1] as! Bool
         Task { @MainActor in
           do {
-            let result = try await api.createEngine(limits: limitsArg)
+            let result = try await api.createEngine(limits: limitsArg, debugMode: debugModeArg)
             reply(wrapResult(result))
           } catch {
             reply(wrapError(error))
@@ -984,6 +989,77 @@ class GuardHostApiSetup {
       }
     } else {
       validatePolicyChannel.setMessageHandler(nil)
+    }
+    let compilePlanChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.compilePlan\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      compilePlanChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let documentArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.compilePlan(engineId: engineIdArg, document: documentArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      compilePlanChannel.setMessageHandler(nil)
+    }
+    let describePlanChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.describePlan\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      describePlanChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let policyIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.describePlan(engineId: engineIdArg, policyId: policyIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      describePlanChannel.setMessageHandler(nil)
+    }
+    let packCatalogChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.packCatalog\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      packCatalogChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.packCatalog(engineId: engineIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      packCatalogChannel.setMessageHandler(nil)
+    }
+    let packReportChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.packReport\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      packReportChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let jobIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.packReport(engineId: engineIdArg, jobId: jobIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      packReportChannel.setMessageHandler(nil)
     }
     let captureTextChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.captureText\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

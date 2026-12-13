@@ -244,7 +244,7 @@ impl Limits {
 /// conservatively expanded to extended grapheme boundaries. No matched text is copied.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Finding {
+pub struct Finding<D = Detector> {
     /// Inclusive original UTF-8 byte offset.
     pub start_utf8: u32,
     /// Exclusive original UTF-8 byte offset.
@@ -254,7 +254,7 @@ pub struct Finding {
     /// Exclusive original UTF-16 code-unit offset.
     pub end_utf16: u32,
     /// Selected detector kind.
-    pub detector: Detector,
+    pub detector: D,
     /// Caller-supplied rule identifier, echoed unchanged.
     pub rule_id: String,
     /// Fixed detector category; does not contain matched text.
@@ -282,11 +282,11 @@ pub enum CoverageState {
 /// Coverage for one selected rule, including content-free unavailability reasons.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Coverage {
+pub struct Coverage<D = Detector> {
     /// Caller-supplied rule identifier, echoed unchanged.
     pub rule_id: String,
     /// Selected detector kind.
-    pub detector: Detector,
+    pub detector: D,
     /// Whether unavailability must make overall required coverage incomplete.
     pub required: bool,
     /// Completion state of this rule.
@@ -301,7 +301,7 @@ pub struct Coverage {
 /// contain caller data; this record is not the aggregate-only diagnostics API.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct EvaluationResult {
+pub struct EvaluationResult<D = Detector> {
     /// Random content-independent evaluation identifier.
     pub evaluation_id: String,
     /// Random identifier binding this result to the captured immutable input.
@@ -315,9 +315,9 @@ pub struct EvaluationResult {
     /// Strongest decision after match and unavailability fallbacks.
     pub action: Action,
     /// Candidate metadata sorted by original byte range and rule identifier.
-    pub findings: Vec<Finding>,
+    pub findings: Vec<Finding<D>>,
     /// One entry per selected rule, in policy order.
-    pub coverage: Vec<Coverage>,
+    pub coverage: Vec<Coverage<D>>,
     /// Fixed content-free reason tokens; may repeat across rules.
     pub warnings: Vec<String>,
     /// Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
@@ -393,4 +393,65 @@ pub enum CancelAck {
     Requested,
     /// A terminal result or explicit release already won.
     AlreadyTerminal,
+}
+
+impl<D> EvaluationResult<D> {
+    /// The correction-first submission helper accepts only completed, clean checks.
+    pub fn can_submit(&self) -> bool {
+        self.status == Status::Complete
+            && self.action == Action::Allow
+            && self.warnings.is_empty()
+            && self.findings.is_empty()
+            && !self.coverage.is_empty()
+            && self
+                .coverage
+                .iter()
+                .all(|row| row.state == CoverageState::Completed)
+    }
+}
+
+impl EvaluationResult<String> {
+    pub(crate) fn legacy(self) -> Result<EvaluationResult, Error> {
+        use crate::packs::legacy_id;
+        Ok(EvaluationResult {
+            evaluation_id: self.evaluation_id,
+            snapshot_id: self.snapshot_id,
+            policy_id: self.policy_id,
+            policy_version: self.policy_version,
+            status: self.status,
+            action: self.action,
+            warnings: self.warnings,
+            elapsed_micros: self.elapsed_micros,
+            findings: self
+                .findings
+                .into_iter()
+                .map(|f| {
+                    Ok(Finding {
+                        start_utf8: f.start_utf8,
+                        end_utf8: f.end_utf8,
+                        start_utf16: f.start_utf16,
+                        end_utf16: f.end_utf16,
+                        detector: legacy_id(&f.detector)?,
+                        rule_id: f.rule_id,
+                        category: f.category,
+                        evidence: f.evidence,
+                    })
+                })
+                .collect::<Result<_, Error>>()?,
+            coverage: self
+                .coverage
+                .into_iter()
+                .map(|c| {
+                    Ok(Coverage {
+                        detector: legacy_id(&c.detector)?,
+                        rule_id: c.rule_id,
+                        required: c.required,
+                        state: c.state,
+                        processed_utf8_bytes: c.processed_utf8_bytes,
+                        reason: c.reason,
+                    })
+                })
+                .collect::<Result<_, Error>>()?,
+        })
+    }
 }

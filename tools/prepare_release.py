@@ -29,6 +29,11 @@ PUBLIC_DOCS = [
     "README.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
+    "llms.txt",
+    "docs/PACKS.md",
+    "docs/agents/SKILL.md",
+    "docs/agents/INTEGRATION.md",
+    "docs/agents/capabilities.json",
     "docs/ARCHITECTURE.md",
     "docs/COVERAGE.md",
     "docs/THIRD_PARTY.md",
@@ -63,7 +68,7 @@ def check_private_files(paths):
             not any(p in {".local", ".git", ".tools"} for p in path.parts),
             "Private publication input",
         )
-        if path.suffix.lower() in {".md", ".yaml", ".yml"}:
+        if path.suffix.lower() in {".md", ".yaml", ".yml"} or path.name == "llms.txt":
             text = path.read_text()
             require(
                 not any(p.search(text) for p in patterns),

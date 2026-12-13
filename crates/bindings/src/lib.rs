@@ -280,6 +280,14 @@ pub fn default_policy() -> Policy {
     }
 }
 
+/// Fixed, content-free developer notice, claimed once across native adapters.
+/// The host adapter must pass false outside debug builds. This never prints or
+/// opens a link; generated constructor hooks choose the host's logging sink.
+#[uniffi::export]
+pub fn take_developer_notice(debug_enabled: bool) -> Option<String> {
+    core::take_developer_notice(debug_enabled).map(str::to_owned)
+}
+
 /// A candidate span in the immutable original input. Ranges are half-open and
 /// conservatively expanded to extended grapheme boundaries. No matched text is copied.
 #[derive(Clone, uniffi::Record)]
@@ -465,7 +473,7 @@ impl TextSnapshot {
 /// It owns no snapshot text; dispose its language wrapper when no longer needed.
 #[derive(uniffi::Object)]
 pub struct ValidatedPolicy {
-    inner: Arc<core::ValidatedPolicy>,
+    inner: Arc<core::ExecutionPlan>,
 }
 /// Admitted evaluation. Dropping a language task does not guarantee cancellation;
 /// cancel explicitly, await terminal metadata, then release retained resources.
@@ -495,6 +503,14 @@ impl EvaluationHandle {
     pub async fn result(&self) -> Result<EvaluationResult, GuardError> {
         Ok(self.inner.completion().await?.into())
     }
+    /// A local v2 result with pinned IDs and per-rule provenance. Never log this string.
+    pub async fn pack_report(&self) -> Result<String, GuardError> {
+        Ok(self.inner.report_json().await?)
+    }
+    /// Correction-first handoff. Does not read or modify the artifact.
+    pub async fn can_submit(&self) -> Result<bool, GuardError> {
+        Ok(self.inner.report().await?.can_submit())
+    }
     /// Copies the artifact only for complete/redact. Returns ArtifactUnavailable
     /// otherwise, ReleasedReference after release, or Closed after shutdown starts.
     /// The returned host string is outside SDK zeroization and lifetime control.
@@ -519,7 +535,9 @@ impl GuardEngine {
     #[uniffi::constructor]
     pub fn new(limits: Option<Limits>) -> Result<Self, GuardError> {
         Ok(Self {
-            inner: core::GuardEngine::new(limits.map(Into::into).unwrap_or_default())?,
+            inner: core::GuardEngine::new_without_developer_notice(
+                limits.map(Into::into).unwrap_or_default(),
+            )?,
         })
     }
     /// Fixed supported checks and explicit IBAN subset; readable after shutdown.
@@ -531,8 +549,18 @@ impl GuardEngine {
     /// Labels/patterns/allowlists are caller data and are not diagnostic-safe.
     pub fn validate_policy(&self, policy: Policy) -> Result<Arc<ValidatedPolicy>, GuardError> {
         Ok(Arc::new(ValidatedPolicy {
-            inner: self.inner.validate_policy(policy.into())?,
+            inner: self.inner.validate_policy(policy.into())?.execution_plan(),
         }))
+    }
+    /// Compile a versioned, bounded local policy. No network or filesystem resolution.
+    pub fn compile_plan(&self, document: String) -> Result<Arc<ValidatedPolicy>, GuardError> {
+        Ok(Arc::new(ValidatedPolicy {
+            inner: self.inner.compile_plan(&document)?,
+        }))
+    }
+    /// Immutable public catalogue for this exact binary.
+    pub fn pack_catalog(&self) -> Result<String, GuardError> {
+        Ok(core::packs::catalog_json()?)
     }
     /// Checks UTF-8 encoding and the input byte budget, then captures a copy.
     /// Preflight InvalidEncoding/InputTooLarge can precede the Closed check.
@@ -562,7 +590,7 @@ impl GuardEngine {
         Ok(Arc::new(EvaluationHandle {
             inner: self
                 .inner
-                .start_text(&snapshot.inner, policy.inner.clone())?,
+                .start_plan(&snapshot.inner, policy.inner.clone())?,
         }))
     }
     /// Once polled, closes admission, cancels unfinished work, revokes artifact
@@ -585,5 +613,13 @@ impl GuardEngine {
             retained_snapshots: x.retained_snapshots,
             closing: x.closing,
         }
+    }
+}
+
+#[uniffi::export]
+impl ValidatedPolicy {
+    /// Includes caller-controlled rule and policy IDs. Not a diagnostic export.
+    pub fn describe_plan(&self) -> String {
+        self.inner.describe()
     }
 }

@@ -6,7 +6,7 @@ plugins { id("com.android.library"); id("maven-publish"); id("signing") }
 group = "io.github.dhruv1110"
 version = "0.1.0-beta.2"
 android {
-    sourceSets.getByName("main").java.srcDir("../shared/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.directories.add("../shared/src/main/kotlin")
     namespace = "io.github.dhruv1110.ondeviceguard"
     compileSdk = 36
     defaultConfig { minSdk = 24; consumerProguardFiles("consumer-rules.pro"); ndk { abiFilters += listOf("arm64-v8a", "x86_64") } }

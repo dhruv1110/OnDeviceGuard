@@ -2,6 +2,35 @@
 
 Pure Rust deterministic text checks with explicit per-rule coverage and redaction.
 
+## Guard a submission
+
+Choose explicit pack versions and reuse one session per workflow. In this example,
+`enqueue` receives the checked original only when the complete result is clean.
+A match returns `Ok(false)` and leaves the text for the user to correct. Keep the
+submission on hold on every error.
+
+```rust
+use ondevice_guard_core::{Error, GuardEngine, packs::ids};
+
+async fn submit_support(
+    engine: &GuardEngine, text: &str, enqueue: impl FnOnce(&str)
+) -> Result<bool, Error> {
+    let session = engine.text_session(&[ids::CONTACT_ALL_V1, ids::CREDENTIALS_ALL_V1])?;
+    Ok(session.submit(text, enqueue).await?.is_some())
+}
+```
+
+The engine owner must call `engine.close().await` on every exit path. For
+managed reports use `session.evaluate(text).await`. For explicit cancellation
+use `session.start(text)?`, await `job.report()` and release the job.
+See the [pack guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/PACKS.md).
+
+## Review a redacted copy
+
+This separate low-level example uses the original five checks. It returns a copy
+only for a completed redaction. For example, `Card 4111 1111 1111 1111` becomes
+`Card [REDACTED_PAYMENT_CARD]`. A clean input returns `None`.
+
 ```rust
 use ondevice_guard_core::{Action, Error, GuardEngine, Limits, Policy, Status};
 async fn redacted_copy(input: &str) -> Result<Option<String>, Error> {
@@ -35,7 +64,9 @@ coverage produces needsReview/block. Complete means the configured rules ran,
 not that all sensitive data was found. Spans are half-open original UTF-8/UTF-16
 ranges conservatively expanded to graphemes.
 
-Built-ins: Luhn card candidates, IBAN structures for AT/BE/CH/DE/DK/ES/FI/FR/GB/IE/IT/LU/NL/NO/PL/PT/SE,
+## Default coverage and limits
+
+The default policy covers Luhn card candidates, IBAN structures for AT/BE/CH/DE/DK/ES/FI/FR/GB/IE/IT/LU/NL/NO/PL/PT/SE,
 US SSN structures, selected GitHub PAT shapes and base64-shaped PEM private-key
 blocks. No issuance/credential validation. Custom Rust regex rules are supported.
 Email, names, addresses, phone numbers and arbitrary secrets are not covered by
@@ -49,8 +80,11 @@ persist. Runtime diagnostics contain aggregate metadata, not text or hashes. Res
 policy specifications echo caller-supplied policy/rule labels and can contain caller
 data; do not treat them as equivalent to diagnostics.
 
-The authored core modules are `types` (public contract and bounds), `detectors`
-(policy validation and candidate checks), `normalize` (detector views and indexed
+## Contributing
+
+The core modules are `types` (public contract and bounds), `detectors`
+(checksum and candidate primitives), `packs` (registry, policy compiler and
+scanners), `normalize` (detector views and indexed
 original offsets), and `engine` (admission, worker, cancellation, artifacts and
 shutdown). The bindings crate converts types and owns no detector or policy logic.
 Original grapheme/UTF-16 boundaries are indexed lazily once per evaluation when

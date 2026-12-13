@@ -46,7 +46,7 @@ class GuardBridgeLifecycleTest {
         withTimeout(10000) {
             val engine = FakeEngine(pendingShutdown = true)
             val bridge = GuardBridge({ engine }, { true })
-            val id = bridge.createEngine(null).engineId
+            val id = bridge.createEngine(null, false).engineId
             val first = async { bridge.close(id) }
             engine.shutdownEntered.await()
             val second = async { bridge.close(id) }
@@ -64,7 +64,7 @@ class GuardBridgeLifecycleTest {
         withTimeout(10000) {
             val engine = FakeEngine(pendingShutdown = true)
             val bridge = GuardBridge({ engine }, { true })
-            val id = bridge.createEngine(null).engineId
+            val id = bridge.createEngine(null, false).engineId
             val first = async { bridge.close(id) }
             engine.shutdownEntered.await()
             first.cancel()
@@ -84,8 +84,8 @@ class GuardBridgeLifecycleTest {
             val secondEngine = FakeEngine()
             val engines = ArrayDeque(listOf(firstEngine, secondEngine))
             val bridge = GuardBridge({ engines.removeFirst() }, { true })
-            val firstId = bridge.createEngine(null).engineId
-            bridge.createEngine(null)
+            val firstId = bridge.createEngine(null, false).engineId
+            bridge.createEngine(null, false)
             val close = async { bridge.close(firstId) }
             firstEngine.shutdownEntered.await()
             val detach = bridge.detach()
@@ -97,13 +97,13 @@ class GuardBridgeLifecycleTest {
                 assertEquals(1, engine.shutdowns.get())
                 assertEquals(1, engine.destructions.get())
             }
-            val error = assertFailsWith<FlutterError> { bridge.createEngine(null) }
+            val error = assertFailsWith<FlutterError> { bridge.createEngine(null, false) }
             assertEquals("Closed", error.code)
 
             // Plugin reattachment constructs a new bridge, with a live teardown scope.
             val reattachedEngine = FakeEngine()
             val reattached = GuardBridge({ reattachedEngine }, { true })
-            reattached.createEngine(null)
+            reattached.createEngine(null, false)
             reattached.detach().join()
             assertEquals(1, reattachedEngine.destructions.get())
         }
@@ -112,11 +112,11 @@ class GuardBridgeLifecycleTest {
     @Test fun completedCloseRestoresEngineCapacity() = runBlocking {
         withTimeout(10000) {
             val bridge = GuardBridge({ FakeEngine() }, { true })
-            val ids = List(4) { bridge.createEngine(null).engineId }
-            val error = assertFailsWith<FlutterError> { bridge.createEngine(null) }
+            val ids = List(4) { bridge.createEngine(null, false).engineId }
+            val error = assertFailsWith<FlutterError> { bridge.createEngine(null, false) }
             assertEquals("ResourceLimit", error.code)
             bridge.close(ids.first())
-            bridge.createEngine(null)
+            bridge.createEngine(null, false)
             bridge.detach().join()
         }
     }
@@ -124,7 +124,7 @@ class GuardBridgeLifecycleTest {
     @Test fun partialCreationFailureDisposesTheEngineAndPreservesItsCode() = runBlocking {
         val engine = FakeEngine(capabilityFailure = GuardException.InvalidConfiguration())
         val bridge = GuardBridge({ engine }, { true })
-        val error = assertFailsWith<FlutterError> { bridge.createEngine(null) }
+        val error = assertFailsWith<FlutterError> { bridge.createEngine(null, false) }
         assertEquals("InvalidConfiguration", error.code)
         assertEquals(1, engine.shutdowns.get())
         assertEquals(1, engine.destructions.get())
@@ -134,7 +134,7 @@ class GuardBridgeLifecycleTest {
     @Test fun shutdownFailureStillDisposesAndReportsTheOriginalCode() = runBlocking {
         val engine = FakeEngine(shutdownFailure = GuardException.Closed())
         val bridge = GuardBridge({ engine }, { true })
-        val id = bridge.createEngine(null).engineId
+        val id = bridge.createEngine(null, false).engineId
         val error = assertFailsWith<FlutterError> { bridge.close(id) }
         assertEquals("Closed", error.code)
         assertEquals(1, engine.destructions.get())

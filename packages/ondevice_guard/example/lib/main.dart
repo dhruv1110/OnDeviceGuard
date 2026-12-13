@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:ondevice_guard/ondevice_guard.dart';
+import 'guarded_form.dart';
 
 void main() => runApp(const MyApp());
 
@@ -123,7 +124,18 @@ class _GuardDemoState extends State<GuardDemo> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('OnDeviceGuard · local text check')),
+    appBar: AppBar(
+      title: const Text('OnDeviceGuard · local text check'),
+      actions: [
+        IconButton(
+          tooltip: 'Try guarded form',
+          icon: const Icon(Icons.edit_note),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const GuardedFormDemo()),
+          ),
+        ),
+      ],
+    ),
     body: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(

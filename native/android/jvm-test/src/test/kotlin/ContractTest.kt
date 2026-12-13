@@ -34,3 +34,40 @@ class ContractTest {
     }
     @Test fun malformedEncoding() = runBlocking { val e=GuardEngine(null);assertFails { e.captureUtf16(listOf(0xd800u.toUShort())) }; e.shutdown();e.destroy() }
 }
+
+class PackContractTest {
+    @Test fun versionedPackCorpus() = runBlocking {
+        val data = java.io.File(System.getProperty("guard.packCorpus")).readText()
+        val corpus = org.json.JSONObject(data).getJSONArray("cases")
+        val engine = GuardEngine(null)
+        try {
+            for (i in 0 until corpus.length()) {
+                val c = corpus.getJSONObject(i)
+                val id = c.getString("id")
+                engine.textSession(c.getString("pack")).use { session ->
+                    val job = session.start(c.getString("text"))
+                    try {
+                        val report = org.json.JSONObject(job.packReport())
+                        assertEquals(c.getString("status"), report.getString("status"), id)
+                        assertEquals(c.getString("action"), report.getString("action"), id)
+                        assertEquals(c.getString("action") == "allow", report.getBoolean("canSubmit"), id)
+                        val findings = report.getJSONArray("findings")
+                        val expected = c.getJSONArray("detectors")
+                        assertEquals(expected.length(), findings.length(), id)
+                        for (j in 0 until findings.length()) {
+                            assertEquals(expected.getString(j), findings.getJSONObject(j).getString("detector"), id)
+                        }
+                        if (c.isNull("redacted")) assertFails { job.readRedactedText() }
+                        else assertEquals(c.getString("redacted"), job.readRedactedText(), id)
+                    } finally {
+                        job.release()
+                        job.destroy()
+                    }
+                }
+            }
+        } finally {
+            engine.shutdown()
+            engine.destroy()
+        }
+    }
+}

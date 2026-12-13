@@ -976,8 +976,12 @@ private open class GuardPigeonCodec : StandardMessageCodec() {
 
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface GuardHostApi {
-  suspend fun createEngine(limits: GuardLimits?): GuardCreated
+  suspend fun createEngine(limits: GuardLimits?, debugMode: Boolean): GuardCreated
   suspend fun validatePolicy(engineId: String, policy: GuardPolicy): String
+  suspend fun compilePlan(engineId: String, document: String): String
+  suspend fun describePlan(engineId: String, policyId: String): String
+  suspend fun packCatalog(engineId: String): String
+  suspend fun packReport(engineId: String, jobId: String): String
   suspend fun captureText(engineId: String, utf16: List<Long>): String
   suspend fun startText(engineId: String, snapshotId: String, policyId: String): String
   suspend fun result(engineId: String, jobId: String): GuardResult
@@ -1004,9 +1008,10 @@ interface GuardHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val limitsArg = args[0] as GuardLimits?
+            val debugModeArg = args[1] as Boolean
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.createEngine(limitsArg))
+                listOf(api.createEngine(limitsArg, debugModeArg))
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }
@@ -1027,6 +1032,85 @@ interface GuardHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.validatePolicy(engineIdArg, policyArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.compilePlan$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val documentArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.compilePlan(engineIdArg, documentArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.describePlan$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val policyIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.describePlan(engineIdArg, policyIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.packCatalog$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.packCatalog(engineIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.packReport$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val jobIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.packReport(engineIdArg, jobIdArg))
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }

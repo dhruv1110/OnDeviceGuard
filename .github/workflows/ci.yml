@@ -46,6 +46,7 @@ jobs:
           .tools/python-quality/bin/python -m ruff format --check tools
           python3 tools/check_workflows.py
           python3 tools/check_sources.py
+          python3 tools/pack_catalog.py --check
           tools/cargo.sh fmt --all -- --check
           tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
           tools/cargo.sh test --workspace --locked

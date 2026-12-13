@@ -4,9 +4,9 @@ version = "1.0-SNAPSHOT"
 buildscript {
     val kotlinVersion = "2.3.20"
     repositories {
+        System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
         google()
         mavenCentral()
-        System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
     }
 
     dependencies {
@@ -17,9 +17,9 @@ buildscript {
 
 allprojects {
     repositories {
+        System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
         google()
         mavenCentral()
-        System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
     }
 }
 

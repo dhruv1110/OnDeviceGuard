@@ -5,6 +5,7 @@ import io.github.dhruv1110.ondevice_guard.lifecycle.OwnedEvaluation
 import io.github.dhruv1110.ondeviceguard.GuardEngine
 import io.github.dhruv1110.ondeviceguard.GuardException
 import io.github.dhruv1110.ondeviceguard.Limits
+import io.github.dhruv1110.ondeviceguard.OnDeviceGuardDeveloperNotice
 import io.github.dhruv1110.ondeviceguard.TextSnapshot
 import io.github.dhruv1110.ondeviceguard.ValidatedPolicy
 import kotlinx.coroutines.CancellationException
@@ -48,7 +49,7 @@ private class Session(val engine: GuardEngine) {
 
 /** Owns transport references only; validation, decisions and worker shutdown stay in Rust. */
 internal class GuardBridge(
-    private val engineFactory: (Limits?) -> GuardEngine = { GuardEngine(it) },
+    private val engineFactory: (Limits?) -> GuardEngine = { GuardEngine(it, showDeveloperNotice = false) },
     private val supports64Bit: () -> Boolean = { android.os.Process.is64Bit() },
 ) : GuardHostApi {
     private val mutex = Mutex()
@@ -83,7 +84,7 @@ internal class GuardBridge(
         }
     }
 
-    override suspend fun createEngine(limits: GuardLimits?): GuardCreated = safe {
+    override suspend fun createEngine(limits: GuardLimits?, debugMode: Boolean): GuardCreated = safe {
         mutex.withLock {
             if (detached) error("Closed")
             if (!supports64Bit()) error("UnsupportedCapability")
@@ -94,6 +95,7 @@ internal class GuardBridge(
                 val id = UUID.randomUUID().toString()
                 val created = GuardCreated(id, engine.capabilities().toFlutter())
                 sessions[id] = session
+                OnDeviceGuardDeveloperNotice.showIfDebug(debugMode)
                 created
             } catch (exception: Throwable) {
                 withContext(NonCancellable) {
@@ -122,6 +124,34 @@ internal class GuardBridge(
             val id = UUID.randomUUID().toString()
             session.policies[id] = validated
             id
+        }
+    }
+
+    override suspend fun compilePlan(engineId: String, document: String): String = safe {
+        access(engineId) { session ->
+            if (session.policies.size >= 64 || document.length > 524288) error("ResourceLimit")
+            val id = UUID.randomUUID().toString()
+            session.policies[id] = session.engine.compilePlan(document)
+            id
+        }
+    }
+
+    override suspend fun describePlan(engineId: String, policyId: String): String = safe {
+        access(engineId) { it.policies[policyId]?.describePlan() ?: error("InvalidReference") }
+    }
+
+    override suspend fun packCatalog(engineId: String): String = safe {
+        access(engineId) { it.engine.packCatalog() }
+    }
+
+    override suspend fun packReport(engineId: String, jobId: String): String = safe {
+        val lease = access(engineId) {
+            it.jobs[jobId]?.acquireResult() ?: error("ReleasedReference")
+        }
+        try {
+            lease.packReport()
+        } finally {
+            lease.close()
         }
     }
 

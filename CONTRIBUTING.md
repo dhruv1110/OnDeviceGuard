@@ -18,6 +18,7 @@ python3 tools/check_sources.py
 tools/cargo.sh fmt --all -- --check
 tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
 tools/cargo.sh test --workspace --locked
+tools/cargo.sh test --release -p ondevice-guard-core --test developer_notice --locked
 python3 -m unittest discover -s tools -p 'test_*.py'
 ```
 
@@ -186,6 +187,7 @@ tools/cargo.sh test --workspace --locked
 tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
 python3 tools/build_native.py all
 swift test
+swift test -c release
 native/android/gradlew -p native/android :jvm-test:test --no-daemon
 python3 tools/stage_maven.py
 python3 tools/check_sources.py --artifacts
@@ -229,6 +231,22 @@ Passing static checks does not replace execution on a 16 KB Android device.
 The standalone publication verifier defaults to physical-device qualification;
 CD explicitly selects the hosted profile. Neither source tests nor preparation
 commands establish physical-device qualification.
+
+## Adding an official pack
+
+For a composition of existing checks, run a command such as
+`python3 tools/create_pack.py support.contact@1 --include contact.all@1 --detector indiaPan@1`.
+For a new pattern, add its pinned descriptor and membership to
+`crates/engine/src/packs/catalog.json`. New validation algorithms belong in the Rust
+scanner modules. Leave the scheduler, v1 enums and platform bindings unchanged for
+catalogue-only additions. App packs need no SDK tooling.
+
+Review limits, coverage, original offsets and positive and negative synthetic cases.
+Keep every published ID unchanged. Give changed detectors and all updated containing
+packs new revisions. After review, run `python3 tools/pack_catalog.py --record-new`
+and `python3 tools/pack_catalog.py --check`. The first command appends new revision
+hashes and regenerates inventory, constants and packaged guides. Never rewrite older
+hashes to make a check pass. Verify both contract versions through the relevant lanes.
 
 ## Changes and review
 

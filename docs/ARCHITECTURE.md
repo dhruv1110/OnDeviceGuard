@@ -28,7 +28,10 @@ contain a subset of those files; archive readers can use the
 - [`crates/engine/src/engine.rs`](../crates/engine/src/engine.rs): bounded worker/queue,
   snapshots, evaluation handles, completion/cancellation, retained artifacts and shutdown.
 - [`crates/engine/src/detectors.rs`](../crates/engine/src/detectors.rs): built-in candidate
-  checks, custom regex validation and policy evaluation.
+  primitives, common checksum routines and fixed failure vocabulary.
+- [Pack registry](../crates/engine/src/packs/catalog.json), [plan compiler](../crates/engine/src/packs/compiler.rs),
+  [scanning](../crates/engine/src/packs/scan.rs) and [candidate validation](../crates/engine/src/packs/regional.rs)
+  implement the local versioned policy API. The original enum facade projects the same execution plan into v1 types.
 - [`crates/engine/src/normalize.rs`](../crates/engine/src/normalize.rs): normalized views
   and original UTF-8/UTF-16/grapheme span mapping.
 - [`crates/engine/src/types.rs`](../crates/engine/src/types.rs): public policy, result,
@@ -75,7 +78,33 @@ Android coalesces concurrent close calls. Swift uses its actor/ARC ownership mod
 invokes idempotent Rust shutdown for each admitted close. Both bridges drain sessions on
 detach and await worker shutdown. Caller-owned string copies remain outside this lifecycle.
 
+## Compiling a policy
+
+The embedded registry supplies exact IDs, candidate algorithms, input views, labels and evidence.
+Rust resolves mandatory packs first, then selected dependencies in declared order. Identical
+rules collapse. Incompatible IDs, unused definitions and cycles are errors. Profiles can
+change actions or omit optional selections. They cannot weaken a mandatory rule.
+The coordinator constructs one identifier view if needed and one lazy original offset index.
+A bounded regex set can skip impossible original-text patterns. Failure to construct the
+optimization runs all individual scanners. Equivalent checks reuse ranges, preserving
+per-rule decisions, quotas and coverage. A single sink maps original spans and enforces
+allowlists. The existing worker, deadlines, artifact gating and close path serve both APIs.
+
+For v2 use `report` or native `packReport` with versioned IDs. The original `completion` and
+native `result` methods reject v2 plans. Wire documents and reports are private. Versioned
+catalog metadata excludes patterns and app configuration. The Flutter service keeps a bounded
+per-engine cache and schedules fresh checks on immutable values. Field declarations and
+editor lifetimes belong to Flutter. The Rust report owns the submission decision.
+
 ## Generated and copied files
+
+`python3 tools/pack_catalog.py` derives pinned constants in Rust, Swift, Kotlin and Dart,
+the public inventory and Flutter documentation from the SDK catalogue and guides.
+Use `--check` in source validation. The version locks in `fixtures/pack-revisions.json`
+cover registration data. Changes to algorithm code also require review for semantic drift.
+`fixtures/contract-v2.json` and its separate SHA-256 file cover opt-in examples.
+The original v1 corpus and its copies remain independent.
+
 
 UniFFI **0.33.0** produces `generated/OnDeviceGuard.swift`, `OnDeviceGuardFFI.h`,
 `OnDeviceGuardFFI.modulemap` and `generated/io/**/ondevice_guard.kt` from the compiled Rust
@@ -104,6 +133,34 @@ git diff -- lib/src/guard.g.dart android/src/main/kotlin/io/github/dhruv1110/ond
 The generated files preserve generator formatting and enum order. Change the authored schema
 and adapters together, regenerate, then inspect the outputs; a cosmetic reordering can change
 wire meaning. `.gitattributes` identifies generated files for review.
+
+### Debug developer notice
+
+`crates/engine/src/developer_notice.rs` owns the fixed message and an atomic process-local
+claim shared by Rust, UniFFI and the Flutter adapters. Rust prints to stderr after the first
+successful engine creation with `debug_assertions`; the standard release profile is silent.
+The bindings facade uses a silent core constructor, so a Rust development binary cannot
+accidentally print in a release Swift/Kotlin host.
+
+`tools/binding_notice_hooks.py` applies checked constructor hooks **as part of** the pinned
+UniFFI generation command above. Do not hand-edit those generated hooks. Swift uses `#if DEBUG`
+and stdout. Maven's `DeveloperNoticeProvider` configures the consuming Android application's
+`FLAG_DEBUGGABLE` and Logcat sink, without loading Rust or printing at process startup. The
+generated Kotlin constructor prints only after successful engine creation. The library AAR's
+own build type does not determine host mode. If the provider is removed or does not run in a
+secondary Android process, notice output defaults to disabled.
+
+Flutter passes `kDebugMode` over Pigeon and suppresses the ordinary native constructor
+notice. iOS uses this Dart flag rather than relying on CocoaPods' Swift compilation flags.
+Its adapters then request the same native claim only in debug mode, leaving profile
+and release builds silent. Native claim state survives Dart isolate restarts and engine
+reattachment; it is never reset at engine shutdown. Multiple separately loaded copies of the
+SDK have independent native state. The notice never incorporates input, policy or result
+data, writes persistent state, sends a request, or automatically opens the linked URLs.
+
+The explicit local Maven staging override takes precedence over Maven Central in the
+Flutter plugin and example. Consumer checks must compile against the rebuilt candidate,
+not an older published AAR with the same development version.
 
 Other copies have explicit owners:
 

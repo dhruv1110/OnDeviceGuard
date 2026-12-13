@@ -30,20 +30,18 @@ def check_sources(root=ROOT, *, artifacts=False):
         not any(".local" in pathlib.PurePosixPath(name).parts for name in tracked),
         "Private local files must not be tracked.",
     )
-    fixture = root / "fixtures/contract-v1.json"
-    require(
-        hashlib.sha256(fixture.read_bytes()).hexdigest()
-        == (root / "fixtures/contract-v1.sha256").read_text().split()[0],
-        "Locked corpus hash changed; review and version the corpus.",
-    )
-    for relative in [
-        "packages/ondevice_guard/example/assets/contract-v1.json",
-        "crates/engine/tests/data/contract-v1.json",
-    ]:
+    for version in ("v1", "v2"):
+        fixture = root / f"fixtures/contract-{version}.json"
         require(
-            fixture.read_bytes() == (root / relative).read_bytes(),
-            "Corpus copy drifted: " + relative,
+            hashlib.sha256(fixture.read_bytes()).hexdigest()
+            == fixture.with_suffix(".sha256").read_text().split()[0],
+            "Locked corpus hash changed; review and version the corpus.",
         )
+        for folder in ["packages/ondevice_guard/example/assets", "crates/engine/tests/data"]:
+            require(
+                fixture.read_bytes() == (root / folder / fixture.name).read_bytes(),
+                "Corpus copy drifted: " + folder + "/" + fixture.name,
+            )
     require(
         (root / "generated/PrivacyInfo.xcprivacy").read_bytes()
         == (

@@ -9,6 +9,7 @@ import plistlib
 import shutil
 import subprocess
 
+from binding_notice_hooks import apply_constructor_hooks
 from release_common import sha256, source_fingerprint
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -70,6 +71,7 @@ def bindings():
         "--metadata-no-deps",
         "--no-format",
     )
+    apply_constructor_hooks(ROOT / "generated")
 
 
 def apple():

@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondevice_guard/ondevice_guard.dart';
@@ -8,22 +12,22 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final calls = <String>[];
-  void respond(String method, Object? Function(Object? args) fn) {
+  void respond(String method, FutureOr<Object?> Function(Object? args) fn) {
     final channel = BasicMessageChannel<Object?>(
       'dev.flutter.pigeon.ondevice_guard.GuardHostApi.$method',
       GuardHostApi.pigeonChannelCodec,
     );
     messenger.setMockDecodedMessageHandler<Object?>(channel, (args) async {
       calls.add(method);
-      return [fn(args)];
+      return [await fn(args)];
     });
   }
 
   setUp(() {
     calls.clear();
-    respond(
-      'createEngine',
-      (_) => GuardCreated(
+    respond('createEngine', (args) {
+      expect((args as List)[1], kDebugMode);
+      return GuardCreated(
         engineId: 'engine',
         capabilities: GuardCapabilities(
           schemaVersion: 1,
@@ -36,8 +40,8 @@ void main() {
           images: false,
           streaming: false,
         ),
-      ),
-    );
+      );
+    });
     respond('captureText', (args) {
       expect((args as List)[1], '😀 test'.codeUnits);
       return 'snapshot';
@@ -69,6 +73,125 @@ void main() {
       respond(method, (_) => null);
     }
   });
+  String report({String action = 'allow', String job = 'job'}) => jsonEncode({
+    'schemaVersion': 2,
+    'evaluationId': job,
+    'snapshotId': 'snapshot',
+    'status': 'complete',
+    'action': action,
+    'canSubmit': action == 'allow',
+    'warnings': [],
+    'findings': [],
+    'coverage': [
+      {'state': 'completed'},
+    ],
+    'packs': ['contact.all@1'],
+  });
+
+  test(
+    'Named sends share plans, release each check and hold redactions',
+    () async {
+      respond('compilePlan', (args) {
+        final doc = jsonDecode((args as List)[1] as String);
+        expect(doc['mandatory'], ['identity.india@1']);
+        expect(doc['packs'], ['contact.all@1']);
+        return 'p';
+      });
+      respond('captureText', (_) => 'snapshot');
+      respond('packReport', (_) => report());
+      final service = await GuardService.create(
+        config: GuardConfig(
+          profiles: {
+            'post': GuardPlan.compose([GuardPacks.contact.all.v1]),
+          },
+          mandatoryPacks: [GuardPacks.identity.india.v1],
+        ),
+      );
+      final sent = <String>[];
+      final send = service.protect(sent.add, profile: 'post');
+      expect(await send('first'), isTrue);
+      respond('packReport', (_) => report(action: 'redact'));
+      expect(await send('second'), isFalse);
+      expect(sent, ['first']);
+      expect(calls.where((name) => name == 'compilePlan'), hasLength(1));
+      expect(calls.where((name) => name == 'releaseJob'), hasLength(2));
+      expect(calls, isNot(contains('readRedactedText')));
+      respond('packReport', (_) => report(job: 'stale'));
+      await expectLater(send('third'), throwsA(isA<PlatformException>()));
+      expect(sent, ['first']);
+      await service.close();
+      expect(calls.sublist(calls.length - 2), ['releasePolicy', 'close']);
+    },
+  );
+
+  testWidgets(
+    'Declared fields inherit the form profile and hold edits during submission',
+    (tester) async {
+      final pending = Completer<String>();
+      respond('captureText', (_) => 'snapshot');
+      respond('compilePlan', (_) => 'p');
+      respond('packReport', (_) => pending.future);
+      respond('cancel', (_) => GuardCancelAck.alreadyTerminal);
+      final subject = TextEditingController(text: 'original');
+      late GuardFormController form;
+      final sent = <Map<String, String>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GuardScope(
+              config: GuardConfig(
+                profiles: {
+                  'post': GuardPlan.compose([GuardPacks.contact.all.v1]),
+                },
+              ),
+              child: GuardForm(
+                defaultProfile: 'post',
+                expectedFields: const {'subject', 'message'},
+                builder: (context, value) {
+                  form = value;
+                  return Column(
+                    children: [
+                      TextField(controller: subject).guarded(name: 'subject'),
+                      const GuardedTextFormField(
+                        name: 'message',
+                        initialValue: 'body',
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, isNot(contains('captureText')));
+      final first = form.submit(onReady: sent.add);
+      await tester.pump();
+      expect(await form.submit(onReady: sent.add), isFalse);
+      subject.text = 'changed';
+      pending.complete(report());
+      await tester.pumpAndSettle();
+      expect(await first, isFalse);
+      expect(sent, isEmpty);
+      respond('packReport', (_) => report(action: 'redact'));
+      final held = form.submit(onReady: sent.add);
+      await tester.pumpAndSettle();
+      expect(await held, isFalse);
+      expect(subject.text, 'changed');
+      expect(sent, isEmpty);
+      subject.text = 'revised';
+      respond('packReport', (_) => report());
+      final approved = form.submit(onReady: sent.add);
+      await tester.pumpAndSettle();
+      expect(await approved, isTrue);
+      expect(sent.single, {'subject': 'revised', 'message': 'body'});
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      subject.dispose();
+    },
+  );
+
   test('Typed lifecycle caches completion and cleanup', () async {
     final g = await OnDeviceGuard.create();
     final s = await g.captureText('😀 test');

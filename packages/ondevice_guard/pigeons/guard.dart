@@ -189,9 +189,17 @@ class GuardCreated {
 @HostApi()
 abstract class GuardHostApi {
   @async
-  GuardCreated createEngine(GuardLimits? limits);
+  GuardCreated createEngine(GuardLimits? limits, bool debugMode);
   @async
   String validatePolicy(String engineId, GuardPolicy policy);
+  @async
+  String compilePlan(String engineId, String document);
+  @async
+  String describePlan(String engineId, String policyId);
+  @async
+  String packCatalog(String engineId);
+  @async
+  String packReport(String engineId, String jobId);
   @async
   String captureText(String engineId, List<int> utf16);
   @async
