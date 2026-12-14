@@ -19,7 +19,7 @@ Decision: complete / redact
 Your app calls the SDK before sending or saving text and uses the evaluated copy.
 OnDeviceGuard does not intercept your app's networking or storage.
 
-**Published SDK: [0.1.0-beta.2](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.2).**
+**Published SDK: [0.1.0-beta.3](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.3).**
 Use it for integration evaluation; production accuracy and physical-device
 qualification require separate evidence. See [qualification](docs/QUALIFICATION.md).
 
@@ -77,7 +77,7 @@ queued jobs and a one-second cooperative deadline including queue wait.
 
 ## Adopt the SDK
 
-SDK version: **0.1.0-beta.2**. The published Flutter package, Maven artifact and Swift release
+SDK version: **0.1.0-beta.3**. The published Flutter package, Maven artifact and Swift release
 use prebuilt native binaries; consumer builds do not invoke Rust. Keep package
 and native artifact versions aligned. Use the [local build path](#run-locally)
 when developing this checkout.
@@ -92,7 +92,7 @@ macOS arm64 native slice is used for tests. The validated producer uses Flutter
 From your Flutter app:
 
 ```sh
-flutter pub add ondevice_guard:0.1.0-beta.2
+flutter pub add ondevice_guard:0.1.0-beta.3
 ```
 
 In `android/app/build.gradle.kts`, merge these settings into the existing block:
@@ -166,7 +166,7 @@ select the exact SDK version listed above, and link the `OnDeviceGuard` product.
 For a `Package.swift` dependency:
 
 ```swift
-.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "0.1.0-beta.2")
+.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "0.1.0-beta.3")
 ```
 
 Import `OnDeviceGuard`. The flow is `GuardEngine(limits: nil)` →
@@ -183,7 +183,7 @@ and ABI settings above, and add:
 
 ```kotlin
 dependencies {
-    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.2")
+    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.3")
 }
 ```
 

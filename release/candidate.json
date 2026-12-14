@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "version": "0.1.0-beta.2",
-  "branch": "codex/release/0.1.0-beta.2",
-  "baseCommit": "d8a74daa5740b191d6a2e11fb006370446924e12",
-  "preparationRunId": "48097591304",
-  "releaseType": "exact",
-  "exact": "0.1.0-beta.2",
-  "dryRun": false,
-  "createdAt": "2026-12-08T16:07:37.924715+00:00",
-  "releaseNotes": "- Stage Flutter publication outside ignored Git checkout paths (31e2d81)\n- Keep CD validation independent of the candidate version (1007e09)\n- Resolve draft releases explicitly and reject conflicting publication state (3210b49)\n- Anchor published packages to immutable qualified tag metadata (2d63cd3)\n- Harden synchronized versioning and hosted publication evidence (a2cb346)\n- Pin candidate CI verification and patch serde_json security advisories (c691869)\n- Add hosted SDK release and publication workflows (4492bc3)\n- Prevent Android qualification app kills during emulator cold start (ea6d2dd)"
+  "version": "0.1.0-beta.3",
+  "branch": "codex/release/0.1.0-beta.3-dry-run-49196548324",
+  "baseCommit": "f68246346cd03781fc59ce70d8064d283247e013",
+  "preparationRunId": "49196548324",
+  "releaseType": "next-beta",
+  "exact": "",
+  "dryRun": true,
+  "createdAt": "2026-12-14T02:10:23.209238+00:00",
+  "releaseNotes": "- docs: add ADR-001 streaming holdback and ADR-002 local LLM escalation specs (f682463)\n- Bound iOS privacy probe waits and report the failing stage (e6716c7)\n- Update Serde, serde_core and serde_derive to 1.0.230 (21b7db8)\n- Add pinned policy packs, managed text sessions and guarded Flutter forms (a8a71d7)\n- Clarify qualification attempt checks and the bootstrap stop (efeb2c2)\n- docs: clarify SDK adoption and local development (bee7b8d)\n- Separate Swift consumer compilation from runtime verification (eebee47)\n- Initialize Flutter before reading machine version metadata (52b34e0)\n- Isolate published Rust consumers from the producer workspace (d682fd4)\n- Recover beta.2 Flutter bootstrap verification with explicit evidence (1219020)"
 }

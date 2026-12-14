@@ -1,8 +1,8 @@
 // swift-tools-version: 5.9
 import PackageDescription
 import Foundation
-let releaseVersion = "0.1.0-beta.2"
-let releaseChecksum = "b87dce57fc8d970a3d6e755b64d82e3fc4773fa56f02c83dc6051572adc6706b"
+let releaseVersion = "0.1.0-beta.3"
+let releaseChecksum = "12ae477289b78977aa9dbeab26671e7896f6ae8b918982d95a8cc485ae21ef4d"
 let localArtifact = "artifacts/apple/OnDeviceGuardFFI.xcframework"
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let languageExcludes = FileManager.default.fileExists(atPath: root.appendingPathComponent("generated/io").path) ? ["io"] : []
