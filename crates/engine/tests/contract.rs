@@ -674,13 +674,14 @@ fn text_session_redact_and_submit_async_preserve_fail_closed_contract() {
     let held = wait(session.submit_async("demo@example.invalid", |_| async { "sent" })).unwrap();
     assert!(held.is_none());
 
+    wait(engine.close());
+
     let diag = engine.diagnostics();
     assert_eq!(diag.schema_version, 2);
-    assert!(diag.completed_evaluations >= 4);
+    assert_eq!(diag.completed_evaluations, 4);
     assert_eq!(diag.unreleased_jobs, 0);
     assert_eq!(diag.queued_jobs, 0);
-
-    wait(engine.close());
+    assert!(diag.closing);
 }
 
 #[test]

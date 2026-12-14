@@ -400,22 +400,24 @@ class _GuardFormState extends State<GuardForm> {
         builder: (context) {
           final body = widget.builder(context, form);
           if (!widget.showFormError) return body;
+          Widget? errorWidget;
+          final formError = form.error;
+          if (formError != null) {
+            errorWidget = widget.formErrorBuilder?.call(context, formError);
+            errorWidget ??= Padding(
+              padding: const EdgeInsetsDirectional.only(top: 8),
+              child: Text(
+                formError,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            );
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Flexible(fit: FlexFit.loose, child: body),
-              if (form.error != null)
-                widget.formErrorBuilder?.call(context, form.error!) ??
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(top: 8),
-                      child: Text(
-                        form.error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
+              if (errorWidget != null) errorWidget,
             ],
           );
         },
@@ -1069,6 +1071,33 @@ class _GuardBindingState extends State<_GuardBinding> {
   Widget build(BuildContext context) {
     final form = _form!;
     final listenable = form._fieldNotifier(_name);
+    final Widget content;
+    if (!widget.showInlineError) {
+      content = widget.child;
+    } else {
+      content = ValueListenableBuilder<int>(
+        valueListenable: listenable,
+        builder: (context, _, child) {
+          final error = form.errorFor(_name);
+          if (error == null) return child!;
+          final report = form.reportFor(_name);
+          var inline = widget.errorBuilder?.call(context, error, report);
+          inline ??= Padding(
+            padding: const EdgeInsetsDirectional.only(top: 6, start: 12),
+            child: Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          );
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [child!, inline],
+          );
+        },
+        child: widget.child,
+      );
+    }
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -1077,37 +1106,7 @@ class _GuardBindingState extends State<_GuardBinding> {
           form._entries[_name]?.blur();
         }
       },
-      child: !widget.showInlineError
-          ? widget.child
-          : ValueListenableBuilder<int>(
-              valueListenable: listenable,
-              builder: (context, _, child) {
-                final error = form.errorFor(_name);
-                if (error == null) return child!;
-                final report = form.reportFor(_name);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    child!,
-                    widget.errorBuilder?.call(context, error, report) ??
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            top: 6,
-                            start: 12,
-                          ),
-                          child: Text(
-                            error,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                  ],
-                );
-              },
-              child: widget.child,
-            ),
+      child: content,
     );
   }
 }
@@ -1234,13 +1233,16 @@ class _GuardedTextFormFieldState extends State<GuardedTextFormField> {
       autovalidateMode: widget.autovalidateMode,
     );
 
-    final fieldWidget = listenable == null
-        ? buildField(form?.errorFor(widget.name))
-        : ValueListenableBuilder<int>(
-            valueListenable: listenable,
-            builder: (context, value, child) =>
-                buildField(form?.errorFor(widget.name)),
-          );
+    final Widget fieldWidget;
+    if (listenable == null) {
+      fieldWidget = buildField(form?.errorFor(widget.name));
+    } else {
+      fieldWidget = ValueListenableBuilder<int>(
+        valueListenable: listenable,
+        builder: (context, value, child) =>
+            buildField(form?.errorFor(widget.name)),
+      );
+    }
 
     // Inline error is already associated directly with InputDecoration.errorText
     // so Material error borders, RTL spacing, and VoiceOver/TalkBack work natively.
