@@ -20,24 +20,40 @@ pub(crate) struct TextView {
     segments: Vec<Segment>,
 }
 
+pub(crate) fn is_stripped_identifier_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
+    )
+}
+
 impl TextView {
-    pub fn new(
+    pub fn new(input: &str, max: usize, interrupted: impl FnMut() -> bool) -> Result<Self, Error> {
+        Self::new_bounded(input, max, None, None, interrupted)
+    }
+
+    pub fn new_bounded(
         input: &str,
         max: usize,
+        max_invisible_run_bytes: Option<usize>,
+        max_grapheme_bytes: Option<usize>,
         mut interrupted: impl FnMut() -> bool,
     ) -> Result<Self, Error> {
         let mut text = Zeroizing::new(String::new());
         let mut segments = Vec::new();
         let mut utf16 = 0u32;
+        let mut invisible_run_bytes = 0usize;
         for (start, cluster) in input.grapheme_indices(true) {
             if interrupted() {
+                return Err(Error::ResourceLimit);
+            }
+            if max_grapheme_bytes.is_some_and(|cap| cluster.len() > cap) {
                 return Err(Error::ResourceLimit);
             }
             let ns = text.len();
             for c in cluster.nfkc() {
                 // Only the identifier view strips these obfuscators. Original content is retained.
-                if matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
-                {
+                if is_stripped_identifier_char(c) {
                     continue;
                 }
                 if text.len() + c.len_utf8() > max {
@@ -47,6 +63,7 @@ impl TextView {
             }
             let end16 = utf16 + cluster.encode_utf16().count() as u32;
             if text.len() > ns {
+                invisible_run_bytes = 0;
                 segments.push(Segment {
                     normalized_start: ns as u32,
                     normalized_end: text.len() as u32,
@@ -55,10 +72,42 @@ impl TextView {
                     original_start_utf16: utf16,
                     original_end_utf16: end16,
                 });
+            } else {
+                invisible_run_bytes = invisible_run_bytes.saturating_add(cluster.len());
+                if max_invisible_run_bytes.is_some_and(|cap| invisible_run_bytes > cap) {
+                    return Err(Error::ResourceLimit);
+                }
             }
             utf16 = end16;
         }
         Ok(Self { text, segments })
+    }
+
+    /// Maps a normalized byte offset to the conservative original UTF-8 byte offset
+    /// that starts its containing (or next) original grapheme.
+    pub fn original_start_for_norm(&self, norm_pos: usize, original_len: usize) -> usize {
+        if norm_pos >= self.text.len() {
+            return original_len;
+        }
+        let idx = self
+            .segments
+            .partition_point(|s| s.normalized_end as usize <= norm_pos);
+        self.segments
+            .get(idx)
+            .map(|s| s.original_start_utf8 as usize)
+            .unwrap_or(original_len)
+    }
+
+    /// Returns the original UTF-8 start of the last visible (non-stripped) grapheme
+    /// strictly before `before_orig`, or 0 if none exists.
+    pub fn last_visible_start_before(&self, before_orig: usize) -> usize {
+        let idx = self
+            .segments
+            .partition_point(|s| (s.original_end_utf8 as usize) <= before_orig);
+        idx.checked_sub(1)
+            .and_then(|i| self.segments.get(i))
+            .map(|s| s.original_start_utf8 as usize)
+            .unwrap_or(0)
     }
 
     pub fn finding(

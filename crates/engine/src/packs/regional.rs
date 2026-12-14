@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 
 // Additional fixed lengths, distinct from the immutable 17-country legacy catalogue.
 // Source: SWIFT IBAN Registry release 101, see docs/PACKS.md for subset limits.
-pub(super) const ADDITIONAL_IBAN: &[(&str, usize)] = &[
+pub(crate) const ADDITIONAL_IBAN: &[(&str, usize)] = &[
     ("AD", 24),
     ("AE", 23),
     ("AL", 28),
@@ -131,7 +131,18 @@ fn phone(value: &str) -> bool {
     (min..=max).contains(&(digits.len() - prefix)) && digits[prefix..].bytes().any(|b| b != b'0')
 }
 
-fn assignment(input: &str, start: usize) -> Result<Option<(usize, usize)>, ScanFailure> {
+pub(super) enum CandidateMatch {
+    Accepted(usize, usize),
+    Ignored,
+    PendingLatch(usize),
+}
+
+fn assignment(
+    input: &str,
+    match_start: usize,
+    start: usize,
+    streaming: bool,
+) -> Result<CandidateMatch, ScanFailure> {
     let tail = &input.as_bytes()[start..];
     let quote = tail[0];
     let quoted = matches!(quote, b'"' | b'\'');
@@ -162,7 +173,9 @@ fn assignment(input: &str, start: usize) -> Result<Option<(usize, usize)>, ScanF
     }
     let n = match end {
         Some(n) => n,
-        None if quoted || tail.len() > 4096 => return Err(ScanFailure::InvalidCandidate),
+        None if tail.len() > 4096 => return Err(ScanFailure::InvalidCandidate),
+        None if streaming => return Ok(CandidateMatch::PendingLatch(match_start)),
+        None if quoted => return Err(ScanFailure::InvalidCandidate),
         None => tail.len(),
     };
     let v = input[start + offset..start + n].trim();
@@ -174,22 +187,24 @@ fn assignment(input: &str, start: usize) -> Result<Option<(usize, usize)>, ScanF
             .iter()
             .any(|s| s.eq_ignore_ascii_case(v))
     {
-        return Ok(None);
+        return Ok(CandidateMatch::Ignored);
     }
-    Ok(Some((start + offset, start + n)))
+    Ok(CandidateMatch::Accepted(start + offset, start + n))
 }
 
 pub(super) fn candidate(
     kind: Algorithm,
     input: &str,
+    match_start: usize,
     start: usize,
     end: usize,
-) -> Result<Option<(usize, usize)>, ScanFailure> {
+    streaming: bool,
+) -> Result<CandidateMatch, ScanFailure> {
     let value = &input[start..end];
     let before = &input[..start];
     let after = &input[end..];
     let accepted = match kind {
-        Algorithm::Assignment => return assignment(input, start),
+        Algorithm::Assignment => return assignment(input, match_start, start, streaming),
         Algorithm::Phone => {
             phone(value)
                 && !before.ends_with(|c: char| c.is_alphanumeric() || c == '+')
@@ -217,7 +232,7 @@ pub(super) fn candidate(
                     .collect::<Vec<_>>(),
             );
             if digits.iter().all(|n| *n == 0) {
-                return Ok(None);
+                return Ok(CandidateMatch::Ignored);
             }
             match kind {
                 Algorithm::Aadhaar => digits.len() == 12 && digits[0] >= 2 && verhoeff(&digits),
@@ -260,5 +275,9 @@ pub(super) fn candidate(
         Algorithm::Pattern => true,
         _ => return Err(ScanFailure::InvalidCandidate),
     };
-    Ok(accepted.then_some((start, end)))
+    Ok(if accepted {
+        CandidateMatch::Accepted(start, end)
+    } else {
+        CandidateMatch::Ignored
+    })
 }

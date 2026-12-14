@@ -10,10 +10,10 @@ use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 use zeroize::Zeroizing;
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
-fn random_id() -> Result<String, Error> {
+pub(crate) fn random_id() -> Result<String, Error> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| Error::InternalFailure)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
@@ -54,9 +54,9 @@ impl TextSnapshot {
 }
 
 #[derive(Default)]
-struct Quota {
-    bytes: usize,
-    snapshots: usize,
+pub(crate) struct Quota {
+    pub(crate) bytes: usize,
+    pub(crate) snapshots: usize,
 }
 
 struct Completed {
@@ -315,16 +315,19 @@ impl ResultFuture {
     }
 }
 
-struct Shared {
+pub(crate) struct Shared {
     id: String,
-    limits: Limits,
-    open: AtomicBool,
+    pub(crate) limits: Limits,
+    pub(crate) open: AtomicBool,
     closed: AtomicBool,
-    admission: Mutex<()>,
-    quota: Mutex<Quota>,
+    pub(crate) admission: Mutex<()>,
+    pub(crate) quota: Mutex<Quota>,
     sender: Mutex<Option<mpsc::SyncSender<Arc<JobData>>>>,
     snapshots: Mutex<Vec<Weak<TextSnapshot>>>,
     jobs: Mutex<Vec<Weak<JobData>>>,
+    pub(crate) streams: Mutex<Vec<Weak<crate::stream::StreamSession>>>,
+    pub(crate) active_stream_ops: Mutex<usize>,
+    pub(crate) stream_idle: std::sync::Condvar,
     close_waiters: Mutex<Vec<Weak<Waiter>>>,
     completed: AtomicU64,
     total_micros: AtomicU64,
@@ -336,6 +339,13 @@ impl Drop for Shared {
         for job in jobs {
             job.cancel();
         }
+        let streams: Vec<_> = lock(&self.streams)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect();
+        for stream in streams {
+            let _ = stream.cancel_internal();
+        }
         lock(&self.sender).take();
     }
 }
@@ -344,7 +354,7 @@ impl Drop for Shared {
 /// validated policies can be shared. Explicitly close and await worker exit when
 /// lifecycle completion matters; Drop starts shutdown without waiting for exit.
 pub struct GuardEngine {
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
 }
 /// A wait for worker exit after shutdown has already begun. Dropping this future
 /// stops waiting without reopening the engine or undoing shutdown.
@@ -421,6 +431,9 @@ impl GuardEngine {
             sender: Mutex::new(Some(tx)),
             snapshots: Mutex::new(vec![]),
             jobs: Mutex::new(vec![]),
+            streams: Mutex::new(vec![]),
+            active_stream_ops: Mutex::new(0),
+            stream_idle: std::sync::Condvar::new(),
             close_waiters: Mutex::new(vec![]),
             completed: AtomicU64::new(0),
             total_micros: AtomicU64::new(0),
@@ -466,6 +479,14 @@ impl GuardEngine {
                     }
                 }
                 if let Some(owner) = weak.upgrade() {
+                    let mut active = lock(&owner.active_stream_ops);
+                    while *active > 0 {
+                        active = owner
+                            .stream_idle
+                            .wait(active)
+                            .unwrap_or_else(|e| e.into_inner());
+                    }
+                    drop(active);
                     let waiters = {
                         let mut w = lock(&owner.close_waiters);
                         owner.closed.store(true, Ordering::Release);
@@ -671,6 +692,13 @@ impl GuardEngine {
                 {
                     snapshot.release();
                 }
+                let streams: Vec<_> = lock(&self.shared.streams)
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .collect();
+                for stream in streams {
+                    let _ = stream.cancel_internal();
+                }
                 lock(&self.shared.sender).take();
             }
         }
@@ -839,7 +867,7 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
     Some(Completed { result, artifact })
 }
 
-fn redact_text(original: &str, mut findings: Vec<Finding<String>>) -> Option<String> {
+pub(crate) fn redact_text(original: &str, mut findings: Vec<Finding<String>>) -> Option<String> {
     findings.sort_by_key(|f| (f.start_utf8, f.end_utf8));
     let mut merged: Vec<(usize, usize, String)> = Vec::new();
     for f in findings {

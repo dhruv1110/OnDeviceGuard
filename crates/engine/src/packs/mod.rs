@@ -4,8 +4,10 @@ mod compiler;
 pub mod ids;
 mod regional;
 mod scan;
+pub(crate) use compiler::CompiledRule;
 pub use compiler::{ExecutionPlan, Pack, PackPolicy, PackRule, RuleOverride, ValidatedPolicy};
-pub(crate) use scan::scan;
+pub(crate) use regional::ADDITIONAL_IBAN;
+pub(crate) use scan::{StreamScanMode, scan, scan_with_mode, trailing_prefix_len};
 
 use crate::{Detector, Error};
 use regex::Regex;
@@ -56,6 +58,10 @@ pub(crate) enum Algorithm {
 }
 
 impl Descriptor {
+    pub(crate) fn pattern_str(&self) -> Option<&str> {
+        self.pattern.as_deref()
+    }
+
     fn expression(&self) -> Result<Option<&Regex>, Error> {
         let Some(pattern) = &self.pattern else {
             return Ok(None);

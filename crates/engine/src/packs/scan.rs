@@ -6,14 +6,54 @@ use crate::detectors::{
 };
 use crate::normalize::{OriginalSpans, TextView};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StreamScanMode {
+    Final,
+    Streaming,
+}
+
+pub(crate) struct ScanOutput {
+    pub findings: Vec<Finding<String>>,
+    /// Parallel to `findings`: earliest original UTF-8 offset of the full regex/context
+    /// match (<= `finding.start_utf8`), so unfinalized findings never trim away required
+    /// prefixes like `SSN`, `Authorization: Bearer`, or `password =`.
+    pub full_starts: Vec<usize>,
+    /// Earliest original UTF-8 byte offset pinned by an open streaming latch
+    /// (e.g., an open PEM private-key header or open labeled assignment).
+    pub pending_latch_start: Option<usize>,
+}
+
 /// All algorithms emit only candidate boundaries. This sink owns mapping, quotas and exclusions.
 pub(crate) fn scan(
     compiled: &CompiledRule,
     view: Option<&TextView>,
     original_spans: &mut OriginalSpans<'_>,
     max: usize,
-    mut interrupted: impl FnMut() -> bool,
+    interrupted: impl FnMut() -> bool,
 ) -> Result<Vec<Finding<String>>, ScanFailure> {
+    scan_with_mode(
+        compiled,
+        view,
+        original_spans,
+        max,
+        StreamScanMode::Final,
+        interrupted,
+    )
+    .map(|out| out.findings)
+}
+
+/// Streaming-aware scan entry point. In `StreamScanMode::Streaming`, unterminated PEM
+/// blocks (within 64 KiB) and unclosed labeled assignments (within 4 KiB) report a
+/// `pending_latch_start` instead of immediately failing.
+pub(crate) fn scan_with_mode(
+    compiled: &CompiledRule,
+    view: Option<&TextView>,
+    original_spans: &mut OriginalSpans<'_>,
+    max: usize,
+    mode: StreamScanMode,
+    mut interrupted: impl FnMut() -> bool,
+) -> Result<ScanOutput, ScanFailure> {
+    let streaming = mode == StreamScanMode::Streaming;
     let detector = compiled.descriptor;
     let kind = detector.algorithm;
     let original = original_spans.input();
@@ -24,29 +64,43 @@ pub(crate) fn scan(
         original
     };
     let mut out = Vec::new();
-    let mut add = |start: usize, end: usize| -> Result<(), ScanFailure> {
-        if interrupted() {
-            return Err(ScanFailure::Interrupted);
-        }
-        let matched = input.get(start..end).ok_or(ScanFailure::InvalidCandidate)?;
-        if matched.is_empty() || compiled.rule.allowlist.iter().any(|s| s == matched) {
-            return Ok(());
-        }
-        if out.len() >= max {
-            return Err(ScanFailure::FindingLimit);
-        }
-        let mut finding = if normalized {
-            view.and_then(|v| v.finding(start, end, detector, &compiled.rule.id))
-                .ok_or(ScanFailure::InvalidCandidate)?
-        } else {
-            original_spans
-                .finding(start, end, detector, &compiled.rule.id, &mut interrupted)
-                .ok_or(ScanFailure::Interrupted)?
-        };
-        finding.evidence = detector.evidence.clone();
-        out.push(finding);
-        Ok(())
+    let mut full_starts = Vec::new();
+    let mut pending_latch_start: Option<usize> = None;
+    let mut pin = |pos: usize| {
+        pending_latch_start = Some(pending_latch_start.map_or(pos, |old| old.min(pos)));
     };
+    let mut add_with_context =
+        |full_start: usize, start: usize, end: usize| -> Result<(), ScanFailure> {
+            if interrupted() {
+                return Err(ScanFailure::Interrupted);
+            }
+            let matched = input.get(start..end).ok_or(ScanFailure::InvalidCandidate)?;
+            if matched.is_empty() || compiled.rule.allowlist.iter().any(|s| s == matched) {
+                return Ok(());
+            }
+            if out.len() >= max {
+                return Err(ScanFailure::FindingLimit);
+            }
+            let mut finding = if normalized {
+                view.and_then(|v| v.finding(start, end, detector, &compiled.rule.id))
+                    .ok_or(ScanFailure::InvalidCandidate)?
+            } else {
+                original_spans
+                    .finding(start, end, detector, &compiled.rule.id, &mut interrupted)
+                    .ok_or(ScanFailure::Interrupted)?
+            };
+            finding.evidence = detector.evidence.clone();
+            let orig_full_start = if normalized {
+                view.map(|v| v.original_start_for_norm(full_start, original.len()))
+                    .unwrap_or(finding.start_utf8 as usize)
+                    .min(finding.start_utf8 as usize)
+            } else {
+                full_start.min(finding.start_utf8 as usize)
+            };
+            full_starts.push(orig_full_start);
+            out.push(finding);
+            Ok(())
+        };
     match kind {
         Algorithm::Card => {
             for m in CARD.find_iter(input) {
@@ -57,20 +111,21 @@ pub(crate) fn scan(
                         .collect::<String>(),
                 );
                 if luhn(&digits) {
-                    add(m.start(), m.end())?;
+                    add_with_context(m.start(), m.start(), m.end())?;
                 }
             }
         }
         Algorithm::Ssn => {
             for m in SSN.find_iter(input) {
                 if valid_ssn(&zeroize::Zeroizing::new(m.as_str().replace('-', ""))) {
-                    add(m.start(), m.end())?;
+                    add_with_context(m.start(), m.start(), m.end())?;
                 }
             }
             for c in SSN_CONTEXT.captures_iter(input) {
+                let full = c.get(0).unwrap();
                 let m = c.get(1).unwrap();
                 if valid_ssn(m.as_str()) {
-                    add(m.start(), m.end())?;
+                    add_with_context(full.start(), m.start(), m.end())?;
                 }
             }
         }
@@ -105,7 +160,7 @@ pub(crate) fn scan(
                     .next()
                     .is_none_or(|c| !c.is_ascii_alphanumeric());
                 if boundary && iban_in(&compact, lengths) {
-                    add(head.start(), end)?;
+                    add_with_context(head.start(), head.start(), end)?;
                 }
             }
         }
@@ -115,6 +170,23 @@ pub(crate) fn scan(
                 let footer = format!("-----END {}-----", &c[1]);
                 let tail = &input[header.end()..];
                 let Some(offset) = tail.find(&footer) else {
+                    if streaming {
+                        if tail.len() > 65_536 {
+                            return Err(ScanFailure::PrivateKeyLimit);
+                        }
+                        // Reject immediately if a non-base64 byte appears outside a valid
+                        // trailing prefix of the expected footer.
+                        let prefix_len = trailing_prefix_len(tail, &footer);
+                        let body_prefix = &tail[..tail.len() - prefix_len];
+                        if !body_prefix
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"+/=\r\n\t ".contains(&b))
+                        {
+                            return Err(ScanFailure::MalformedPrivateKey);
+                        }
+                        pin(header.start());
+                        break;
+                    }
                     return Err(ScanFailure::UnterminatedPrivateKey);
                 };
                 if offset > 65_536 {
@@ -126,7 +198,11 @@ pub(crate) fn scan(
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"+/=\r\n\t ".contains(&b))
                 {
-                    add(header.start(), header.end() + offset + footer.len())?;
+                    add_with_context(
+                        header.start(),
+                        header.start(),
+                        header.end() + offset + footer.len(),
+                    )?;
                 } else {
                     return Err(ScanFailure::MalformedPrivateKey);
                 }
@@ -140,7 +216,7 @@ pub(crate) fn scan(
                 .ok_or(ScanFailure::InvalidCandidate)?
                 .find_iter(input)
             {
-                add(m.start(), m.end())?;
+                add_with_context(m.start(), m.start(), m.end())?;
             }
         }
         _ => {
@@ -150,15 +226,35 @@ pub(crate) fn scan(
                 .flatten()
                 .ok_or(ScanFailure::InvalidCandidate)?;
             for caps in regex.captures_iter(input) {
+                let full = caps.get(0).ok_or(ScanFailure::InvalidCandidate)?;
                 let m = caps
                     .name("value")
                     .or_else(|| caps.get(0))
                     .ok_or(ScanFailure::InvalidCandidate)?;
-                if let Some((start, end)) = regional::candidate(kind, input, m.start(), m.end())? {
-                    add(start, end)?;
+                match regional::candidate(kind, input, full.start(), m.start(), m.end(), streaming)?
+                {
+                    regional::CandidateMatch::Accepted(start, end) => {
+                        add_with_context(full.start(), start, end)?;
+                    }
+                    regional::CandidateMatch::Ignored => {}
+                    regional::CandidateMatch::PendingLatch(start) => pin(start),
                 }
             }
         }
     }
-    Ok(out)
+    Ok(ScanOutput {
+        findings: out,
+        full_starts,
+        pending_latch_start,
+    })
+}
+
+pub(crate) fn trailing_prefix_len(tail: &str, needle: &str) -> usize {
+    let max = tail.len().min(needle.len().saturating_sub(1));
+    for len in (1..=max).rev() {
+        if tail.as_bytes().ends_with(&needle.as_bytes()[..len]) {
+            return len;
+        }
+    }
+    0
 }
