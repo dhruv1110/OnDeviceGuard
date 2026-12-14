@@ -4,7 +4,7 @@ import java.security.MessageDigest
 
 plugins { id("com.android.library"); id("maven-publish"); id("signing") }
 group = "io.github.dhruv1110"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 android {
     sourceSets.getByName("main").kotlin.directories.add("../shared/src/main/kotlin")
     namespace = "io.github.dhruv1110.ondeviceguard"

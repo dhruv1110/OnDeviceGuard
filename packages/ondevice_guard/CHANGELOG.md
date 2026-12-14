@@ -1,3 +1,16 @@
+## 0.1.0-beta.3
+
+- docs: add ADR-001 streaming holdback and ADR-002 local LLM escalation specs (f682463)
+- Bound iOS privacy probe waits and report the failing stage (e6716c7)
+- Update Serde, serde_core and serde_derive to 1.0.230 (21b7db8)
+- Add pinned policy packs, managed text sessions and guarded Flutter forms (a8a71d7)
+- Clarify qualification attempt checks and the bootstrap stop (efeb2c2)
+- docs: clarify SDK adoption and local development (bee7b8d)
+- Separate Swift consumer compilation from runtime verification (eebee47)
+- Initialize Flutter before reading machine version metadata (52b34e0)
+- Isolate published Rust consumers from the producer workspace (d682fd4)
+- Recover beta.2 Flutter bootstrap verification with explicit evidence (1219020)
+
 ## 0.1.0-beta.2
 
 - Stage Flutter publication outside ignored Git checkout paths (31e2d81)
