@@ -110,27 +110,48 @@ class GuardScope extends StatefulWidget {
     required this.child,
   }) : _testingService = null;
 
+  const GuardScope._({
+    super.key,
+    required this.config,
+    required this.limits,
+    required this.showDeveloperNotice,
+    required this.messages,
+    required this.messagesBuilder,
+    required this.onEvaluation,
+    required this.onInitError,
+    required GuardService? testingService,
+    required this.child,
+  }) : _testingService = testingService;
+
   /// Injects a test [GuardService] (from `package:ondevice_guard/testing.dart`).
   /// Derives [config] directly from [service] so policies cannot diverge.
   /// Hard-blocked in release builds ([kReleaseMode]).
   @visibleForTesting
-  GuardScope.forTesting({
-    super.key,
+  factory GuardScope.forTesting({
+    Key? key,
     required GuardService service,
-    this.messages,
-    this.messagesBuilder,
-    this.onEvaluation,
-    required this.child,
-  }) : config = service.config,
-       limits = null,
-       showDeveloperNotice = false,
-       onInitError = null,
-       _testingService = service {
+    GuardMessages? messages,
+    GuardMessages Function(BuildContext)? messagesBuilder,
+    void Function(GuardEvaluationMetrics)? onEvaluation,
+    required Widget child,
+  }) {
     if (kReleaseMode) {
       throw UnsupportedError(
         'GuardScope.forTesting cannot be used in release.',
       );
     }
+    return GuardScope._(
+      key: key,
+      config: service.config,
+      limits: null,
+      showDeveloperNotice: false,
+      messages: messages,
+      messagesBuilder: messagesBuilder,
+      onEvaluation: onEvaluation,
+      onInitError: null,
+      testingService: service,
+      child: child,
+    );
   }
 
   final GuardConfig config;
@@ -152,9 +173,8 @@ class GuardScope extends StatefulWidget {
   static GuardMessages messagesOf(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<_GuardProvider>();
     if (scope == null) return const GuardMessages();
-    return scope.messagesBuilder?.call(context) ??
-        scope.messages ??
-        const GuardMessages();
+    final built = scope.messagesBuilder?.call(context);
+    return built ?? scope.messages ?? const GuardMessages();
   }
 
   @override
@@ -797,6 +817,17 @@ final class GuardFormController {
     }
   }
 
+  static bool _isConfirmableWarn(_Entry entry) {
+    final report = entry.report;
+    if (report == null || entry.errorDetails != null) return false;
+    if (report.status != GuardStatus.complete) return false;
+    if (report.action != GuardAction.warn) return false;
+    if (report.coverage.isEmpty) return false;
+    return report.coverage.every(
+      (c) => !c.required || c.state == GuardCoverageState.completed,
+    );
+  }
+
   /// Evaluates every registered field and invokes [onReady] only when all
   /// checks succeed.
   ///
@@ -879,18 +910,8 @@ final class GuardFormController {
         if (!current()) return false;
         if (!ok) {
           failing.add(entry);
-          final report = entry.report;
-          final isConfirmableWarn =
-              report != null &&
-              entry.errorDetails == null &&
-              report.status == GuardStatus.complete &&
-              report.action == GuardAction.warn &&
-              report.coverage.isNotEmpty &&
-              report.coverage.every(
-                (c) => !c.required || c.state == GuardCoverageState.completed,
-              );
-          if (isConfirmableWarn) {
-            warnReports[pair.key] = report;
+          if (_isConfirmableWarn(entry)) {
+            warnReports[pair.key] = entry.report!;
           } else {
             hasNonWarnFailure = true;
           }
