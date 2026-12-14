@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondevice_guard/ondevice_guard.dart';
+import 'package:ondevice_guard/testing.dart';
 import 'package:ondevice_guard/src/guard.g.dart';
 
 void main() {
@@ -73,19 +74,49 @@ void main() {
       respond(method, (_) => null);
     }
   });
-  String report({String action = 'allow', String job = 'job'}) => jsonEncode({
+  String report({
+    String action = 'allow',
+    String job = 'job',
+    List<Map<String, Object?>>? findings,
+  }) => jsonEncode({
     'schemaVersion': 2,
     'evaluationId': job,
     'snapshotId': 'snapshot',
+    'policyId': 'session',
+    'policyVersion': '1',
     'status': 'complete',
     'action': action,
     'canSubmit': action == 'allow',
-    'warnings': [],
-    'findings': [],
+    'warnings': <String>[],
+    'findings':
+        findings ??
+        (action == 'allow'
+            ? <Map<String, Object?>>[]
+            : <Map<String, Object?>>[
+                {
+                  'startUtf8': 0,
+                  'endUtf8': 4,
+                  'startUtf16': 0,
+                  'endUtf16': 4,
+                  'detector': 'emailAddress@v1',
+                  'ruleId': 'emailAddress@v1',
+                  'category': 'piiContact',
+                  'evidence': 'deterministicPattern',
+                },
+              ]),
     'coverage': [
-      {'state': 'completed'},
+      {
+        'ruleId': 'emailAddress@v1',
+        'detector': 'emailAddress@v1',
+        'required': true,
+        'state': 'completed',
+        'processedUtf8Bytes': 5,
+        'reason': null,
+      },
     ],
-    'packs': ['contact.all@1'],
+    'packs': ['contact.all@v1'],
+    'elapsedMicros': 12,
+    'queueWaitMicros': 3,
   });
 
   test(
@@ -93,8 +124,8 @@ void main() {
     () async {
       respond('compilePlan', (args) {
         final doc = jsonDecode((args as List)[1] as String);
-        expect(doc['mandatory'], ['identity.india@1']);
-        expect(doc['packs'], ['contact.all@1']);
+        expect(doc['mandatory'], ['identity.india@v1']);
+        expect(doc['packs'], ['contact.all@v1']);
         return 'p';
       });
       respond('captureText', (_) => 'snapshot');
@@ -117,12 +148,180 @@ void main() {
       expect(calls.where((name) => name == 'releaseJob'), hasLength(2));
       expect(calls, isNot(contains('readRedactedText')));
       respond('packReport', (_) => report(job: 'stale'));
-      await expectLater(send('third'), throwsA(isA<PlatformException>()));
+      await expectLater(
+        send('third'),
+        throwsA(
+          isA<GuardException>().having(
+            (e) => e.code,
+            'code',
+            GuardErrorCode.invalidReference,
+          ),
+        ),
+      );
       expect(sent, ['first']);
       await service.close();
       expect(calls.sublist(calls.length - 2), ['releasePolicy', 'close']);
     },
   );
+
+  test('GuardService.redact returns redacted text only on complete/redact', () async {
+    respond('compilePlan', (_) => 'p');
+    respond('captureText', (_) => 'snapshot');
+    respond('packReport', (_) => report(action: 'redact'));
+    respond('readRedactedText', (_) => 'Reach [REDACTED_EMAIL_ADDRESS]');
+    final metrics = <GuardEvaluationMetrics>[];
+    final service = await GuardService.create(
+      config: GuardConfig(
+        defaultPolicy: GuardPlan.compose([GuardPacks.contact.all.v1]),
+      ),
+      onEvaluation: metrics.add,
+    );
+    final hit = await service.redact('Reach demo@example.invalid');
+    expect(hit.redactedText, 'Reach [REDACTED_EMAIL_ADDRESS]');
+    expect(hit.report.findings.single.detector, 'emailAddress@v1');
+    expect(hit.report.matchedCategories, {'piiContact'});
+    expect(hit.report.queueWaitMicros, 3);
+    expect(metrics, hasLength(1));
+
+    respond('packReport', (_) => report(action: 'allow'));
+    final clean = await service.redact('Order 42');
+    expect(clean.redactedText, isNull);
+    expect(clean.report.canSubmit, isTrue);
+    await service.close();
+  });
+
+  test('Unpaired UTF-16 surrogates are rejected before channel serialization', () async {
+    bool? passedDebug;
+    respond('createEngine', (args) {
+      passedDebug = (args as List)[1] as bool;
+      return GuardCreated(
+        engineId: 'engine',
+        capabilities: GuardCapabilities(
+          schemaVersion: 1,
+          coreVersion: 'test',
+          profile: 'strictLocal',
+          detectors: [],
+          ibanCountries: [],
+          models: false,
+          ocr: false,
+          images: false,
+          streaming: false,
+        ),
+      );
+    });
+    final guard = await OnDeviceGuard.create(showDeveloperNotice: false);
+    expect(passedDebug, isFalse);
+    await expectLater(
+      guard.captureText('\uD800'),
+      throwsA(
+        isA<GuardException>().having(
+          (e) => e.code,
+          'code',
+          GuardErrorCode.invalidEncoding,
+        ),
+      ),
+    );
+    expect(calls.contains('captureText'), isFalse);
+    await guard.close();
+  });
+
+  testWidgets('Inline GuardConfig in build does not recreate engine on rebuild', (
+    tester,
+  ) async {
+    final tick = ValueNotifier<int>(0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<int>(
+          valueListenable: tick,
+          builder: (context, value, child) => GuardScope(
+            config: GuardConfig(
+              mandatoryPacks: [GuardPacks.credentials.all.v1],
+              profiles: {
+                'support': GuardPlan.compose([GuardPacks.contact.all.v1]),
+              },
+            ),
+            limits: guardLimits(deadlineMs: 2000),
+            child: Text('tick $value'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls.where((m) => m == 'createEngine'), hasLength(1));
+    tick.value = 1;
+    await tester.pumpAndSettle();
+    expect(calls.where((m) => m == 'createEngine'), hasLength(1));
+    tick.dispose();
+  });
+
+  testWidgets('FakeGuardService and GuardScope.forTesting support multi-field UX and redactField', (
+    tester,
+  ) async {
+    final fake = createFakeGuardService(
+      config: GuardConfig(
+        defaultPolicy: GuardPlan.compose([GuardPacks.contact.all.v1]),
+      ),
+      onEvaluate: (text, plan) => text.contains('@')
+          ? fakeMatchReport(action: GuardAction.redact)
+          : fakeAllowReport(),
+      onRedact: (text, plan) => text.contains('@')
+          ? GuardRedactionResult.validated(
+              report: fakeMatchReport(action: GuardAction.redact),
+              redactedText: text.replaceAll('demo@example.invalid', '[REDACTED_EMAIL_ADDRESS]'),
+            )
+          : GuardRedactionResult.validated(
+              report: fakeAllowReport(),
+              redactedText: null,
+            ),
+    );
+    late GuardFormController form;
+    final errors = <GuardException>[];
+    final sent = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GuardScope.forTesting(
+            service: fake,
+            child: GuardForm(
+              onError: (_, err) => errors.add(err),
+              builder: (context, value) {
+                form = value;
+                return const Column(
+                  children: [
+                    GuardedTextFormField(
+                      name: 'subject',
+                      initialValue: 'demo@example.invalid',
+                    ),
+                    GuardedTextFormField(
+                      name: 'message',
+                      initialValue: 'demo@example.invalid',
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(await form.submit(onReady: sent.add), isFalse);
+    await tester.pumpAndSettle();
+    // Both fields evaluated in one pass with category-aware messages
+    expect(form.errorFor('subject'), contains('contact details'));
+    expect(form.errorFor('message'), contains('contact details'));
+    expect(form.reportFor('subject')?.matchedCategories, {'piiContact'});
+    expect(errors, isEmpty);
+    expect(sent, isEmpty);
+
+    // One-tap redactField replaces matched text cleanly
+    expect(await form.redactField('subject'), isTrue);
+    expect(await form.redactField('message'), isTrue);
+    await tester.pumpAndSettle();
+    expect(await form.submit(onReady: sent.add), isTrue);
+    expect(sent.single['subject'], '[REDACTED_EMAIL_ADDRESS]');
+    await fake.close();
+  });
 
   testWidgets(
     'Declared fields inherit the form profile and hold edits during submission',
@@ -210,15 +409,42 @@ void main() {
     expect(calls.where((m) => m == 'result').length, 1);
     expect(calls.where((m) => m == 'close').length, 1);
     expect(calls.where((m) => m == 'releaseJob').length, 1);
-    expect(() => j.result, throwsStateError);
-    expect(() => g.diagnostics(), throwsStateError);
+    expect(
+      () => j.result,
+      throwsA(
+        isA<GuardException>().having(
+          (e) => e.code,
+          'code',
+          GuardErrorCode.releasedReference,
+        ),
+      ),
+    );
+    await expectLater(
+      g.diagnostics(),
+      throwsA(
+        isA<GuardException>().having(
+          (e) => e.code,
+          'code',
+          GuardErrorCode.closed,
+        ),
+      ),
+    );
   });
   test('References cannot cross engine instances', () async {
     final a = await OnDeviceGuard.create();
     final b = await OnDeviceGuard.create();
     final s = await a.captureText('😀 test');
     final p = await b.validatePolicy(supportedPiiAndSecretsPolicy());
-    await expectLater(b.startText(s, p), throwsArgumentError);
+    await expectLater(
+      b.startText(s, p),
+      throwsA(
+        isA<GuardException>().having(
+          (e) => e.code,
+          'code',
+          GuardErrorCode.invalidReference,
+        ),
+      ),
+    );
     expect(calls.contains('startText'), false);
     await a.close();
     await b.close();
@@ -241,7 +467,11 @@ void main() {
     await expectLater(
       guard.captureText('x' * 262145),
       throwsA(
-        isA<PlatformException>().having((e) => e.code, 'code', 'InputTooLarge'),
+        isA<GuardException>().having(
+          (e) => e.code,
+          'code',
+          GuardErrorCode.inputTooLarge,
+        ),
       ),
     );
     expect(calls.contains('captureText'), false);
@@ -255,7 +485,9 @@ void main() {
         GuardPolicy(id: 'large', version: '1', rules: List.filled(65, rule)),
       ),
       throwsA(
-        isA<PlatformException>().having((e) => e.code, 'code', 'InvalidPolicy'),
+        isA<GuardException>()
+            .having((e) => e.code, 'code', GuardErrorCode.invalidPolicy)
+            .having((e) => e.reason, 'reason', 'policyRuleCountQuota'),
       ),
     );
     expect(calls.contains('validatePolicy'), false);

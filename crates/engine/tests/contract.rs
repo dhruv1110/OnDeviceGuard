@@ -477,21 +477,21 @@ fn every_pack_compiles_and_extending_is_explicit() {
         wait(session.submit("demo@example.invalid", str::len)).unwrap(),
         None
     );
-    assert!(e.text_session(&["contact.all@999"]).is_err());
+    assert!(e.text_session(&["contact.all@v999"]).is_err());
     wait(e.close());
 }
 
 #[test]
 fn invalid_graphs_and_weakened_mandatory_rules_are_rejected() {
-    let base = serde_json::json!({"schemaVersion":2,"id":"demo","version":"1","packs":["contact.all@1"],"mandatory":["identity.india@1"]});
+    let base = serde_json::json!({"schemaVersion":2,"id":"demo","version":"1","packs":["contact.all@v1"],"mandatory":["identity.india@v1"]});
     for patch in [
-        serde_json::json!({"exclude":["indiaPan@1"]}),
-        serde_json::json!({"overrides":[{"detector":"indiaAadhaar@1","onMatch":"warn"}]}),
+        serde_json::json!({"exclude":["indiaPan@v1"]}),
+        serde_json::json!({"overrides":[{"detector":"indiaAadhaar@v1","onMatch":"warn"}]}),
         serde_json::json!({"packs":["contact.all"]}),
         serde_json::json!({"schemaVersion":3}),
-        serde_json::json!({"packs":["org.example.demo@1"],"definitions":[{"id":"org.example.demo@1","includes":["org.example.demo@1"]}]}),
-        serde_json::json!({"definitions":[{"id":"org.example.demo@1","includes":["contact.all@1"]}]}),
-        serde_json::json!({"packs":["org.example.demo@1"],"definitions":[{"id":"org.example.demo@1","rules":[{"id":"zero","detector":"customRegex@1","required":true,"onMatch":"block","onUnavailable":"needsReview","pattern":"a*"}]}]}),
+        serde_json::json!({"packs":["org.example.demo@v1"],"definitions":[{"id":"org.example.demo@v1","includes":["org.example.demo@v1"]}]}),
+        serde_json::json!({"definitions":[{"id":"org.example.demo@v1","includes":["contact.all@v1"]}]}),
+        serde_json::json!({"packs":["org.example.demo@v1"],"definitions":[{"id":"org.example.demo@v1","rules":[{"id":"zero","detector":"customRegex@v1","required":true,"onMatch":"block","onUnavailable":"needsReview","pattern":"a*"}]}]}),
     ] {
         let mut doc = base.clone();
         doc.as_object_mut()
@@ -504,11 +504,11 @@ fn invalid_graphs_and_weakened_mandatory_rules_are_rejected() {
 #[test]
 fn private_rules_are_local_and_reuse_does_not_merge_decisions() {
     let e = GuardEngine::new(Limits::default()).unwrap();
-    let doc = serde_json::json!({"schemaVersion":2,"id":"support","version":"1","packs":["org.example.demo@1"],"definitions":[{
-    "id":"org.example.demo@1","includes":["contact.email@1","contact.email@1"],
+    let doc = serde_json::json!({"schemaVersion":2,"id":"support","version":"1","packs":["org.example.demo@v1"],"definitions":[{
+    "id":"org.example.demo@v1","includes":["contact.email@v1","contact.email@v1"],
     "rules":[
-        {"id":"extra","detector":"emailAddress@1","required":true,"onMatch":"block","onUnavailable":"needsReview"},
-        {"id":"ticket","detector":"customRegex@1","pattern":"TEST-[0-9]{4}","required":true,"onMatch":"redact","onUnavailable":"needsReview"}
+        {"id":"extra","detector":"emailAddress@v1","required":true,"onMatch":"block","onUnavailable":"needsReview"},
+        {"id":"ticket","detector":"customRegex@v1","pattern":"TEST-[0-9]{4}","required":true,"onMatch":"redact","onUnavailable":"needsReview"}
     ]}]});
     let plan = e.compile_plan(&doc.to_string()).unwrap();
     assert!(!plan.describe().contains("TEST-"));
@@ -571,11 +571,127 @@ fn synthetic_provider_shapes_through_combined_pack() {
             report
                 .findings
                 .iter()
-                .any(|f| f.detector == format!("{detector}@1")),
+                .any(|f| f.detector == format!("{detector}@v1")),
             "{detector}"
         );
         assert!(!report.can_submit());
         job.release();
     }
     wait(e.close());
+}
+
+#[test]
+fn detailed_errors_report_content_free_reason_tokens() {
+    let bad_limits = Limits {
+        deadline_ms: 0,
+        ..Limits::default()
+    };
+    let err = bad_limits.validate_detailed().unwrap_err();
+    assert_eq!(err.kind, Error::InvalidConfiguration);
+    assert_eq!(err.reason, Some("deadlineMsOutOfRange"));
+
+    let engine = GuardEngine::new_with_options(
+        Limits::default(),
+        EngineOptions {
+            show_developer_notice: false,
+        },
+    )
+    .unwrap();
+
+    // Verify regex error reason never leaks pattern text
+    let sentinel = "SECRET_PATTERN_SENTINEL_12345";
+    let policy = Policy {
+        id: "RULE_SENTINEL".into(),
+        version: "1".into(),
+        rules: vec![Rule {
+            id: "r1".into(),
+            detector: Detector::CustomRegex,
+            required: true,
+            on_match: Action::Block,
+            on_unavailable: Unavailable::NeedsReview,
+            pattern: Some(format!("(?:{sentinel})*")),
+            allowlist: vec![],
+        }],
+    };
+    let err = engine.validate_policy_detailed(policy).err().unwrap();
+    assert_eq!(err.kind, Error::InvalidRegex);
+    assert_eq!(err.reason, Some("regexMatchesEmptyString"));
+    let rendered = format!("{err} {err:?}");
+    assert!(!rendered.contains(sentinel));
+    assert!(!rendered.contains("RULE_SENTINEL"));
+
+    // Verify policy pack compilation reason tokens
+    let err = engine
+        .compile_plan_detailed(r#"{"schemaVersion":99,"id":"x","version":"1","packs":[]}"#)
+        .err()
+        .unwrap();
+    assert_eq!(err.kind, Error::UnsupportedCapability);
+    assert_eq!(err.reason, Some("unsupportedSchemaVersion"));
+
+    let err = engine
+        .compile_plan_detailed(
+            r#"{"schemaVersion":2,"id":"x","version":"1","mandatory":["contact.email@v1"],"packs":[],"exclude":["emailAddress@v1"]}"#,
+        )
+        .err()
+        .unwrap();
+    assert_eq!(err.kind, Error::InvalidPolicy);
+    assert_eq!(err.reason, Some("mandatoryRuleCannotBeExcluded"));
+
+    wait(engine.close());
+}
+
+#[test]
+fn text_session_redact_and_submit_async_preserve_fail_closed_contract() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let session = engine
+        .text_session(&[
+            packs::ids::CONTACT_EMAIL_V1,
+            packs::ids::FINANCIAL_PAYMENT_CARDS_V1,
+        ])
+        .unwrap();
+
+    let hit = wait(session.redact("Reach demo@example.invalid")).unwrap();
+    assert_eq!(hit.report.status, Status::Complete);
+    assert_eq!(hit.report.action, Action::Redact);
+    assert_eq!(
+        hit.redacted_text.as_deref(),
+        Some("Reach [REDACTED_EMAIL_ADDRESS]")
+    );
+
+    let clean = wait(session.redact("No secrets here")).unwrap();
+    assert_eq!(clean.report.status, Status::Complete);
+    assert_eq!(clean.report.action, Action::Allow);
+    assert!(clean.redacted_text.is_none());
+
+    let submitted =
+        wait(session.submit_async(
+            "Order 42",
+            |checked| async move { format!("sent:{checked}") },
+        ))
+        .unwrap();
+    assert_eq!(submitted.as_deref(), Some("sent:Order 42"));
+
+    let held = wait(session.submit_async("demo@example.invalid", |_| async { "sent" })).unwrap();
+    assert!(held.is_none());
+
+    let diag = engine.diagnostics();
+    assert_eq!(diag.schema_version, 2);
+    assert!(diag.completed_evaluations >= 4);
+    assert_eq!(diag.unreleased_jobs, 0);
+    assert_eq!(diag.queued_jobs, 0);
+
+    wait(engine.close());
+}
+
+#[test]
+fn normalize_allowlist_term_matches_identifier_view() {
+    assert_eq!(
+        normalize_allowlist_term("de\u{200b}89 3704").unwrap(),
+        "DE89 3704"
+    );
+    assert_eq!(normalize_allowlist_term(""), Err(Error::InvalidPolicy));
+    assert_eq!(
+        normalize_allowlist_term("\u{200b}\u{feff}"),
+        Err(Error::InvalidPolicy)
+    );
 }

@@ -3,18 +3,18 @@
   "cases": [
     {
       "id": "pan",
-      "pack": "identity.india@1",
+      "pack": "identity.india@v1",
       "text": "😀 abcpa1234z",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "indiaPan@1"
+        "indiaPan@v1"
       ],
       "redacted": "😀 [REDACTED_INDIA_PAN]"
     },
     {
       "id": "pan-type",
-      "pack": "identity.india@1",
+      "pack": "identity.india@v1",
       "text": "ABCZA1234Z",
       "status": "complete",
       "action": "allow",
@@ -23,18 +23,18 @@
     },
     {
       "id": "aadhaar",
-      "pack": "identity.india@1",
+      "pack": "identity.india@v1",
       "text": "2345 6789 0124",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "indiaAadhaar@1"
+        "indiaAadhaar@v1"
       ],
       "redacted": "[REDACTED_INDIA_AADHAAR]"
     },
     {
       "id": "aadhaar-check",
-      "pack": "identity.india@1",
+      "pack": "identity.india@v1",
       "text": "2345 6789 0125",
       "status": "complete",
       "action": "allow",
@@ -43,18 +43,18 @@
     },
     {
       "id": "nino",
-      "pack": "identity.unitedKingdom@1",
+      "pack": "identity.unitedKingdom@v1",
       "text": "AB 12 34 56 C",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "ukNino@1"
+        "ukNino@v1"
       ],
       "redacted": "[REDACTED_UK_NINO]"
     },
     {
       "id": "nino-prefix",
-      "pack": "identity.unitedKingdom@1",
+      "pack": "identity.unitedKingdom@v1",
       "text": "BG 12 34 56 C",
       "status": "complete",
       "action": "allow",
@@ -63,18 +63,18 @@
     },
     {
       "id": "sin",
-      "pack": "identity.canada@1",
+      "pack": "identity.canada@v1",
       "text": "123-456-782",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "canadaSin@1"
+        "canadaSin@v1"
       ],
       "redacted": "[REDACTED_CANADA_SIN]"
     },
     {
       "id": "sin-check",
-      "pack": "identity.canada@1",
+      "pack": "identity.canada@v1",
       "text": "123-456-783",
       "status": "complete",
       "action": "allow",
@@ -83,18 +83,18 @@
     },
     {
       "id": "aba",
-      "pack": "financial.usRouting@1",
+      "pack": "financial.usRouting@v1",
       "text": "Routing: 123456780",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "usRoutingNumber@1"
+        "usRoutingNumber@v1"
       ],
       "redacted": "Routing: [REDACTED_US_ROUTING_NUMBER]"
     },
     {
       "id": "aba-context",
-      "pack": "financial.usRouting@1",
+      "pack": "financial.usRouting@v1",
       "text": "123456780",
       "status": "complete",
       "action": "allow",
@@ -103,18 +103,18 @@
     },
     {
       "id": "additional-iban",
-      "pack": "financial.internationalBanking@1",
+      "pack": "financial.internationalBanking@v1",
       "text": "GR9611111111111111111111111",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "ibanExtended@1"
+        "ibanExtended@v1"
       ],
       "redacted": "[REDACTED_IBAN]"
     },
     {
       "id": "original-iban",
-      "pack": "financial.iban@1",
+      "pack": "financial.iban@v1",
       "text": "GR9611111111111111111111111",
       "status": "complete",
       "action": "allow",
@@ -123,18 +123,18 @@
     },
     {
       "id": "email",
-      "pack": "contact.all@1",
+      "pack": "contact.all@v1",
       "text": "✉️ lab+demo@example.invalid",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "emailAddress@1"
+        "emailAddress@v1"
       ],
       "redacted": "✉️ [REDACTED_EMAIL_ADDRESS]"
     },
     {
       "id": "invalid-mail",
-      "pack": "contact.all@1",
+      "pack": "contact.all@v1",
       "text": "demo@localhost",
       "status": "complete",
       "action": "allow",
@@ -143,18 +143,18 @@
     },
     {
       "id": "international",
-      "pack": "contact.internationalPhone@1",
+      "pack": "contact.internationalPhone@v1",
       "text": "+1 (202) 555-0104",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "internationalPhone@1"
+        "internationalPhone@v1"
       ],
       "redacted": "[REDACTED_INTERNATIONAL_PHONE]"
     },
     {
       "id": "local",
-      "pack": "contact.internationalPhone@1",
+      "pack": "contact.internationalPhone@v1",
       "text": "202-555-0104",
       "status": "complete",
       "action": "allow",
@@ -163,7 +163,7 @@
     },
     {
       "id": "unknown-country",
-      "pack": "contact.all@1",
+      "pack": "contact.all@v1",
       "text": "+999 123456789",
       "status": "complete",
       "action": "allow",
@@ -172,40 +172,40 @@
     },
     {
       "id": "header",
-      "pack": "credentials.authorization@1",
+      "pack": "credentials.authorization@v1",
       "text": "Authorization: Bearer demo.invalid",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "authorization@1"
+        "authorization@v1"
       ],
       "redacted": "Authorization: Bearer [REDACTED_AUTHORIZATION]"
     },
     {
       "id": "uri",
-      "pack": "credentials.databases@1",
+      "pack": "credentials.databases@v1",
       "text": "redis://demo:example@cache.invalid",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "databasePassword@1"
+        "databasePassword@v1"
       ],
       "redacted": "redis://demo:[REDACTED_DATABASE_PASSWORD]@cache.invalid"
     },
     {
       "id": "label",
-      "pack": "contextual.labeledSecrets@1",
+      "pack": "contextual.labeledSecrets@v1",
       "text": "\"password\": \"example only\"",
       "status": "complete",
       "action": "redact",
       "detectors": [
-        "labeledSecret@1"
+        "labeledSecret@v1"
       ],
       "redacted": "\"password\": \"[REDACTED_LABELED_SECRET]\""
     },
     {
       "id": "placeholder",
-      "pack": "contextual.labeledSecrets@1",
+      "pack": "contextual.labeledSecrets@v1",
       "text": "password=********",
       "status": "complete",
       "action": "allow",
@@ -214,7 +214,7 @@
     },
     {
       "id": "unterminated",
-      "pack": "contextual.labeledSecrets@1",
+      "pack": "contextual.labeledSecrets@v1",
       "text": "password=\"example",
       "status": "incomplete",
       "action": "needsReview",
@@ -223,7 +223,7 @@
     },
     {
       "id": "separate",
-      "pack": "privacy.extended@1",
+      "pack": "privacy.extended@v1",
       "text": "password=example",
       "status": "complete",
       "action": "allow",
@@ -232,7 +232,7 @@
     },
     {
       "id": "baseline",
-      "pack": "baseline.supportedPiiAndSecrets@1",
+      "pack": "baseline.supportedPiiAndSecrets@v1",
       "text": "lab@example.invalid",
       "status": "complete",
       "action": "allow",

@@ -145,6 +145,7 @@ impl JobData {
                 .collect(),
             warnings: vec![reason.into()],
             elapsed_micros: 0,
+            queue_wait_micros: 0,
         }
     }
     fn publish(&self, completed: Completed) -> bool {
@@ -231,9 +232,7 @@ impl EvaluationHandle {
         std::future::poll_fn(|cx| wait.poll_report(cx)).await
     }
 
-    /// Versioned local report for native consumers. Includes caller labels, never log it.
-    pub async fn report_json(&self) -> Result<String, Error> {
-        let report = self.report().await?;
+    fn encode_report_json(&self, report: &EvaluationResult<String>) -> Result<String, Error> {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct Wire<'a> {
@@ -247,9 +246,58 @@ impl EvaluationHandle {
             schema_version: 2,
             packs: self.data.policy.pack_ids(),
             can_submit: report.can_submit(),
-            report: &report,
+            report,
         })
         .map_err(|_| Error::InternalFailure)
+    }
+
+    /// Versioned local report for native consumers. Includes caller labels, never log it.
+    pub async fn report_json(&self) -> Result<String, Error> {
+        let report = self.report().await?;
+        self.encode_report_json(&report)
+    }
+
+    /// Atomically awaits terminal completion and reads the transformed artifact
+    /// strictly when `status == Status::Complete && action == Action::Redact`.
+    ///
+    /// Returns `ReleasedReference` after release or `Closed` once engine shutdown
+    /// starts. For all non-`Complete/Redact` outcomes, `redacted_text` is `None`.
+    pub async fn pack_redaction(&self) -> Result<PackRedaction, Error> {
+        let _ = self.report().await?;
+        let owner = self.data.owner.upgrade().ok_or(Error::Closed)?;
+        let _admission = lock(&owner.admission);
+        if !owner.open.load(Ordering::Acquire) {
+            return Err(Error::Closed);
+        }
+        if self.data.released.load(Ordering::Acquire) {
+            return Err(Error::ReleasedReference);
+        }
+        let c = lock(&self.data.completion);
+        let value = c.value.as_ref().ok_or(Error::ReleasedReference)?;
+        let redacted_text =
+            if value.result.status == Status::Complete && value.result.action == Action::Redact {
+                Some(
+                    value
+                        .artifact
+                        .as_ref()
+                        .ok_or(Error::ArtifactUnavailable)?
+                        .to_string(),
+                )
+            } else {
+                None
+            };
+        Ok(PackRedaction {
+            report: value.result.clone(),
+            redacted_text,
+        })
+    }
+
+    /// Atomic v2 local report JSON and optional redacted text for native adapters.
+    /// Includes caller labels; never log either returned string.
+    pub async fn pack_redaction_json(&self) -> Result<(String, Option<String>), Error> {
+        let outcome = self.pack_redaction().await?;
+        let json = self.encode_report_json(&outcome.report)?;
+        Ok((json, outcome.redacted_text))
     }
 
     /// Copies the transformed artifact only for complete/redact results.
@@ -331,6 +379,11 @@ pub(crate) struct Shared {
     close_waiters: Mutex<Vec<Weak<Waiter>>>,
     completed: AtomicU64,
     total_micros: AtomicU64,
+    total_queue_wait_micros: AtomicU64,
+    incomplete: AtomicU64,
+    canceled: AtomicU64,
+    rejected_busy: AtomicU64,
+    queued: AtomicU64,
 }
 
 impl Drop for Shared {
@@ -382,7 +435,7 @@ impl Future for CloseFuture {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostics {
-    /// Diagnostics schema version, currently 1.
+    /// Diagnostics schema version, currently 2.
     pub schema_version: u32,
     /// Version of the compiled core.
     pub core_version: String,
@@ -392,6 +445,18 @@ pub struct Diagnostics {
     pub completed_evaluations: u64,
     /// Aggregate measured execution microseconds, excluding queue wait.
     pub total_execution_micros: u64,
+    /// Aggregate queue-wait microseconds before worker execution started.
+    pub total_queue_wait_micros: u64,
+    /// Evaluations that finished with `Status::Incomplete`.
+    pub incomplete_evaluations: u64,
+    /// Evaluations observed canceled before completion.
+    pub canceled_evaluations: u64,
+    /// Admission attempts rejected with `Error::Busy` due to a full queue.
+    pub rejected_busy: u64,
+    /// Approximate jobs currently waiting in the bounded queue.
+    pub queued_jobs: u64,
+    /// Live unreleased evaluation handles tracked by this engine.
+    pub unreleased_jobs: u64,
     /// Bytes in retained original allocations, including job-held captures.
     pub retained_input_bytes: u64,
     /// Retained original allocations, including job-held captures.
@@ -406,9 +471,25 @@ impl GuardEngine {
     /// if random-ID generation or worker startup fails.
     /// Debug builds print the fixed developer notice once per process.
     pub fn new(limits: Limits) -> Result<Self, Error> {
-        let engine = Self::new_without_developer_notice(limits)?;
+        Self::new_with_options(limits, EngineOptions::default())
+    }
+
+    /// Validates limits and starts one worker with explicit startup options.
+    /// Debug builds print the fixed developer notice once per process only when
+    /// `options.show_developer_notice` is `true`. Release builds are always silent.
+    pub fn new_with_options(limits: Limits, options: EngineOptions) -> Result<Self, Error> {
+        Self::new_detailed(limits, options).map_err(Into::into)
+    }
+
+    /// Starts an engine and returns a fixed content-free reason token on validation failure.
+    pub fn new_detailed(limits: Limits, options: EngineOptions) -> Result<Self, DetailedError> {
+        let engine = Self::new_without_developer_notice_detailed(limits)?;
         #[cfg(debug_assertions)]
-        crate::developer_notice::print_once();
+        if options.show_developer_notice {
+            crate::developer_notice::print_once();
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = options;
         Ok(engine)
     }
 
@@ -419,7 +500,13 @@ impl GuardEngine {
     /// only after checking their host's debug mode.
     #[doc(hidden)]
     pub fn new_without_developer_notice(limits: Limits) -> Result<Self, Error> {
-        limits.validate()?;
+        Self::new_without_developer_notice_detailed(limits).map_err(Into::into)
+    }
+
+    /// Detailed variant of [`Self::new_without_developer_notice`] for native bindings.
+    #[doc(hidden)]
+    pub fn new_without_developer_notice_detailed(limits: Limits) -> Result<Self, DetailedError> {
+        limits.validate_detailed()?;
         let (tx, rx) = mpsc::sync_channel(limits.max_queued_jobs as usize);
         let shared = Arc::new(Shared {
             id: random_id()?,
@@ -437,6 +524,11 @@ impl GuardEngine {
             close_waiters: Mutex::new(vec![]),
             completed: AtomicU64::new(0),
             total_micros: AtomicU64::new(0),
+            total_queue_wait_micros: AtomicU64::new(0),
+            incomplete: AtomicU64::new(0),
+            canceled: AtomicU64::new(0),
+            rejected_busy: AtomicU64::new(0),
+            queued: AtomicU64::new(0),
         });
         let weak = Arc::downgrade(&shared);
         std::thread::Builder::new()
@@ -444,12 +536,23 @@ impl GuardEngine {
             .spawn(move || {
                 for job in rx {
                     if let Some(owner) = weak.upgrade() {
+                        let _ =
+                            owner
+                                .queued
+                                .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+                                    Some(v.saturating_sub(1))
+                                });
                         if !job.canceled.load(Ordering::Acquire)
                             && !job.released.load(Ordering::Acquire)
                         {
+                            let queue_wait_micros =
+                                job.created.elapsed().as_micros().min(u64::MAX as u128) as u64;
+                            owner
+                                .total_queue_wait_micros
+                                .fetch_add(queue_wait_micros, Ordering::Relaxed);
                             let result =
                                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    evaluate(&job, &owner.limits)
+                                    evaluate(&job, &owner.limits, queue_wait_micros)
                                 }));
                             match result {
                                 Ok(Some(completed)) => {
@@ -457,9 +560,16 @@ impl GuardEngine {
                                         completed.result.elapsed_micros,
                                         Ordering::Relaxed,
                                     );
+                                    if completed.result.status == Status::Incomplete {
+                                        owner.incomplete.fetch_add(1, Ordering::Relaxed);
+                                    } else if completed.result.status == Status::Canceled {
+                                        owner.canceled.fetch_add(1, Ordering::Relaxed);
+                                    }
                                     job.publish(completed);
                                 }
-                                Ok(None) => {}
+                                Ok(None) => {
+                                    owner.canceled.fetch_add(1, Ordering::Relaxed);
+                                }
                                 Err(_) => {
                                     job.publish(Completed {
                                         result: job.base_result(
@@ -471,6 +581,8 @@ impl GuardEngine {
                                     });
                                 }
                             }
+                        } else if job.canceled.load(Ordering::Acquire) {
+                            owner.canceled.fetch_add(1, Ordering::Relaxed);
                         }
                         owner.completed.fetch_add(1, Ordering::Relaxed);
                         lock(&job.text).take();
@@ -479,6 +591,7 @@ impl GuardEngine {
                     }
                 }
                 if let Some(owner) = weak.upgrade() {
+                    owner.queued.store(0, Ordering::Relaxed);
                     let mut active = lock(&owner.active_stream_ops);
                     while *active > 0 {
                         active = owner
@@ -524,10 +637,18 @@ impl GuardEngine {
     /// See [`ValidatedPolicy::new`] for policy bounds and errors. Returns Closed
     /// if shutdown was observed before validation; validation does not admit work.
     pub fn validate_policy(&self, policy: Policy) -> Result<Arc<ValidatedPolicy>, Error> {
+        self.validate_policy_detailed(policy).map_err(Into::into)
+    }
+
+    /// Detailed variant of [`Self::validate_policy`] returning a fixed content-free reason token on failure.
+    pub fn validate_policy_detailed(
+        &self,
+        policy: Policy,
+    ) -> Result<Arc<ValidatedPolicy>, DetailedError> {
         if !self.shared.open.load(Ordering::Acquire) {
-            return Err(Error::Closed);
+            return Err(Error::Closed.into());
         }
-        Ok(Arc::new(ValidatedPolicy::new(policy)?))
+        Ok(Arc::new(ValidatedPolicy::new_detailed(policy)?))
     }
 
     /// Copies valid UTF-8 into an immutable, engine-owned snapshot.
@@ -605,10 +726,18 @@ impl GuardEngine {
 
     /// Validate and compile a pinned pack policy for reuse across many fields.
     pub fn compile_plan(&self, document: &str) -> Result<Arc<ExecutionPlan>, Error> {
+        self.compile_plan_detailed(document).map_err(Into::into)
+    }
+
+    /// Detailed variant of [`Self::compile_plan`] returning a fixed content-free reason token on failure.
+    pub fn compile_plan_detailed(
+        &self,
+        document: &str,
+    ) -> Result<Arc<ExecutionPlan>, DetailedError> {
         if !self.shared.open.load(Ordering::Acquire) {
-            return Err(Error::Closed);
+            return Err(Error::Closed.into());
         }
-        Ok(Arc::new(ExecutionPlan::from_json(document)?))
+        Ok(Arc::new(ExecutionPlan::from_json_detailed(document)?))
     }
 
     /// Admit a compiled plan, retaining its immutable input until work finishes.
@@ -655,9 +784,13 @@ impl GuardEngine {
             .ok_or(Error::Closed)?
             .try_send(data.clone())
             .map_err(|e| match e {
-                mpsc::TrySendError::Full(_) => Error::Busy,
+                mpsc::TrySendError::Full(_) => {
+                    self.shared.rejected_busy.fetch_add(1, Ordering::Relaxed);
+                    Error::Busy
+                }
                 mpsc::TrySendError::Disconnected(_) => Error::Closed,
             })?;
+        self.shared.queued.fetch_add(1, Ordering::Relaxed);
         let mut jobs = lock(&self.shared.jobs);
         jobs.retain(|j| j.strong_count() > 0);
         jobs.push(Arc::downgrade(&data));
@@ -700,6 +833,7 @@ impl GuardEngine {
                     let _ = stream.cancel_internal();
                 }
                 lock(&self.shared.sender).take();
+                self.shared.queued.store(0, Ordering::Relaxed);
             }
         }
         wake_waiters(notifications);
@@ -714,12 +848,27 @@ impl GuardEngine {
     /// and should not be treated as equivalent diagnostics.
     pub fn diagnostics(&self) -> Diagnostics {
         let quota = lock(&self.shared.quota);
+        let unreleased_jobs = {
+            let jobs = lock(&self.shared.jobs);
+            jobs.iter()
+                .filter(|j| {
+                    j.upgrade()
+                        .is_some_and(|j| !j.released.load(Ordering::Acquire))
+                })
+                .count() as u64
+        };
         Diagnostics {
-            schema_version: 1,
+            schema_version: 2,
             core_version: env!("CARGO_PKG_VERSION").into(),
             profile: "strictLocal".into(),
             completed_evaluations: self.shared.completed.load(Ordering::Relaxed),
             total_execution_micros: self.shared.total_micros.load(Ordering::Relaxed),
+            total_queue_wait_micros: self.shared.total_queue_wait_micros.load(Ordering::Relaxed),
+            incomplete_evaluations: self.shared.incomplete.load(Ordering::Relaxed),
+            canceled_evaluations: self.shared.canceled.load(Ordering::Relaxed),
+            rejected_busy: self.shared.rejected_busy.load(Ordering::Relaxed),
+            queued_jobs: self.shared.queued.load(Ordering::Relaxed),
+            unreleased_jobs,
             retained_input_bytes: quota.bytes as u64,
             retained_snapshots: quota.snapshots as u64,
             closing: !self.shared.open.load(Ordering::Acquire),
@@ -733,7 +882,7 @@ impl Drop for GuardEngine {
     }
 }
 
-fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
+fn evaluate(job: &JobData, limits: &Limits, queue_wait_micros: u64) -> Option<Completed> {
     let execution_started = Instant::now();
     let text = lock(&job.text).clone()?;
     let original: &str = &text.text;
@@ -757,6 +906,7 @@ fn evaluate(job: &JobData, limits: &Limits) -> Option<Completed> {
     let mut ranges: Vec<Option<std::ops::Range<usize>>> =
         Vec::with_capacity(job.policy.rules.len());
     let mut result = job.base_result(Status::Complete, Action::Allow, "");
+    result.queue_wait_micros = queue_wait_micros;
     result.coverage.clear();
     result.warnings.clear();
     let mut redact = Vec::new();
@@ -1032,7 +1182,7 @@ mod tests {
             released: AtomicBool::new(false),
             completion: Mutex::new(Completion::default()),
         };
-        let result = evaluate(&job, &Limits::default()).unwrap();
+        let result = evaluate(&job, &Limits::default(), 0).unwrap();
         assert_eq!(result.result.status, Status::Incomplete);
         assert_eq!(result.result.action, Action::NeedsReview);
         assert!(result.artifact.is_none());

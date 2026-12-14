@@ -256,7 +256,7 @@ def build_prompts(base_url: str, version: str) -> dict[str, str]:
             "",
             "Requirements:",
             "- Confirm domain patterns using synthetic examples only (never real secrets/PII).",
-            "- Use a reverse-domain pack ID (e.g. `com.example.support@1`) and pinned",
+            "- Use a reverse-domain pack ID (e.g. `com.example.support@v1`) and pinned",
             "  built-in references. Remember Rust regex has no backreferences or lookaround",
             "  and rejects empty-matching patterns.",
             "- Do not weaken root mandatory packs. Inspect effective rules with",
@@ -406,7 +406,7 @@ def build_agents_txt(base_url: str, version: str, capabilities: dict, root: path
         "## Non-Negotiable Integration Invariants\n\n"
         "1. Ask the 5-question configuration questionnaire below before writing app code.\n"
         "2. Validate every pack and detector ID against capabilities.json; pin exact "
-        "revisions (`@1`).\n"
+        "revisions (`@v1`).\n"
         "3. Fail closed: incomplete, canceled, busy, or errored checks must NEVER approve "
         "or send text.\n"
         "4. Only `complete / redact` exposes a redacted artifact; managed `submit` holds "

@@ -127,7 +127,7 @@ fn contract_v1_streaming_equivalence_across_byte_and_token_splits() {
                 .report
                 .findings
                 .iter()
-                .map(|f| f.detector.strip_suffix("@1").unwrap_or(&f.detector))
+                .map(|f| f.detector.strip_suffix("@v1").unwrap_or(&f.detector))
                 .collect();
             actual.sort();
             let mut expected: Vec<_> = case.detectors.iter().map(|d| d.id()).collect();
@@ -388,12 +388,12 @@ fn tentative_tail_matches_do_not_falsify_boundaries_allowlists_or_placeholders()
         "schemaVersion": 2,
         "id": "allow",
         "version": "1",
-        "packs": ["org.example.allow@1"],
+        "packs": ["org.example.allow@v1"],
         "definitions": [{
-            "id": "org.example.allow@1",
+            "id": "org.example.allow@v1",
             "rules": [{
                 "id": "openai",
-                "detector": "openAiKey@1",
+                "detector": "openAiKey@v1",
                 "required": true,
                 "onMatch": "block",
                 "onUnavailable": "needsReview",

@@ -119,7 +119,7 @@ pub(crate) const LEGACY: [Detector; 6] = [
     Detector::CustomRegex,
 ];
 pub(crate) fn legacy_id(id: &str) -> Result<Detector, Error> {
-    let name = id.strip_suffix("@1").ok_or(Error::UnsupportedCapability)?;
+    let name = id.strip_suffix("@v1").ok_or(Error::UnsupportedCapability)?;
     LEGACY
         .into_iter()
         .find(|d| d.id() == name)
@@ -175,6 +175,13 @@ impl TextSession<'_> {
         job.0.report().await
     }
 
+    /// Atomically return local coverage and a redacted copy strictly on `Complete` + `Redact`,
+    /// releasing the underlying job on every exit path.
+    pub async fn redact(&self, text: &str) -> Result<crate::PackRedaction, Error> {
+        let job = ManagedJob(self.start(text)?);
+        job.0.pack_redaction().await
+    }
+
     /// Pass only the checked original on complete approval.
     pub async fn submit<T>(
         &self,
@@ -183,5 +190,23 @@ impl TextSession<'_> {
     ) -> Result<Option<T>, Error> {
         let result = self.evaluate(text).await?;
         Ok((result.can_submit() && !self.engine.diagnostics().closing).then(|| ready(text)))
+    }
+
+    /// Async variant of [`Self::submit`]. Releases the evaluation handle before awaiting `ready`.
+    pub async fn submit_async<'b, F, Fut, T>(
+        &self,
+        text: &'b str,
+        ready: F,
+    ) -> Result<Option<T>, Error>
+    where
+        F: FnOnce(&'b str) -> Fut,
+        Fut: std::future::Future<Output = T>,
+    {
+        let result = self.evaluate(text).await?;
+        if result.can_submit() && !self.engine.diagnostics().closing {
+            Ok(Some(ready(text).await))
+        } else {
+            Ok(None)
+        }
     }
 }

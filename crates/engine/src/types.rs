@@ -219,24 +219,50 @@ impl Default for Limits {
 impl Limits {
     /// Checks every budget and cross-field constraint; returns InvalidConfiguration on failure.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.max_input_bytes == 0
-            || self.max_input_bytes > 1_048_576
-            || self.max_normalized_bytes < self.max_input_bytes
-            || self.max_normalized_bytes > 4_194_304
-            || self.max_findings == 0
-            || self.max_findings > 16_384
-            || self.max_snapshots == 0
-            || self.max_snapshots > 64
-            || self.max_retained_bytes < self.max_input_bytes
-            || self.max_retained_bytes > 16_777_216
-            || self.max_queued_jobs == 0
-            || self.max_queued_jobs > 32
-            || self.deadline_ms == 0
-            || self.deadline_ms > 60_000
+        self.validate_detailed().map_err(Into::into)
+    }
+
+    /// Checks every budget and cross-field constraint, returning a fixed content-free reason token on failure.
+    pub fn validate_detailed(&self) -> Result<(), DetailedError> {
+        if self.max_input_bytes == 0 || self.max_input_bytes > 1_048_576 {
+            return Err(Error::InvalidConfiguration.with_reason("maxInputBytesOutOfRange"));
+        }
+        if self.max_normalized_bytes < self.max_input_bytes || self.max_normalized_bytes > 4_194_304
         {
-            return Err(Error::InvalidConfiguration);
+            return Err(Error::InvalidConfiguration.with_reason("maxNormalizedBytesOutOfRange"));
+        }
+        if self.max_findings == 0 || self.max_findings > 16_384 {
+            return Err(Error::InvalidConfiguration.with_reason("maxFindingsOutOfRange"));
+        }
+        if self.max_snapshots == 0 || self.max_snapshots > 64 {
+            return Err(Error::InvalidConfiguration.with_reason("maxSnapshotsOutOfRange"));
+        }
+        if self.max_retained_bytes < self.max_input_bytes || self.max_retained_bytes > 16_777_216 {
+            return Err(Error::InvalidConfiguration.with_reason("maxRetainedBytesOutOfRange"));
+        }
+        if self.max_queued_jobs == 0 || self.max_queued_jobs > 32 {
+            return Err(Error::InvalidConfiguration.with_reason("maxQueuedJobsOutOfRange"));
+        }
+        if self.deadline_ms == 0 || self.deadline_ms > 60_000 {
+            return Err(Error::InvalidConfiguration.with_reason("deadlineMsOutOfRange"));
         }
         Ok(())
+    }
+}
+
+/// Optional engine startup settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EngineOptions {
+    /// Whether debug builds may emit the fixed one-time developer notice.
+    /// Release builds are always silent regardless of this flag.
+    pub show_developer_notice: bool,
+}
+
+impl Default for EngineOptions {
+    fn default() -> Self {
+        Self {
+            show_developer_notice: true,
+        }
     }
 }
 
@@ -322,6 +348,19 @@ pub struct EvaluationResult<D = Detector> {
     pub warnings: Vec<String>,
     /// Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
     pub elapsed_micros: u64,
+    /// Microseconds spent waiting in the bounded queue before worker execution; zero for streaming or immediate cancellation/failure.
+    #[serde(default)]
+    pub queue_wait_micros: u64,
+}
+
+/// Atomic v2 redaction outcome. `redacted_text` is `Some` strictly when
+/// `report.status == Status::Complete && report.action == Action::Redact`.
+#[derive(Debug, Clone)]
+pub struct PackRedaction {
+    /// Terminal evaluation metadata with versioned detector IDs.
+    pub report: EvaluationResult<String>,
+    /// Transformed text strictly for `Complete` + `Redact`; `None` for all other outcomes.
+    pub redacted_text: Option<String>,
 }
 
 /// Fixed capability declaration for this implementation; not an accuracy claim.
@@ -379,6 +418,49 @@ pub enum Error {
     InternalFailure,
 }
 
+impl Error {
+    /// Attaches a fixed, content-free camelCase structural reason token.
+    pub const fn with_reason(self, reason: &'static str) -> DetailedError {
+        DetailedError {
+            kind: self,
+            reason: Some(reason),
+        }
+    }
+}
+
+/// Content-free SDK error paired with an optional fixed camelCase structural reason token.
+/// Neither `kind` nor `reason` ever contains user text, regex source, allowlist entries, or caller labels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DetailedError {
+    /// Coarse error category.
+    pub kind: Error,
+    /// Fixed content-free camelCase structural reason when available.
+    pub reason: Option<&'static str>,
+}
+
+impl From<Error> for DetailedError {
+    fn from(kind: Error) -> Self {
+        Self { kind, reason: None }
+    }
+}
+
+impl From<DetailedError> for Error {
+    fn from(value: DetailedError) -> Self {
+        value.kind
+    }
+}
+
+impl fmt::Display for DetailedError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.reason {
+            Some(reason) => write!(f, "{:?} ({reason})", self.kind),
+            None => write!(f, "{:?}", self.kind),
+        }
+    }
+}
+
+impl std::error::Error for DetailedError {}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{self:?}")
@@ -422,6 +504,7 @@ impl EvaluationResult<String> {
             action: self.action,
             warnings: self.warnings,
             elapsed_micros: self.elapsed_micros,
+            queue_wait_micros: self.queue_wait_micros,
             findings: self
                 .findings
                 .into_iter()

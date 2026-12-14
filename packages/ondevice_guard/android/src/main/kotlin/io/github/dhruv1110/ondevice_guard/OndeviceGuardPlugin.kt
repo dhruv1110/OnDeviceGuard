@@ -60,7 +60,24 @@ internal class GuardBridge(
     private var detachTask: Job? = null
     private var detached = false
 
-    private fun error(code: String): Nothing = throw FlutterError(code, null, null)
+    private fun error(code: String, reason: String? = null): Nothing =
+        throw FlutterError(code, null, reason)
+
+    private fun GuardException.toFlutterError(): FlutterError = when (this) {
+        is GuardException.InvalidConfiguration -> FlutterError("InvalidConfiguration", null, reason)
+        is GuardException.InvalidPolicy -> FlutterError("InvalidPolicy", null, reason)
+        is GuardException.InvalidRegex -> FlutterError("InvalidRegex", null, reason)
+        is GuardException.UnsupportedCapability -> FlutterError("UnsupportedCapability", null, reason)
+        is GuardException.InvalidEncoding -> FlutterError("InvalidEncoding", null, null)
+        is GuardException.InputTooLarge -> FlutterError("InputTooLarge", null, null)
+        is GuardException.ResourceLimit -> FlutterError("ResourceLimit", null, reason)
+        is GuardException.Busy -> FlutterError("Busy", null, null)
+        is GuardException.Closed -> FlutterError("Closed", null, null)
+        is GuardException.InvalidReference -> FlutterError("InvalidReference", null, null)
+        is GuardException.ReleasedReference -> FlutterError("ReleasedReference", null, null)
+        is GuardException.ArtifactUnavailable -> FlutterError("ArtifactUnavailable", null, null)
+        is GuardException.InternalFailure -> FlutterError("InternalFailure", null, null)
+    }
 
     private suspend fun <T> safe(block: suspend () -> T): T = withContext(Dispatchers.Default) {
         try {
@@ -70,7 +87,7 @@ internal class GuardBridge(
         } catch (exception: FlutterError) {
             throw exception
         } catch (exception: GuardException) {
-            throw FlutterError(exception.javaClass.simpleName, null, null)
+            throw exception.toFlutterError()
         } catch (exception: Throwable) {
             throw FlutterError("InternalFailure", null, null)
         }
@@ -157,12 +174,58 @@ internal class GuardBridge(
 
     override suspend fun captureText(engineId: String, utf16: List<Long>): String = safe {
         access(engineId) { session ->
-            if (utf16.size > session.maxInputBytes) error("InputTooLarge")
-            val units = utf16.map { unit ->
+            val limit = session.maxInputBytes
+            if (utf16.size > limit) error("InputTooLarge")
+            var bytes = 0
+            var index = 0
+            while (index < utf16.size) {
+                val unit = utf16[index]
                 if (unit < 0 || unit > 65535) error("InvalidEncoding")
-                unit.toUShort()
+                val u = unit.toInt()
+                bytes += when {
+                    u < 0x80 -> 1
+                    u < 0x800 -> 2
+                    u in 0xd800..0xdbff -> {
+                        if (index + 1 >= utf16.size) error("InvalidEncoding")
+                        val low = utf16[index + 1]
+                        if (low < 0xdc00 || low > 0xdfff) error("InvalidEncoding")
+                        index += 1
+                        4
+                    }
+                    u in 0xdc00..0xdfff -> error("InvalidEncoding")
+                    else -> 3
+                }
+                if (bytes > limit) error("InputTooLarge")
+                index += 1
             }
-            val snapshot = session.engine.captureUtf16(units)
+            val out = ByteArray(bytes)
+            var outPos = 0
+            index = 0
+            while (index < utf16.size) {
+                val u = utf16[index].toInt()
+                when {
+                    u < 0x80 -> out[outPos++] = u.toByte()
+                    u < 0x800 -> {
+                        out[outPos++] = (0xC0 or (u shr 6)).toByte()
+                        out[outPos++] = (0x80 or (u and 0x3F)).toByte()
+                    }
+                    u in 0xd800..0xdbff -> {
+                        val low = utf16[++index].toInt()
+                        val cp = 0x10000 + (((u - 0xD800) shl 10) or (low - 0xDC00))
+                        out[outPos++] = (0xF0 or (cp shr 18)).toByte()
+                        out[outPos++] = (0x80 or ((cp shr 12) and 0x3F)).toByte()
+                        out[outPos++] = (0x80 or ((cp shr 6) and 0x3F)).toByte()
+                        out[outPos++] = (0x80 or (cp and 0x3F)).toByte()
+                    }
+                    else -> {
+                        out[outPos++] = (0xE0 or (u shr 12)).toByte()
+                        out[outPos++] = (0x80 or ((u shr 6) and 0x3F)).toByte()
+                        out[outPos++] = (0x80 or (u and 0x3F)).toByte()
+                    }
+                }
+                index += 1
+            }
+            val snapshot = session.engine.captureUtf8(out)
             val id = snapshot.id()
             session.snapshots[id] = snapshot
             id

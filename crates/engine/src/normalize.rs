@@ -27,6 +27,33 @@ pub(crate) fn is_stripped_identifier_char(c: char) -> bool {
     )
 }
 
+/// Normalizes an identifier-view allowlist term using the engine's exact NFKC,
+/// ASCII uppercase, and invisible-character stripping pipeline.
+///
+/// Rejects empty inputs or terms exceeding the 4,096-byte allowlist entry budget
+/// (before or after normalization) with [`Error::InvalidPolicy`].
+pub fn normalize_allowlist_term(term: &str) -> Result<String, Error> {
+    if term.is_empty() || term.len() > 4096 {
+        return Err(Error::InvalidPolicy);
+    }
+    let mut out = String::with_capacity(term.len());
+    for cluster in term.graphemes(true) {
+        for c in cluster.nfkc() {
+            if is_stripped_identifier_char(c) {
+                continue;
+            }
+            if out.len() + c.len_utf8() > 4096 {
+                return Err(Error::InvalidPolicy);
+            }
+            out.push(c.to_ascii_uppercase());
+        }
+    }
+    if out.is_empty() {
+        return Err(Error::InvalidPolicy);
+    }
+    Ok(out)
+}
+
 impl TextView {
     pub fn new(input: &str, max: usize, interrupted: impl FnMut() -> bool) -> Result<Self, Error> {
         Self::new_bounded(input, max, None, None, interrupted)
@@ -221,7 +248,7 @@ mod tests {
     // Deliberately retains the pre-index algorithm as an independent equivalence
     // oracle. It is used only on small synthetic test inputs.
     fn custom() -> &'static Descriptor {
-        crate::packs::lookup("customRegex@1").unwrap()
+        crate::packs::lookup("customRegex@v1").unwrap()
     }
     fn reference_finding(input: &str, start: usize, end: usize) -> Finding<String> {
         let (mut expanded_start, mut expanded_end) = (start, end);

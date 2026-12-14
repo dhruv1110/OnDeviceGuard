@@ -268,6 +268,11 @@ RustBuffer uniffi_ondevice_guard_fn_method_evaluationhandle_cancel(uint64_t ptr,
 RustBuffer uniffi_ondevice_guard_fn_method_evaluationhandle_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_METHOD_EVALUATIONHANDLE_PACK_REDACTION
+#define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_METHOD_EVALUATIONHANDLE_PACK_REDACTION
+uint64_t uniffi_ondevice_guard_fn_method_evaluationhandle_pack_redaction(uint64_t ptr
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_METHOD_EVALUATIONHANDLE_PACK_REPORT
 #define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_METHOD_EVALUATIONHANDLE_PACK_REPORT
 uint64_t uniffi_ondevice_guard_fn_method_evaluationhandle_pack_report(uint64_t ptr
@@ -388,10 +393,21 @@ void uniffi_ondevice_guard_fn_free_validatedpolicy(uint64_t handle, RustCallStat
 RustBuffer uniffi_ondevice_guard_fn_method_validatedpolicy_describe_plan(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_DEFAULT_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_DEFAULT_LIMITS
+RustBuffer uniffi_ondevice_guard_fn_func_default_limits(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_DEFAULT_POLICY
 #define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_DEFAULT_POLICY
 RustBuffer uniffi_ondevice_guard_fn_func_default_policy(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_NORMALIZE_ALLOWLIST_TERM
+#define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_NORMALIZE_ALLOWLIST_TERM
+RustBuffer uniffi_ondevice_guard_fn_func_normalize_allowlist_term(RustBuffer term, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_FN_FUNC_TAKE_DEVELOPER_NOTICE
@@ -659,9 +675,21 @@ void ffi_ondevice_guard_rust_future_free_void(uint64_t handle
 void ffi_ondevice_guard_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_FUNC_DEFAULT_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_FUNC_DEFAULT_LIMITS
+uint16_t uniffi_ondevice_guard_checksum_func_default_limits(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_FUNC_DEFAULT_POLICY
 #define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_FUNC_DEFAULT_POLICY
 uint16_t uniffi_ondevice_guard_checksum_func_default_policy(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_FUNC_NORMALIZE_ALLOWLIST_TERM
+#define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_FUNC_NORMALIZE_ALLOWLIST_TERM
+uint16_t uniffi_ondevice_guard_checksum_func_normalize_allowlist_term(void
     
 );
 #endif
@@ -686,6 +714,12 @@ uint16_t uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_METHOD_EVALUATIONHANDLE_ID
 #define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_METHOD_EVALUATIONHANDLE_ID
 uint16_t uniffi_ondevice_guard_checksum_method_evaluationhandle_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_METHOD_EVALUATIONHANDLE_PACK_REDACTION
+#define UNIFFI_FFIDEF_UNIFFI_ONDEVICE_GUARD_CHECKSUM_METHOD_EVALUATIONHANDLE_PACK_REDACTION
+uint16_t uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_redaction(void
     
 );
 #endif

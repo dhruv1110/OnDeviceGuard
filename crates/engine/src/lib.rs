@@ -66,6 +66,7 @@ pub use developer_notice::take_developer_notice;
 pub use engine::{
     CloseFuture, Diagnostics, EvaluationHandle, GuardEngine, ResultFuture, TextSnapshot,
 };
+pub use normalize::normalize_allowlist_term;
 pub use packs::{ExecutionPlan, ValidatedPolicy};
 pub use stream::{
     StreamConfig, StreamEmitMode, StreamFinal, StreamSession, StreamStep, UnboundedCustomMode,

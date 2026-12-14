@@ -119,19 +119,34 @@ mapped_enum!(
 #[derive(Debug, uniffi::Error)]
 pub enum GuardError {
     /// Engine limits violate a supported bound or cross-field constraint.
-    InvalidConfiguration,
+    InvalidConfiguration {
+        /// Optional fixed content-free camelCase structural reason token.
+        reason: Option<String>,
+    },
     /// Policy structure, labels, allowlists, or fallback combinations are invalid.
-    InvalidPolicy,
+    InvalidPolicy {
+        /// Optional fixed content-free camelCase structural reason token.
+        reason: Option<String>,
+    },
     /// Custom regex syntax, width, or compilation budgets are unsupported.
-    InvalidRegex,
+    InvalidRegex {
+        /// Optional fixed content-free camelCase structural reason token.
+        reason: Option<String>,
+    },
     /// The requested capability is not supported.
-    UnsupportedCapability,
+    UnsupportedCapability {
+        /// Optional fixed content-free camelCase structural reason token.
+        reason: Option<String>,
+    },
     /// Input is malformed UTF-8 or contains unpaired UTF-16 surrogates.
     InvalidEncoding,
     /// Input exceeds the configured capture byte budget.
     InputTooLarge,
     /// Retained input, snapshot, handle, or live result-waiter quota is exhausted.
-    ResourceLimit,
+    ResourceLimit {
+        /// Optional fixed content-free camelCase structural reason token.
+        reason: Option<String>,
+    },
     /// The bounded worker queue is full; no evaluation was admitted.
     Busy,
     /// Engine shutdown has started or its owner no longer exists.
@@ -151,16 +166,17 @@ impl std::fmt::Display for GuardError {
     }
 }
 impl std::error::Error for GuardError {}
-impl From<core::Error> for GuardError {
-    fn from(e: core::Error) -> Self {
-        match e {
-            core::Error::InvalidConfiguration => Self::InvalidConfiguration,
-            core::Error::InvalidPolicy => Self::InvalidPolicy,
-            core::Error::InvalidRegex => Self::InvalidRegex,
-            core::Error::UnsupportedCapability => Self::UnsupportedCapability,
+impl From<core::DetailedError> for GuardError {
+    fn from(e: core::DetailedError) -> Self {
+        let reason = e.reason.map(str::to_owned);
+        match e.kind {
+            core::Error::InvalidConfiguration => Self::InvalidConfiguration { reason },
+            core::Error::InvalidPolicy => Self::InvalidPolicy { reason },
+            core::Error::InvalidRegex => Self::InvalidRegex { reason },
+            core::Error::UnsupportedCapability => Self::UnsupportedCapability { reason },
             core::Error::InvalidEncoding => Self::InvalidEncoding,
             core::Error::InputTooLarge => Self::InputTooLarge,
-            core::Error::ResourceLimit => Self::ResourceLimit,
+            core::Error::ResourceLimit => Self::ResourceLimit { reason },
             core::Error::Busy => Self::Busy,
             core::Error::Closed => Self::Closed,
             core::Error::InvalidReference => Self::InvalidReference,
@@ -168,6 +184,11 @@ impl From<core::Error> for GuardError {
             core::Error::ArtifactUnavailable => Self::ArtifactUnavailable,
             core::Error::InternalFailure => Self::InternalFailure,
         }
+    }
+}
+impl From<core::Error> for GuardError {
+    fn from(e: core::Error) -> Self {
+        core::DetailedError::from(e).into()
     }
 }
 
@@ -268,6 +289,28 @@ impl From<Policy> for core::Policy {
         }
     }
 }
+/// Returns default per-engine resource budgets so callers can override individual fields cleanly.
+#[uniffi::export]
+pub fn default_limits() -> Limits {
+    let x = core::Limits::default();
+    Limits {
+        max_input_bytes: x.max_input_bytes,
+        max_normalized_bytes: x.max_normalized_bytes,
+        max_findings: x.max_findings,
+        max_snapshots: x.max_snapshots,
+        max_retained_bytes: x.max_retained_bytes,
+        max_queued_jobs: x.max_queued_jobs,
+        deadline_ms: x.deadline_ms,
+    }
+}
+
+/// Normalizes an identifier-view allowlist term using the engine's exact NFKC,
+/// ASCII uppercase, and invisible-character stripping pipeline.
+#[uniffi::export]
+pub fn normalize_allowlist_term(term: String) -> Result<String, GuardError> {
+    Ok(core::normalize_allowlist_term(&term)?)
+}
+
 /// Returns the five required built-in rules with redact-on-match and
 /// needsReview-on-unavailability. Custom regexes are opt-in.
 #[uniffi::export]
@@ -375,6 +418,8 @@ pub struct EvaluationResult {
     pub warnings: Vec<String>,
     /// Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
     pub elapsed_micros: u64,
+    /// Microseconds spent waiting in the bounded queue before worker execution.
+    pub queue_wait_micros: u64,
 }
 impl From<core::EvaluationResult> for EvaluationResult {
     fn from(x: core::EvaluationResult) -> Self {
@@ -389,8 +434,18 @@ impl From<core::EvaluationResult> for EvaluationResult {
             coverage: x.coverage.into_iter().map(Into::into).collect(),
             warnings: x.warnings,
             elapsed_micros: x.elapsed_micros,
+            queue_wait_micros: x.queue_wait_micros,
         }
     }
+}
+
+/// Atomic v2 redaction response. Never log `report_json` or `redacted_text`.
+#[derive(Clone, uniffi::Record)]
+pub struct PackRedaction {
+    /// Local v2 report JSON with pinned detector IDs and coverage.
+    pub report_json: String,
+    /// Transformed copy strictly for `complete/redact`; None for all other outcomes.
+    pub redacted_text: Option<String>,
 }
 /// Fixed capability declaration for this implementation; not an accuracy claim.
 #[derive(Clone, uniffi::Record)]
@@ -433,7 +488,7 @@ impl From<core::Capabilities> for Capabilities {
 /// patterns, or matched values. Counters are sampled and need not form one atomic snapshot.
 #[derive(Clone, uniffi::Record)]
 pub struct Diagnostics {
-    /// Diagnostics schema version, currently 1.
+    /// Diagnostics schema version, currently 2.
     pub schema_version: u32,
     /// Version of the compiled core.
     pub core_version: String,
@@ -443,6 +498,18 @@ pub struct Diagnostics {
     pub completed_evaluations: u64,
     /// Aggregate measured execution microseconds, excluding queue wait.
     pub total_execution_micros: u64,
+    /// Aggregate queue-wait microseconds before worker execution started.
+    pub total_queue_wait_micros: u64,
+    /// Evaluations that finished with `Status::Incomplete`.
+    pub incomplete_evaluations: u64,
+    /// Evaluations observed canceled before completion.
+    pub canceled_evaluations: u64,
+    /// Admission attempts rejected with `Busy` due to a full queue.
+    pub rejected_busy: u64,
+    /// Approximate jobs currently waiting in the bounded queue.
+    pub queued_jobs: u64,
+    /// Live unreleased evaluation handles tracked by this engine.
+    pub unreleased_jobs: u64,
     /// Bytes in retained original allocations, including job-held captures.
     pub retained_input_bytes: u64,
     /// Retained original allocations, including job-held captures.
@@ -507,6 +574,15 @@ impl EvaluationHandle {
     pub async fn pack_report(&self) -> Result<String, GuardError> {
         Ok(self.inner.report_json().await?)
     }
+    /// Atomically awaits completion and returns the local v2 report JSON plus a transformed
+    /// copy strictly when `complete/redact`. Never log either field.
+    pub async fn pack_redaction(&self) -> Result<PackRedaction, GuardError> {
+        let (report_json, redacted_text) = self.inner.pack_redaction_json().await?;
+        Ok(PackRedaction {
+            report_json,
+            redacted_text,
+        })
+    }
     /// Correction-first handoff. Does not read or modify the artifact.
     pub async fn can_submit(&self) -> Result<bool, GuardError> {
         Ok(self.inner.report().await?.can_submit())
@@ -535,7 +611,7 @@ impl GuardEngine {
     #[uniffi::constructor]
     pub fn new(limits: Option<Limits>) -> Result<Self, GuardError> {
         Ok(Self {
-            inner: core::GuardEngine::new_without_developer_notice(
+            inner: core::GuardEngine::new_without_developer_notice_detailed(
                 limits.map(Into::into).unwrap_or_default(),
             )?,
         })
@@ -549,13 +625,16 @@ impl GuardEngine {
     /// Labels/patterns/allowlists are caller data and are not diagnostic-safe.
     pub fn validate_policy(&self, policy: Policy) -> Result<Arc<ValidatedPolicy>, GuardError> {
         Ok(Arc::new(ValidatedPolicy {
-            inner: self.inner.validate_policy(policy.into())?.execution_plan(),
+            inner: self
+                .inner
+                .validate_policy_detailed(policy.into())?
+                .execution_plan(),
         }))
     }
     /// Compile a versioned, bounded local policy. No network or filesystem resolution.
     pub fn compile_plan(&self, document: String) -> Result<Arc<ValidatedPolicy>, GuardError> {
         Ok(Arc::new(ValidatedPolicy {
-            inner: self.inner.compile_plan(&document)?,
+            inner: self.inner.compile_plan_detailed(&document)?,
         }))
     }
     /// Immutable public catalogue for this exact binary.
@@ -609,6 +688,12 @@ impl GuardEngine {
             profile: x.profile,
             completed_evaluations: x.completed_evaluations,
             total_execution_micros: x.total_execution_micros,
+            total_queue_wait_micros: x.total_queue_wait_micros,
+            incomplete_evaluations: x.incomplete_evaluations,
+            canceled_evaluations: x.canceled_evaluations,
+            rejected_busy: x.rejected_busy,
+            queued_jobs: x.queued_jobs,
+            unreleased_jobs: x.unreleased_jobs,
             retained_input_bytes: x.retained_input_bytes,
             retained_snapshots: x.retained_snapshots,
             closing: x.closing,

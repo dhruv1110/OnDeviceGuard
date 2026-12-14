@@ -2,15 +2,25 @@
 import Foundation
 
 public extension GuardEngine {
-    /// Reject oversized strings before creating the UTF-16 array and FFI copies.
+    /// Reject oversized strings before FFI copies. Uses a zero-reencode UTF-8 fast path
+    /// for native Swift strings and falls back to UTF-16 for bridged `NSString` storage so
+    /// unpaired UTF-16 surrogates are always rejected with `GuardError.InvalidEncoding`.
     func captureText(_ text: String) throws -> TextSnapshot {
-        guard text.utf8.count <= Int(maxInputBytes()) else { throw GuardError.InputTooLarge }
+        let limit = Int(maxInputBytes())
+        if let bytes = text.utf8.withContiguousStorageIfAvailable({ buffer -> Data? in
+            guard buffer.count <= limit else { return nil }
+            return Data(buffer)
+        }) {
+            guard let bytes else { throw GuardError.InputTooLarge }
+            return try captureUtf8(input: bytes)
+        }
+        guard text.utf8.count <= limit else { throw GuardError.InputTooLarge }
         return try captureUtf16(input: Array(text.utf16))
     }
 }
 
 /// Reuses a compiled policy. The host owns and shuts down the shared engine.
-public actor GuardTextSession {
+public actor GuardTextSession: GuardTextSessionProtocol {
     private let engine: GuardEngine
     private var plan: ValidatedPolicy?
     private var active: [String: EvaluationHandle] = [:]
@@ -52,14 +62,44 @@ public actor GuardTextSession {
         try await managed(text) { try await $0.packReport() }
     }
 
+    /// Returns a typed local v2 report. Never log this value.
+    public func evaluateReport(_ text: String) async throws -> PackReport {
+        try PackReport.decode(from: try await evaluate(text))
+    }
+
+    /// Atomically returns the typed v2 report and a redacted copy strictly for `complete/redact`.
+    public func redact(_ text: String) async throws -> PackRedactionOutcome {
+        let raw = try await managed(text) { try await $0.packRedaction() }
+        let report = try PackReport.decode(from: raw.reportJson)
+        let validArtifact = (raw.redactedText != nil) == (report.status == "complete" && report.action == "redact")
+        guard validArtifact else { throw GuardError.InvalidReference }
+        return PackRedactionOutcome(report: report, redactedText: raw.redactedText)
+    }
+
     /// Only complete, clean results reach the application callback.
-    public func submit(_ text: String, onReady: @Sendable (String) -> Void) async throws -> Bool {
+    /// Releases the native evaluation handle before awaiting `onReady`.
+    public func submit(
+        _ text: String,
+        onReady: @Sendable (String) async throws -> Void
+    ) async throws -> Bool {
         let accepted = try await managed(text) { try await $0.canSubmit() }
         guard accepted, plan != nil, !engine.diagnostics().closing, !Task.isCancelled else {
             return false
         }
-        onReady(text)
+        try await onReady(text)
         return true
+    }
+
+    /// Value-returning variant of `submit(_:onReady:)`.
+    public func submitReturning<T: Sendable>(
+        _ text: String,
+        onReady: @Sendable (String) async throws -> T
+    ) async throws -> T? {
+        let accepted = try await managed(text) { try await $0.canSubmit() }
+        guard accepted, plan != nil, !engine.diagnostics().closing, !Task.isCancelled else {
+            return nil
+        }
+        return try await onReady(text)
     }
 
     public func close() {
@@ -71,7 +111,7 @@ public actor GuardTextSession {
 public extension GuardEngine {
     func textSession(packs: [String]) throws -> GuardTextSession {
         guard (1...128).contains(packs.count), packs.allSatisfy({ $0.utf8.count <= 128 }) else {
-            throw GuardError.InvalidPolicy
+            throw GuardError.InvalidPolicy(reason: "policyPackCountQuota")
         }
         let document = try JSONSerialization.data(withJSONObject: [
             "schemaVersion": 2, "id": "session", "version": "1", "packs": packs

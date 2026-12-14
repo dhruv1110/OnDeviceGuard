@@ -95,4 +95,48 @@ extension ContractTests {
         }
         await engine.shutdown()
     }
+
+    func testTypedPackApiRedactionAndSurrogateSafety() async throws {
+        let engine = try GuardEngine(limits: Limits(deadlineMs: 5_000))
+        do {
+            // Bridged NSString with lone high surrogate must fail with InvalidEncoding
+            let badNs = NSString(characters: [0xD800], length: 1) as String
+            XCTAssertThrowsError(try engine.captureText(badNs))
+
+            let catalog = try engine.packCatalogModel()
+            XCTAssertFalse(catalog.packs.isEmpty)
+            XCTAssertEqual(try normalizeAllowlistTerm(term: "de\u{200B}89 3704"), "DE89 3704")
+
+            let policy = PackPolicyBuilder(id: "support", version: "1")
+                .addingMandatory(GuardPacks.credentialsAllV1)
+                .including(GuardPacks.contactAllV1)
+                .excluding(GuardDetectors.internationalPhoneV1)
+            let session = try engine.textSession(policy: policy)
+            do {
+                let hit = try await session.redact("Email demo@example.invalid")
+                XCTAssertEqual(hit.report.status, "complete")
+                XCTAssertEqual(hit.report.action, "redact")
+                XCTAssertEqual(hit.redactedText, "Email [REDACTED_EMAIL_ADDRESS]")
+                XCTAssertTrue(hit.report.matchedCategories.contains("piiContact"))
+
+                let clean = try await session.redact("Plain order 42")
+                XCTAssertTrue(clean.report.canSubmit)
+                XCTAssertNil(clean.redactedText)
+
+                let value: String? = try await session.submitReturning("Order 42") { checked in
+                    try await Task.sleep(nanoseconds: 1_000_000)
+                    return "ok:\(checked)"
+                }
+                XCTAssertEqual(value, "ok:Order 42")
+                await session.close()
+            } catch {
+                await session.close()
+                throw error
+            }
+        } catch {
+            await engine.shutdown()
+            throw error
+        }
+        await engine.shutdown()
+    }
 }

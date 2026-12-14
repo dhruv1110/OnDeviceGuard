@@ -1,7 +1,7 @@
 part of '../ondevice_guard.dart';
 
 /// A managed check releases the underlying evaluation after reading its single
-/// terminal result. Use the low-level API for explicit artifact export.
+/// terminal result.
 final class GuardCheck {
   GuardCheck._(this._job, String snapshot, void Function() done) {
     result = _finish(snapshot, done);
@@ -19,7 +19,7 @@ final class GuardCheck {
   Future<GuardReport> _finish(String snapshot, void Function() done) async {
     try {
       final owner = _job._owner;
-      final wire = await owner._api.packReport(owner._id, id);
+      final wire = await _guardCall(() => owner._api.packReport(owner._id, id));
       return GuardReport._decode(wire, id, snapshot);
     } finally {
       _finished = true;
@@ -33,26 +33,27 @@ final class GuardCheck {
 }
 
 extension GuardPlanApi on OnDeviceGuard {
-  Future<Map<String, dynamic>> packCatalog() async {
+  Future<Map<String, dynamic>> packCatalog() => _guardCall(() async {
     _checkOpen();
     return jsonDecode(await _api.packCatalog(_id)) as Map<String, dynamic>;
-  }
+  });
 
   Future<GuardTextSession> createTextSession(GuardPlan plan) =>
       _compileDocument(plan.document());
 
-  Future<GuardTextSession> _compileDocument(String document) async {
-    _checkOpen();
-    final policy = GuardValidatedPolicy._(
-      this,
-      await _api.compilePlan(_id, document),
-    );
-    if (_closing != null) {
-      await policy.release();
-      throw PlatformException(code: 'Closed');
-    }
-    return GuardTextSession._(this, policy);
-  }
+  Future<GuardTextSession> _compileDocument(String document) =>
+      _guardCall(() async {
+        _checkOpen();
+        final policy = GuardValidatedPolicy._(
+          this,
+          await _api.compilePlan(_id, document),
+        );
+        if (_closing != null) {
+          await policy.release();
+          throw const GuardException(GuardErrorCode.closed);
+        }
+        return GuardTextSession._(this, policy);
+      });
 }
 
 /// Reusable policy on a caller-owned engine. Closing cancels and drains jobs.
@@ -62,25 +63,27 @@ final class GuardTextSession {
   final GuardValidatedPolicy _policy;
   final _jobs = <GuardCheck>{};
   final _pending = <Future<GuardCheck>>{};
+  final _rawJobs = <GuardEvaluation>{};
   Future<void>? _closing;
   bool _closed = false;
-  bool get _idle => _pending.isEmpty && _jobs.isEmpty;
+  bool get _idle => _pending.isEmpty && _jobs.isEmpty && _rawJobs.isEmpty;
+
   void _ensure() {
     if (_closed || _guard._closing != null) {
-      throw PlatformException(code: 'Closed');
+      throw const GuardException(GuardErrorCode.closed);
     }
   }
 
-  Future<Map<String, dynamic>> describe() async {
+  Future<Map<String, dynamic>> describe() => _guardCall(() async {
     _ensure();
     return jsonDecode(await _guard._api.describePlan(_guard._id, _policy._id))
         as Map<String, dynamic>;
-  }
+  });
 
   Future<GuardCheck> start(String text) async {
     _ensure();
-    if (_pending.length + _jobs.length >= 64) {
-      throw PlatformException(code: 'Busy');
+    if (_pending.length + _jobs.length + _rawJobs.length >= 64) {
+      throw const GuardException(GuardErrorCode.busy);
     }
     final pending = _admit(text);
     _pending.add(pending);
@@ -114,6 +117,44 @@ final class GuardTextSession {
 
   Future<GuardReport> evaluate(String text) async => (await start(text)).result;
 
+  /// Evaluates [text] and returns a transformed copy strictly when
+  /// `report.status == GuardStatus.complete && report.action == GuardAction.redact`.
+  /// Releases the underlying native job on every exit path.
+  Future<GuardRedactionResult> redact(String text) async {
+    _ensure();
+    if (_pending.length + _jobs.length + _rawJobs.length >= 64) {
+      throw const GuardException(GuardErrorCode.busy);
+    }
+    final snapshot = await _guard.captureText(text);
+    GuardEvaluation? job;
+    try {
+      try {
+        _ensure();
+        job = await _guard.startText(snapshot, _policy);
+      } finally {
+        await snapshot.release();
+      }
+      _rawJobs.add(job);
+      _ensure();
+      final wire = await _guardCall(
+        () => _guard._api.packReport(_guard._id, job!.id),
+      );
+      final report = GuardReport._decode(wire, job.id, snapshot.id);
+      _ensure();
+      String? redactedText;
+      if (report.status == GuardStatus.complete &&
+          report.action == GuardAction.redact) {
+        redactedText = await job.readRedactedText();
+      }
+      return GuardRedactionResult._(report: report, redactedText: redactedText);
+    } finally {
+      if (job != null) {
+        _rawJobs.remove(job);
+        await job.release();
+      }
+    }
+  }
+
   Future<bool> submit({
     required String text,
     required FutureOr<void> Function(String) onReady,
@@ -136,8 +177,8 @@ final class GuardTextSession {
       }
     }
     try {
-      await Future.wait(
-        _jobs.toList().map((job) async {
+      await Future.wait([
+        ..._jobs.toList().map((job) async {
           try {
             await job.cancel();
           } finally {
@@ -148,7 +189,14 @@ final class GuardTextSession {
             }
           }
         }),
-      );
+        ..._rawJobs.toList().map((job) async {
+          try {
+            await job.cancel();
+          } catch (_) {
+            /* Original reader receives failure. */
+          }
+        }),
+      ]);
     } finally {
       await _policy.release();
     }
@@ -156,30 +204,90 @@ final class GuardTextSession {
 }
 
 final class _QueuedCheck {
-  _QueuedCheck(this.plan, this.text, this.current, this.onStart);
+  _QueuedCheck(
+    this.plan,
+    this.text,
+    this.utf8Bytes,
+    this.current,
+    this.onStart,
+  );
   final GuardPlan plan;
   final String text;
+  final int utf8Bytes;
   final bool Function()? current;
   final void Function(GuardCheck)? onStart;
   final done = Completer<GuardReport>();
 }
 
+final class _FakeDelegate {
+  _FakeDelegate({this.onEvaluate, this.onRedact});
+  final FutureOr<GuardReport> Function(String text, GuardPlan plan)? onEvaluate;
+  final FutureOr<GuardRedactionResult> Function(String text, GuardPlan plan)?
+  onRedact;
+}
+
 /// Application-scoped coordinator. One worker-facing check at a time.
 /// Save/send checks take priority over queued advisory feedback.
 final class GuardService {
-  GuardService._(this._guard, this.config, this._maxBatchBytes);
+  GuardService._(
+    this._guard,
+    this.config,
+    this._maxInputBytes,
+    this._maxBatchBytes,
+    this._onEvaluation,
+    this._fake,
+  );
+
   static Future<GuardService> create({
     GuardConfig? config,
     GuardLimits? limits,
-  }) async => GuardService._(
-    await OnDeviceGuard.create(limits: limits),
-    config ?? GuardConfig(),
-    limits?.maxRetainedBytes ?? 1048576,
-  );
+    bool showDeveloperNotice = true,
+    void Function(GuardEvaluationMetrics)? onEvaluation,
+  }) async {
+    final safeLimits = _cloneLimits(limits);
+    final guard = await OnDeviceGuard.create(
+      limits: safeLimits,
+      showDeveloperNotice: showDeveloperNotice,
+    );
+    return GuardService._(
+      guard,
+      config ?? GuardConfig(),
+      guard._maxInputBytes,
+      safeLimits?.maxRetainedBytes ?? 1048576,
+      onEvaluation,
+      null,
+    );
+  }
 
-  final OnDeviceGuard _guard;
+  @visibleForTesting
+  factory GuardService.internalFake({
+    required GuardConfig config,
+    GuardLimits? limits,
+    FutureOr<GuardReport> Function(String text, GuardPlan plan)? onEvaluate,
+    FutureOr<GuardRedactionResult> Function(String text, GuardPlan plan)?
+    onRedact,
+    void Function(GuardEvaluationMetrics)? onEvaluation,
+  }) {
+    if (kReleaseMode) {
+      throw UnsupportedError('FakeGuardService cannot be used in release.');
+    }
+    final safeLimits = _cloneLimits(limits);
+    return GuardService._(
+      null,
+      config,
+      safeLimits?.maxInputBytes ?? 262144,
+      safeLimits?.maxRetainedBytes ?? 1048576,
+      onEvaluation,
+      _FakeDelegate(onEvaluate: onEvaluate, onRedact: onRedact),
+    );
+  }
+
+  final OnDeviceGuard? _guard;
+  final _FakeDelegate? _fake;
   final GuardConfig config;
+  final int _maxInputBytes;
   final int _maxBatchBytes;
+  void Function(GuardEvaluationMetrics)? _onEvaluation;
   final _cache = <String, Future<GuardTextSession>>{};
   final _submissions = <_QueuedCheck>[];
   final _previews = <_QueuedCheck>[];
@@ -189,8 +297,27 @@ final class GuardService {
   GuardCheck? _active;
   int _waitingBytes = 0;
 
+  /// Updates the local evaluation-metrics callback without recreating the engine.
+  void setOnEvaluation(void Function(GuardEvaluationMetrics)? callback) {
+    _onEvaluation = callback;
+  }
+
+  void _emitMetrics(GuardReport report) {
+    final cb = _onEvaluation;
+    if (cb == null) return;
+    try {
+      cb(report._metrics());
+    } catch (_) {
+      /* Never let an observer callback disrupt fail-closed evaluation. */
+    }
+  }
+
   Future<GuardTextSession> _session(GuardPlan plan) async {
-    if (_closed) throw PlatformException(code: 'Closed');
+    if (_closed) throw const GuardException(GuardErrorCode.closed);
+    final guard = _guard;
+    if (guard == null) {
+      throw const GuardException(GuardErrorCode.unsupportedCapability);
+    }
     final key = plan.document(mandatory: config.mandatoryPacks);
     final cached = _cache.remove(key);
     if (cached != null) {
@@ -201,11 +328,11 @@ final class GuardService {
     if (_cache.length >= 16) {
       final first = _cache.keys.first;
       final old = await _cache[first]!;
-      if (!old._idle) throw PlatformException(code: 'Busy');
+      if (!old._idle) throw const GuardException(GuardErrorCode.busy);
       _cache.remove(first);
       await old.close();
     }
-    final created = _guard._compileDocument(key);
+    final created = guard._compileDocument(key);
     _cache[key] = created;
     try {
       return await created;
@@ -218,7 +345,10 @@ final class GuardService {
   GuardPlan _resolve(String? profile, List<GuardPack> add, bool exempt) {
     if (!exempt) return config._resolve(profile, add);
     if (profile != null || add.isNotEmpty || config.mandatoryPacks.isEmpty) {
-      throw PlatformException(code: 'InvalidPolicy');
+      throw const GuardException(
+        GuardErrorCode.invalidPolicy,
+        reason: 'invalidExemption',
+      );
     }
     return GuardPlan.compose(const []);
   }
@@ -229,6 +359,81 @@ final class GuardService {
     List<GuardPack> add = const [],
   }) => _schedule(text, config._resolve(profile, add));
 
+  /// Evaluates [text] under the resolved v2 pack policy and returns a redacted
+  /// copy strictly when `report.status == GuardStatus.complete && report.action == GuardAction.redact`.
+  Future<GuardRedactionResult> redact(
+    String text, {
+    String? profile,
+    List<GuardPack> add = const [],
+  }) => _redactPlan(text, config._resolve(profile, add));
+
+  Future<GuardRedactionResult> _redactPlan(String text, GuardPlan plan) async {
+    if (_closed) throw const GuardException(GuardErrorCode.closed);
+    _validateUtf16AndCountUtf8Bytes(text, _maxInputBytes);
+    final fake = _fake;
+    if (fake != null) {
+      final result = fake.onRedact != null
+          ? await fake.onRedact!(text, plan)
+          : await () async {
+              final r = await _runFakeEvaluate(text, plan);
+              return GuardRedactionResult._(
+                report: r,
+                redactedText:
+                    r.status == GuardStatus.complete &&
+                        r.action == GuardAction.redact
+                    ? '[REDACTED]'
+                    : null,
+              );
+            }();
+      if (_closed) throw const GuardException(GuardErrorCode.canceled);
+      _emitMetrics(result.report);
+      return result;
+    }
+    // Drain ahead-of-line submissions serialized with the coordinator.
+    if (_running != null) {
+      try {
+        await _running;
+      } catch (_) {}
+    }
+    if (_closed) throw const GuardException(GuardErrorCode.closed);
+    final session = await _session(plan);
+    if (_closed) throw const GuardException(GuardErrorCode.closed);
+    final result = await session.redact(text);
+    if (_closed) throw const GuardException(GuardErrorCode.canceled);
+    _emitMetrics(result.report);
+    return result;
+  }
+
+  Future<GuardReport> _runFakeEvaluate(String text, GuardPlan plan) async {
+    final fake = _fake!;
+    if (fake.onEvaluate != null) {
+      return await fake.onEvaluate!(text, plan);
+    }
+    return GuardReport.internalFake(
+      evaluationId: 'fake-eval',
+      snapshotId: 'fake-snap',
+      policyId: plan.id,
+      policyVersion: plan.version,
+      status: GuardStatus.complete,
+      action: GuardAction.allow,
+      canSubmit: true,
+      packs: const ['baseline.supportedPiiAndSecrets@v1'],
+      findings: const [],
+      coverage: const [
+        GuardPackCoverage(
+          ruleId: 'paymentCard@v1',
+          detector: 'paymentCard@v1',
+          required: true,
+          state: GuardCoverageState.completed,
+          processedUtf8Bytes: 1,
+        ),
+      ],
+      warnings: const [],
+      elapsedMicros: 1,
+      queueWaitMicros: 0,
+    );
+  }
+
   Future<GuardReport> _schedule(
     String text,
     GuardPlan plan, {
@@ -236,19 +441,13 @@ final class GuardService {
     bool Function()? current,
     void Function(GuardCheck)? onStart,
   }) async {
-    if (_closed) throw PlatformException(code: 'Closed');
-    if (text.length > _guard._maxInputBytes) {
-      throw PlatformException(code: 'InputTooLarge');
-    }
-    final bytes = utf8.encode(text).length;
-    if (bytes > _guard._maxInputBytes) {
-      throw PlatformException(code: 'InputTooLarge');
-    }
+    if (_closed) throw const GuardException(GuardErrorCode.closed);
+    final bytes = _validateUtf16AndCountUtf8Bytes(text, _maxInputBytes);
     if (_previews.length + _submissions.length >= 32 ||
         bytes + _waitingBytes > _maxBatchBytes) {
-      throw PlatformException(code: 'Busy');
+      throw const GuardException(GuardErrorCode.busy);
     }
-    final item = _QueuedCheck(plan, text, current, onStart);
+    final item = _QueuedCheck(plan, text, bytes, current, onStart);
     _waitingBytes += bytes;
     (preview ? _previews : _submissions).add(item);
     _running ??= Future.microtask(_pump);
@@ -261,21 +460,27 @@ final class GuardService {
         final item = (_submissions.isEmpty ? _previews : _submissions).removeAt(
           0,
         );
-        _waitingBytes -= utf8.encode(item.text).length;
+        _waitingBytes -= item.utf8Bytes;
         bool stale() => _closed || item.current?.call() == false;
         try {
-          if (stale()) throw PlatformException(code: 'Canceled');
-          final session = await _session(item.plan);
-          if (stale()) throw PlatformException(code: 'Canceled');
-          final job = await session.start(item.text);
-          _active = job;
-          item.onStart?.call(job);
-          if (stale()) unawaited(_cancelQuietly(job));
-          final report = await job.result;
-          if (stale()) throw PlatformException(code: 'Canceled');
+          if (stale()) throw const GuardException(GuardErrorCode.canceled);
+          final GuardReport report;
+          if (_fake != null) {
+            report = await _runFakeEvaluate(item.text, item.plan);
+          } else {
+            final session = await _session(item.plan);
+            if (stale()) throw const GuardException(GuardErrorCode.canceled);
+            final job = await session.start(item.text);
+            _active = job;
+            item.onStart?.call(job);
+            if (stale()) unawaited(_cancelQuietly(job));
+            report = await job.result;
+          }
+          if (stale()) throw const GuardException(GuardErrorCode.canceled);
+          _emitMetrics(report);
           item.done.complete(report);
         } catch (e, stack) {
-          item.done.completeError(e, stack);
+          item.done.completeError(_mapGuardError(e), stack);
         } finally {
           _active = null;
         }
@@ -309,7 +514,10 @@ final class GuardService {
     required FutureOr<void> Function(Map<String, String>) onReady,
   }) async {
     if (overrides.keys.any((k) => !values.containsKey(k))) {
-      throw PlatformException(code: 'InvalidPolicy');
+      throw const GuardException(
+        GuardErrorCode.invalidPolicy,
+        reason: 'overrideTargetNotSelected',
+      );
     }
     final captured = _capture(values);
     final selected = Map<String, String>.of(overrides);
@@ -331,26 +539,42 @@ final class GuardService {
 
   Map<String, String> _capture(Map<String, String> input) {
     if (input.isEmpty || input.length > 512) {
-      throw PlatformException(code: 'ResourceLimit');
+      throw const GuardException(
+        GuardErrorCode.resourceLimit,
+        reason: 'fieldCountQuota',
+      );
     }
     var bytes = 0;
     for (final entry in input.entries) {
       if (entry.key.isEmpty || entry.key.length > 128) {
-        throw PlatformException(code: 'InvalidConfiguration');
+        throw const GuardException(
+          GuardErrorCode.invalidConfiguration,
+          reason: 'invalidFieldName',
+        );
       }
-      if (entry.value.length > _guard._maxInputBytes) {
-        throw PlatformException(code: 'InputTooLarge');
-      }
-      bytes += utf8.encode(entry.value).length;
+      bytes += _validateUtf16AndCountUtf8Bytes(entry.value, _maxInputBytes);
       if (bytes > _maxBatchBytes) {
-        throw PlatformException(code: 'ResourceLimit');
+        throw const GuardException(
+          GuardErrorCode.resourceLimit,
+          reason: 'batchBytesQuota',
+        );
       }
     }
     return Map<String, String>.unmodifiable(input);
   }
 
   Future<Map<String, dynamic>> describePolicy(GuardPlan plan) async {
-    final session = await _guard._compileDocument(
+    final guard = _guard;
+    if (guard == null) {
+      return {
+        'schemaVersion': 2,
+        'id': plan.id,
+        'version': plan.version,
+        'packs': const <String>[],
+        'rules': const <Map<String, dynamic>>[],
+      };
+    }
+    final session = await guard._compileDocument(
       plan.document(mandatory: config.mandatoryPacks),
     );
     try {
@@ -377,8 +601,37 @@ final class GuardService {
     );
   }
 
-  Future<Map<String, dynamic>> packCatalog() => _guard.packCatalog();
-  Future<GuardDiagnostics> diagnostics() => _guard.diagnostics();
+  Future<Map<String, dynamic>> packCatalog() {
+    final guard = _guard;
+    if (guard == null) {
+      return Future.value(const {
+        'schemaVersion': 2,
+        'detectors': <Object>[],
+        'packs': <Object>[],
+      });
+    }
+    return guard.packCatalog();
+  }
+
+  Future<GuardDiagnostics> diagnostics() {
+    final guard = _guard;
+    if (guard == null) {
+      return Future.value(
+        GuardDiagnostics(
+          schemaVersion: 2,
+          coreVersion: 'fake',
+          profile: 'strictLocal',
+          completedEvaluations: 0,
+          totalExecutionMicros: 0,
+          retainedInputBytes: 0,
+          retainedSnapshots: 0,
+          closing: _closed,
+        ),
+      );
+    }
+    return guard.diagnostics();
+  }
+
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
@@ -390,7 +643,7 @@ final class GuardService {
       await Future.wait(_cache.values.map((f) async => (await f).close()));
     } finally {
       _cache.clear();
-      await _guard.close();
+      await _guard?.close();
     }
   }
 }

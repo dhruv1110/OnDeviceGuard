@@ -234,28 +234,28 @@
     function scanSynthetic(text) {
       var rules = [
         {
-          id: "githubPat@1",
+          id: "githubPat@v1",
           label: "GITHUB_PAT",
           re: /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})\b/g
         },
         {
-          id: "openAiKey@1",
+          id: "openAiKey@v1",
           label: "OPEN_AI_KEY",
           re: /\bsk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}\b/g
         },
         {
-          id: "stripeKey@1",
+          id: "stripeKey@v1",
           label: "STRIPE_KEY",
           re: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g
         },
         {
-          id: "iban@1",
+          id: "iban@v1",
           label: "IBAN",
           re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?\b/g,
           validate: ibanMod97
         },
         {
-          id: "paymentCard@1",
+          id: "paymentCard@v1",
           label: "PAYMENT_CARD",
           re: /\b(?:\d[ -]?){13,19}\b/g,
           validate: function (m) {
@@ -263,22 +263,22 @@
           }
         },
         {
-          id: "usSsn@1",
+          id: "usSsn@v1",
           label: "US_SSN",
           re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g
         },
         {
-          id: "indiaPan@1",
+          id: "indiaPan@v1",
           label: "INDIA_PAN",
           re: /\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b/g
         },
         {
-          id: "emailAddress@1",
+          id: "emailAddress@v1",
           label: "EMAIL_ADDRESS",
           re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g
         },
         {
-          id: "labeledSecret@1",
+          id: "labeledSecret@v1",
           label: "LABELED_SECRET",
           re: /\b(?:password|passwd|api[_-]?key|secret|token)\s*[:=]\s*["']?([^\s"']{6,})["']?/gi
         }
@@ -439,13 +439,13 @@
     var dartOut = document.getElementById("composer-dart");
     var jsonOut = document.getElementById("composer-json");
     var PACK_DART = {
-      "baseline.supportedPiiAndSecrets@1": "GuardPacks.baseline.supportedPiiAndSecrets.v1",
-      "identity.all@1": "GuardPacks.identity.all.v1",
-      "identity.india@1": "GuardPacks.identity.india.v1",
-      "financial.all@1": "GuardPacks.financial.all.v1",
-      "contact.all@1": "GuardPacks.contact.all.v1",
-      "credentials.all@1": "GuardPacks.credentials.all.v1",
-      "contextual.labeledSecrets@1": "GuardPacks.contextual.labeledSecrets.v1"
+      "baseline.supportedPiiAndSecrets@v1": "GuardPacks.baseline.supportedPiiAndSecrets.v1",
+      "identity.all@v1": "GuardPacks.identity.all.v1",
+      "identity.india@v1": "GuardPacks.identity.india.v1",
+      "financial.all@v1": "GuardPacks.financial.all.v1",
+      "contact.all@v1": "GuardPacks.contact.all.v1",
+      "credentials.all@v1": "GuardPacks.credentials.all.v1",
+      "contextual.labeledSecrets@v1": "GuardPacks.contextual.labeledSecrets.v1"
     };
 
     function updatePolicy() {
@@ -453,13 +453,13 @@
       policyRoot.querySelectorAll('input[name="pack"]:checked').forEach(function (cb) {
         selected.push(cb.value);
       });
-      if (!selected.length) selected.push("baseline.supportedPiiAndSecrets@1");
+      if (!selected.length) selected.push("baseline.supportedPiiAndSecrets@v1");
       var mandatory = policyRoot.querySelector('input[name="mandatory-creds"]');
       var hasMandatory = mandatory && mandatory.checked;
       var profilePacks = selected.filter(function (id) {
-        return !hasMandatory || id !== "credentials.all@1";
+        return !hasMandatory || id !== "credentials.all@v1";
       });
-      if (!profilePacks.length) profilePacks.push("financial.all@1");
+      if (!profilePacks.length) profilePacks.push("financial.all@v1");
 
       var dartLines = ["final config = GuardConfig("];
       if (hasMandatory) {
@@ -479,7 +479,7 @@
         schemaVersion: 2,
         id: "app-default",
         version: "1",
-        mandatory: hasMandatory ? ["credentials.all@1"] : [],
+        mandatory: hasMandatory ? ["credentials.all@v1"] : [],
         packs: profilePacks
       };
       if (jsonOut) jsonOut.innerHTML = highlightCode(JSON.stringify(doc, null, 2), "json");
@@ -549,7 +549,7 @@
       customizer.querySelectorAll('input[name="pc-pack"]:checked').forEach(function (cb) {
         packs.push(cb.value);
       });
-      if (!packs.length) packs.push("baseline.supportedPiiAndSecrets@1");
+      if (!packs.length) packs.push("baseline.supportedPiiAndSecrets@v1");
 
       var platformInstall = {
         Flutter:

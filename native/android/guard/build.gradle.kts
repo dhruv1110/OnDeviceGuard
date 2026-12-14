@@ -38,6 +38,7 @@ tasks.register("exportRuntimeInventory") {
     }
 }
 dependencies {
+    // JNA must remain `api` because UniFFI 0.33.0 emits public `RustBuffer : Structure()` supertypes.
     api("net.java.dev.jna:jna:5.19.1@aar")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
