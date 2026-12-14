@@ -1,0 +1,954 @@
+#!/usr/bin/env python3
+"""Build and validate the OnDeviceGuard public GitHub Pages website."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import urllib.parse
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 fallback (e.g. macOS system python3)
+    tomllib = None
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+DEFAULT_BASE_URL = "https://dhruv1110.github.io/OnDeviceGuard"
+DEFAULT_OUTPUT = ROOT / "artifacts/site"
+PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
+
+
+def sdk_version(root: pathlib.Path = ROOT) -> str:
+    text = (root / "Cargo.toml").read_text(encoding="utf-8")
+    if tomllib is not None:
+        return tomllib.loads(text)["workspace"]["package"]["version"]
+    match = re.search(
+        r'(?ms)^\[workspace\.package\]\n(?:(?!^\[).)*?^version = "([^"\r\n]+)"$',
+        text,
+    )
+    if not match:
+        raise ValueError("Unable to read workspace.package.version from Cargo.toml")
+    return match.group(1)
+
+
+def load_capabilities(root: pathlib.Path = ROOT) -> dict:
+    return json.loads((root / "docs/agents/capabilities.json").read_text(encoding="utf-8"))
+
+
+def lastmod_iso(root: pathlib.Path = ROOT) -> str:
+    try:
+        out = subprocess.check_output(
+            ["git", "log", "-1", "--format=%cs"],
+            cwd=root,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", out):
+            return out
+    except Exception:
+        pass
+    return dt.datetime.now(dt.timezone.utc).date().isoformat()
+
+
+def dart_pack_const(pack_id: str) -> str:
+    name, version = pack_id.split("@")
+    group, member = name.split(".")
+    return f"GuardPacks.{group}.{member}.v{version}"
+
+
+def build_prompts(base_url: str, version: str) -> dict[str, str]:
+    universal = "\n".join(
+        [
+            f"Integrate OnDeviceGuard (v{version}) into this repository.",
+            "",
+            "1. Read the canonical AI docs first:",
+            f"   - {base_url}/llms.txt",
+            f"   - {base_url}/agents.txt",
+            f"   - {base_url}/capabilities.json",
+            "",
+            "2. Before editing any code, inspect this codebase for user-facing text inputs,",
+            "   forms, AI prompt composers, exports, retries, shortcuts, and background",
+            "   save/send paths. Present the 5-question OnDeviceGuard configuration",
+            "   questionnaire prefilled with what you found, and wait for my confirmation",
+            "   on the field-to-profile matrix.",
+            "",
+            "3. Enforce these non-negotiable guardrails:",
+            "   - Keep every check local and deterministic; never add network calls,",
+            "     telemetry, remote validation, or model downloads.",
+            "   - Fail closed: incomplete, canceled, busy, or errored checks must NEVER",
+            "     approve or send original text or expose a redacted artifact.",
+            "   - Never log raw inputs, matched substrings, policies, reports, or native",
+            "     exception text.",
+            "   - Use pinned exact pack IDs from capabilities.json; never silently drop",
+            "     a rule or weaken mandatory packs.",
+            "   - Release handles and await engine shutdown on every exit path.",
+            "",
+            "4. Verify using synthetic inputs only (clean text, one hit per selected pack,",
+            "   a nearby negative, stale edit, failed/incomplete hold with zero side effects)",
+            "   and report exactly which checks ran and what remains unverified.",
+        ]
+    )
+
+    flutter = "\n".join(
+        [
+            f"Add OnDeviceGuard Flutter SDK (ondevice_guard:{version}) to this Flutter app.",
+            "",
+            f"Read {base_url}/agents.txt, {base_url}/docs/packs.md, "
+            f"and {base_url}/capabilities.json.",
+            "Ask the 5-question configuration interview first and wait for confirmation.",
+            "",
+            "Implementation requirements:",
+            f"- Add `ondevice_guard: {version}` to pubspec.yaml.",
+            "- Set iOS deployment target >= 15.0 and Android minSdk >= 24 with",
+            '  `ndk { abiFilters += listOf("arm64-v8a", "x86_64") }` in build.gradle.kts',
+            "  plus `disable-abi-filtering=true` in android/gradle.properties.",
+            "- Place one stable `GuardConfig` inside `GuardScope` with mandatory root packs",
+            "  and named profiles. Wrap forms with `GuardForm(expectedFields: ...)` and",
+            "  protect fields via `GuardedTextFormField` or `.guarded(name: ...)`.",
+            "- Guard non-UI save/send/export paths with `GuardService.protect` or",
+            "  `GuardService.submitFields`, passing only the callback-checked values.",
+            "- Add synthetic widget/unit tests proving held attempts perform zero writes.",
+        ]
+    )
+
+    native = "\n".join(
+        [
+            f"Integrate OnDeviceGuard v{version} into this Swift / Kotlin codebase.",
+            "",
+            f"Read {base_url}/agents.txt, {base_url}/docs/packs.md, "
+            f"and {base_url}/capabilities.json.",
+            "Confirm the 5-question configuration matrix before editing.",
+            "",
+            "Implementation requirements:",
+            f"- Swift (iOS 15+): add SPM dependency `https://github.com/dhruv1110/OnDeviceGuard`",
+            f'  at exact version "{version}". Use `engine.textSession(packs:)` or',
+            "  `textSession(document:)`, close sessions, and `await engine.shutdown()`.",
+            f"- Kotlin (Android API 24+): add `io.github.dhruv1110:ondevice-guard:{version}`",
+            "  from Maven Central with arm64-v8a / x86_64 ABI filters. Call suspending",
+            "  `engine.shutdown()` and then `engine.destroy()` in nested finally blocks.",
+            "- Call `cancel()` explicitly when abandoning pending jobs; fail closed on",
+            "  incomplete, canceled, or thrown results. Test with synthetic inputs only.",
+        ]
+    )
+
+    custom_pack = "\n".join(
+        [
+            f"Author and verify a custom OnDeviceGuard v{version} policy pack in this repo.",
+            "",
+            f"Read {base_url}/capabilities.json and {base_url}/docs/packs.md.",
+            "",
+            "Requirements:",
+            "- Confirm domain patterns using synthetic examples only (never real secrets/PII).",
+            "- Use a reverse-domain pack ID (e.g. `com.example.support@1`) and pinned",
+            "  built-in references. Remember Rust regex has no backreferences or lookaround",
+            "  and rejects empty-matching patterns.",
+            "- Do not weaken root mandatory packs. Inspect effective rules with",
+            "  `packCatalog()`, `describePolicy()`, and `comparePolicies()`.",
+            "- Add synthetic positive, negative, allowlist, and boundary regression tests.",
+        ]
+    )
+
+    return {
+        "universal": universal,
+        "flutter": flutter,
+        "native": native,
+        "custom_pack": custom_pack,
+    }
+
+
+def render_detector_rows(capabilities: dict) -> str:
+    rows = []
+    for det in capabilities["detectors"]:
+        det_id = det["id"]
+        category = det["category"]
+        label = det["label"]
+        view = det["view"]
+        coverage = det["coverage"]
+        search = f"{det_id} {category} {label} {view} {coverage}"
+        cat_esc = html.escape(category)
+        rows.append(
+            f'<tr data-detector-row data-category="{cat_esc}" '
+            f'data-search="{html.escape(search)}">'
+            f"<td><code>{html.escape(det_id)}</code></td>"
+            f'<td><span class="badge badge-{cat_esc}">{cat_esc}</span></td>'
+            f"<td><code>[REDACTED_{html.escape(label)}]</code></td>"
+            f"<td><code>{html.escape(view)}</code></td>"
+            f"<td>{html.escape(coverage)}</td>"
+            f"</tr>"
+        )
+    return "\n              ".join(rows)
+
+
+def render_pack_rows(capabilities: dict) -> str:
+    rows = []
+    for pack in capabilities["packs"]:
+        pack_id = pack["id"]
+        detectors = pack.get("detectors", [])
+        includes = pack.get("includes", [])
+        det_html = (
+            " ".join(f"<code>{html.escape(d)}</code>" for d in detectors)
+            if detectors
+            else '<span style="color: var(--text-muted);">—</span>'
+        )
+        inc_html = (
+            " ".join(f"<code>{html.escape(p)}</code>" for p in includes)
+            if includes
+            else '<span style="color: var(--text-muted);">—</span>'
+        )
+        dart_const = dart_pack_const(pack_id)
+        search = f"{pack_id} {' '.join(detectors)} {' '.join(includes)} {dart_const}"
+        pid_esc = html.escape(pack_id)
+        rows.append(
+            f'<tr data-pack-row data-search="{html.escape(search)}">'
+            f"<td><code>{pid_esc}</code></td>"
+            f"<td>{det_html}</td>"
+            f"<td>{inc_html}</td>"
+            f"<td><code>{html.escape(dart_const)}</code></td>"
+            f'<td><button class="btn btn-ghost btn-sm" type="button" '
+            f'data-copy-text="{pid_esc}"><span data-copy-label>Copy</span></button></td>'
+            f"</tr>"
+        )
+    return "\n              ".join(rows)
+
+
+def json_ld_script(objects: list[dict]) -> str:
+    blocks = []
+    for obj in objects:
+        encoded = json.dumps(obj, indent=2, ensure_ascii=False).replace("</", "<\\/")
+        blocks.append(f'<script type="application/ld+json">\n{encoded}\n  </script>')
+    return "\n  ".join(blocks)
+
+
+def render_template(template: str, replacements: dict[str, str]) -> str:
+    result = template
+    for key, value in replacements.items():
+        result = result.replace("{{" + key + "}}", value)
+    return result
+
+
+def build_llms_txt(base_url: str, version: str, capabilities: dict) -> str:
+    det_count = len(capabilities["detectors"])
+    pack_count = len(capabilities["packs"])
+    return (
+        "# OnDeviceGuard\n\n"
+        "> Local, deterministic PII and credential guardrails for Flutter, Swift, Kotlin, "
+        f"and Rust (SDK v{version}). One shared Rust engine supplies {det_count} detectors "
+        f"across {pack_count} pinned policy packs with fail-closed decisions, original "
+        "UTF-8/UTF-16 offsets, and zero network calls, telemetry, or model downloads.\n\n"
+        "Always present the 5-question configuration questionnaire in `docs/integration.md` "
+        "and wait for developer confirmation before editing an integrating application. "
+        "Use synthetic examples only.\n\n"
+        "## Agent Entry Points\n\n"
+        f"- [Autonomous Agent Integration Manifest]({base_url}/agents.txt): Preflight rules, "
+        "package pins, 5-question scoping interview, and acceptance checklist.\n"
+        f"- [Complete Single-Fetch Handbook]({base_url}/llms-full.txt): Full Markdown docs "
+        f"and all {det_count} detectors and {pack_count} packs in one file.\n"
+        f"- [Machine-Readable Capabilities Schema v2]({base_url}/capabilities.json): Canonical "
+        "JSON inventory of every detector and pinned pack ID.\n"
+        f"- [Installable Agent Skill]({base_url}/skill.md): Reusable skill instructions for "
+        "coding agents.\n\n"
+        "## Core Documentation (Markdown)\n\n"
+        f"- [Coding Agent Integration Guide]({base_url}/docs/integration.md): Questionnaire, "
+        "guardrails, and troubleshooting.\n"
+        f"- [Guarded Forms, Sessions & Policy Packs]({base_url}/docs/packs.md): Flutter "
+        "`GuardForm`, Swift/Kotlin/Rust sessions, and v2 Policy JSON.\n"
+        f"- [Detector Coverage, Decisions & Limits]({base_url}/docs/coverage.md): Exact "
+        "detector scopes, normalization, precedence, and resource budgets.\n"
+        f"- [Security & Privacy Boundaries]({base_url}/docs/security.md): Threat model, "
+        "zero-egress invariants, and private vulnerability reporting.\n"
+        f"- [Architecture & Source Ownership]({base_url}/docs/architecture.md): Shared Rust "
+        "engine, UniFFI/Pigeon layers, and handle lifetimes.\n\n"
+        "## Website Pages\n\n"
+        f"- [Overview & Quick Start]({base_url}/)\n"
+        f"- [Developer Guide]({base_url}/docs/)\n"
+        f"- [Detector & Pack Catalog]({base_url}/catalog/)\n"
+        f"- [Ready-to-Use AI Agent Prompts]({base_url}/prompts/)\n"
+    )
+
+
+def build_agents_txt(base_url: str, version: str, capabilities: dict, root: pathlib.Path) -> str:
+    integration_md = (root / "docs/agents/INTEGRATION.md").read_text(encoding="utf-8").strip()
+    det_count = len(capabilities["detectors"])
+    pack_count = len(capabilities["packs"])
+    swift_pkg = f'.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "{version}")'
+    return (
+        "# OnDeviceGuard - Autonomous Coding Agent Integration Manifest\n\n"
+        f"SDK-Version: {version}\n"
+        f"Canonical-Site: {base_url}/\n"
+        f"Capabilities-JSON: {base_url}/capabilities.json\n"
+        f"Full-Context-Markdown: {base_url}/llms-full.txt\n"
+        f"Skill-File: {base_url}/skill.md\n"
+        f"Catalog-Size: {det_count} detectors, {pack_count} pinned packs (schema v2)\n\n"
+        "## Package Coordinates\n\n"
+        f"- Flutter (pub.dev): `ondevice_guard: {version}` (iOS 15+, Android API 24+ "
+        "arm64-v8a/x86_64, `disable-abi-filtering=true` in android/gradle.properties for "
+        "Flutter 3.44.6+)\n"
+        f"- Swift (SPM): `{swift_pkg}`\n"
+        f"- Kotlin / Android (Maven Central): `io.github.dhruv1110:ondevice-guard:{version}`\n"
+        "- Rust Core: `ondevice-guard-core` (`crates/engine`, pinned Rust 1.100.1)\n\n"
+        "## Non-Negotiable Integration Invariants\n\n"
+        "1. Ask the 5-question configuration questionnaire below before writing app code.\n"
+        "2. Validate every pack and detector ID against capabilities.json; pin exact "
+        "revisions (`@1`).\n"
+        "3. Fail closed: incomplete, canceled, busy, or errored checks must NEVER approve "
+        "or send text.\n"
+        "4. Only `complete / redact` exposes a redacted artifact; managed `submit` holds "
+        "matches for edit.\n"
+        "5. Never log raw text, matched substrings, policy configs, reports, or native "
+        "exception text.\n"
+        "6. Never add runtime network calls, model downloads, telemetry, or unguarded "
+        "fallbacks.\n"
+        "7. Explicitly call `cancel()` when abandoning work, release handles, and await "
+        "engine shutdown (plus `destroy()` on Kotlin/JVM wrappers).\n"
+        "8. Use strictly synthetic inputs in all tests and examples.\n\n"
+        "---\n\n"
+        f"{integration_md}\n"
+    )
+
+
+def build_llms_full_txt(base_url: str, version: str, capabilities: dict, root: pathlib.Path) -> str:
+    sections = [
+        f"# OnDeviceGuard Complete Reference (SDK v{version})\n\n"
+        f"Canonical website: {base_url}/\n"
+        "Repository: https://github.com/dhruv1110/OnDeviceGuard\n"
+        "License: MIT OR Apache-2.0\n",
+    ]
+
+    for heading, rel_path in [
+        ("Coding Agent Integration Guide", "docs/agents/INTEGRATION.md"),
+        ("Guarded Forms, Sessions & Policy Packs", "docs/PACKS.md"),
+        ("Detector Coverage, Decisions & Resource Budgets", "docs/COVERAGE.md"),
+        ("Security & Privacy Boundaries", "SECURITY.md"),
+        ("Architecture & Source Ownership", "docs/ARCHITECTURE.md"),
+    ]:
+        body = (root / rel_path).read_text(encoding="utf-8").strip()
+        sections.append(f"---\n\n## Source: {heading} ({rel_path})\n\n{body}\n")
+
+    det_lines = [
+        "---\n\n## Complete Detector Inventory (capabilities.json)\n",
+        "| Detector ID | Category | Label | View | Coverage |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for det in capabilities["detectors"]:
+        det_lines.append(
+            f"| `{det['id']}` | `{det['category']}` | `REDACTED_{det['label']}` | "
+            f"`{det['view']}` | {det['coverage']} |"
+        )
+    sections.append("\n".join(det_lines) + "\n")
+
+    pack_lines = [
+        "---\n\n## Complete Pinned Pack Inventory (capabilities.json)\n",
+        "| Pack ID | Direct Detectors | Included Packs | Dart Constant |",
+        "| --- | --- | --- | --- |",
+    ]
+    for pack in capabilities["packs"]:
+        dets = ", ".join(f"`{d}`" for d in pack.get("detectors", [])) or "—"
+        incs = ", ".join(f"`{p}`" for p in pack.get("includes", [])) or "—"
+        pack_lines.append(
+            f"| `{pack['id']}` | {dets} | {incs} | `{dart_pack_const(pack['id'])}` |"
+        )
+    sections.append("\n".join(pack_lines) + "\n")
+
+    return "\n".join(sections)
+
+
+def rewrite_md_links(text: str, base_url: str) -> str:
+    replacements = {
+        "(INTEGRATION.md)": f"({base_url}/docs/integration.md)",
+        "(capabilities.json)": f"({base_url}/capabilities.json)",
+        "(agents/capabilities.json)": f"({base_url}/capabilities.json)",
+        "(../PACKS.md)": f"({base_url}/docs/packs.md)",
+        "(PACKS.md)": f"({base_url}/docs/packs.md)",
+        "(COVERAGE.md": f"({base_url}/docs/coverage.md",
+        "(docs/COVERAGE.md)": f"({base_url}/docs/coverage.md)",
+        "(../SECURITY.md)": f"({base_url}/docs/security.md)",
+        "(SECURITY.md)": f"({base_url}/docs/security.md)",
+    }
+    out = text
+    for old, new in replacements.items():
+        out = out.replace(old, new)
+    return out
+
+
+def build_site(
+    output_dir: pathlib.Path = DEFAULT_OUTPUT,
+    base_url: str = DEFAULT_BASE_URL,
+    root: pathlib.Path = ROOT,
+) -> pathlib.Path:
+    base_url = base_url.rstrip("/")
+    version = sdk_version(root)
+    capabilities = load_capabilities(root)
+    prompts = build_prompts(base_url, version)
+    lastmod = lastmod_iso(root)
+    det_count = str(len(capabilities["detectors"]))
+    pack_count = str(len(capabilities["packs"]))
+
+    if output_dir.exists():
+        shutil.rmtree(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Copy static assets
+    shutil.copytree(root / "site/assets", output_dir / "assets")
+    (output_dir / ".nojekyll").write_text("", encoding="utf-8")
+
+    # Shared layout template
+    templates_dir = root / "site/templates"
+    base_tpl = (templates_dir / "base.html").read_text(encoding="utf-8")
+
+    shared_tokens = {
+        "BASE_URL": base_url,
+        "SDK_VERSION": version,
+        "DETECTOR_COUNT": det_count,
+        "PACK_COUNT": pack_count,
+        "UNIVERSAL_PROMPT": html.escape(prompts["universal"]),
+        "FLUTTER_PROMPT": html.escape(prompts["flutter"]),
+        "NATIVE_PROMPT": html.escape(prompts["native"]),
+        "CUSTOM_PACK_PROMPT": html.escape(prompts["custom_pack"]),
+        "DETECTOR_ROWS": render_detector_rows(capabilities),
+        "PACK_ROWS": render_pack_rows(capabilities),
+    }
+
+    home_ld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "SoftwareSourceCode",
+            "name": "OnDeviceGuard",
+            "description": (
+                "Local, deterministic PII and credential guardrails for Flutter, Swift, Kotlin, "
+                "and Rust powered by one shared Rust engine with zero network calls."
+            ),
+            "version": version,
+            "url": f"{base_url}/",
+            "codeRepository": "https://github.com/dhruv1110/OnDeviceGuard",
+            "license": [
+                "https://opensource.org/licenses/MIT",
+                "https://www.apache.org/licenses/LICENSE-2.0",
+            ],
+            "programmingLanguage": ["Rust", "Dart", "Swift", "Kotlin"],
+            "runtimePlatform": ["iOS 15+", "Android API 24+", "Rust"],
+            "author": {"@type": "Person", "name": "dhruv1110"},
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": [
+                {
+                    "@type": "Question",
+                    "name": (
+                        "Does OnDeviceGuard use an LLM, send telemetry, or require network access?"
+                    ),
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": (
+                            "No. The Rust engine is 100% deterministic and contains zero "
+                            "networking, persistence, analytics, or model-download code."
+                        ),
+                    },
+                },
+                {
+                    "@type": "Question",
+                    "name": (
+                        "What happens when a check times out, is canceled, or hits an input limit?"
+                    ),
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": (
+                            "OnDeviceGuard fails closed. Incomplete, canceled, busy, or failed "
+                            "evaluations never return allow or expose a redacted artifact."
+                        ),
+                    },
+                },
+                {
+                    "@type": "Question",
+                    "name": "Do Flutter, Swift, or Kotlin consumers need Rust installed?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": (
+                            "No. Published packages ship with prebuilt iOS XCFramework and Android "
+                            "arm64-v8a/x86_64 native binaries."
+                        ),
+                    },
+                },
+            ],
+        },
+    ]
+
+    def breadcrumb_ld(name: str, url: str) -> dict:
+        return {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{base_url}/"},
+                {"@type": "ListItem", "position": 2, "name": name, "item": url},
+            ],
+        }
+
+    pages = [
+        {
+            "out": "index.html",
+            "template": "home.html",
+            "title": "OnDeviceGuard — Local PII & Credential Guardrails SDK",
+            "description": (
+                "Deterministic on-device PII & secret detection for Flutter, Swift, Kotlin, and "
+                "Rust. Zero network calls, fail-closed redaction, 39 detectors, and llms.txt ready."
+            ),
+            "canonical": f"{base_url}/",
+            "asset_prefix": "./",
+            "og_type": "website",
+            "robots": "index, follow, max-snippet:-1, max-image-preview:large",
+            "active": "home",
+            "ld": home_ld,
+            "in_sitemap": True,
+            "priority": "1.0",
+        },
+        {
+            "out": "docs/index.html",
+            "template": "docs.html",
+            "title": "Developer Guide & SDK Reference — OnDeviceGuard",
+            "description": (
+                "Complete integration guide for OnDeviceGuard across Flutter, Swift, Kotlin, and "
+                "Rust: managed forms, decision precedence, normalization, budgets, and security."
+            ),
+            "canonical": f"{base_url}/docs/",
+            "asset_prefix": "../",
+            "og_type": "article",
+            "robots": "index, follow, max-snippet:-1, max-image-preview:large",
+            "active": "docs",
+            "ld": [
+                {
+                    "@context": "https://schema.org",
+                    "@type": "TechArticle",
+                    "headline": "OnDeviceGuard Developer Guide & SDK Reference",
+                    "url": f"{base_url}/docs/",
+                    "version": version,
+                },
+                breadcrumb_ld("Developer Guide", f"{base_url}/docs/"),
+            ],
+            "in_sitemap": True,
+            "priority": "0.9",
+        },
+        {
+            "out": "catalog/index.html",
+            "template": "catalog.html",
+            "title": f"{det_count} Detectors & {pack_count} Policy Packs — OnDeviceGuard",
+            "description": (
+                f"Searchable reference of all {det_count} built-in PII and credential detectors "
+                f"and {pack_count} pinned packs in OnDeviceGuard, synced from capabilities.json."
+            ),
+            "canonical": f"{base_url}/catalog/",
+            "asset_prefix": "../",
+            "og_type": "article",
+            "robots": "index, follow, max-snippet:-1, max-image-preview:large",
+            "active": "catalog",
+            "ld": [
+                {
+                    "@context": "https://schema.org",
+                    "@type": "TechArticle",
+                    "headline": "OnDeviceGuard Detector & Pinned Pack Catalog",
+                    "url": f"{base_url}/catalog/",
+                    "version": version,
+                },
+                breadcrumb_ld("Catalog", f"{base_url}/catalog/"),
+            ],
+            "in_sitemap": True,
+            "priority": "0.9",
+        },
+        {
+            "out": "prompts/index.html",
+            "template": "prompts.html",
+            "title": "AI Coding Agent Prompts & llms.txt — OnDeviceGuard",
+            "description": (
+                "Ready-to-copy prompts for Cursor, Claude Code, Codex, and Antigravity to "
+                "integrate OnDeviceGuard safely, plus llms.txt, llms-full.txt, and agents.txt."
+            ),
+            "canonical": f"{base_url}/prompts/",
+            "asset_prefix": "../",
+            "og_type": "article",
+            "robots": "index, follow, max-snippet:-1, max-image-preview:large",
+            "active": "prompts",
+            "ld": [
+                {
+                    "@context": "https://schema.org",
+                    "@type": "TechArticle",
+                    "headline": "OnDeviceGuard AI Coding Agent Integration Prompts",
+                    "url": f"{base_url}/prompts/",
+                    "version": version,
+                },
+                breadcrumb_ld("AI Prompts", f"{base_url}/prompts/"),
+            ],
+            "in_sitemap": True,
+            "priority": "0.9",
+        },
+        {
+            "out": "404.html",
+            "template": "404.html",
+            "title": "Page Not Found — OnDeviceGuard",
+            "description": (
+                "The requested OnDeviceGuard documentation page could not be found. Browse the "
+                "SDK overview, developer guide, detector catalog, or AI integration prompts."
+            ),
+            "canonical": f"{base_url}/404.html",
+            "asset_prefix": f"{base_url}/",
+            "og_type": "website",
+            "robots": "noindex, follow",
+            "active": "",
+            "ld": [
+                {
+                    "@context": "https://schema.org",
+                    "@type": "WebPage",
+                    "name": "Page Not Found — OnDeviceGuard",
+                    "url": f"{base_url}/404.html",
+                }
+            ],
+            "in_sitemap": False,
+            "priority": "0.0",
+        },
+    ]
+
+    for page in pages:
+        body_tpl = (templates_dir / page["template"]).read_text(encoding="utf-8")
+        page_tokens = {
+            **shared_tokens,
+            "ASSET_PREFIX": page["asset_prefix"],
+        }
+        rendered_body = render_template(body_tpl, page_tokens)
+        full_tokens = {
+            **page_tokens,
+            "TITLE": html.escape(page["title"]),
+            "DESCRIPTION": html.escape(page["description"]),
+            "CANONICAL_URL": page["canonical"],
+            "OG_TYPE": page["og_type"],
+            "ROBOTS": page["robots"],
+            "JSON_LD": json_ld_script(page["ld"]),
+            "NAV_HOME": ' aria-current="page"' if page["active"] == "home" else "",
+            "NAV_DOCS": ' aria-current="page"' if page["active"] == "docs" else "",
+            "NAV_CATALOG": ' aria-current="page"' if page["active"] == "catalog" else "",
+            "NAV_PROMPTS": ' aria-current="page"' if page["active"] == "prompts" else "",
+            "CONTENT": rendered_body,
+        }
+        out_path = output_dir / page["out"]
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(render_template(base_tpl, full_tokens), encoding="utf-8")
+
+    # AI-first machine-readable endpoints
+    (output_dir / "llms.txt").write_text(
+        build_llms_txt(base_url, version, capabilities), encoding="utf-8"
+    )
+    (output_dir / "llms-full.txt").write_text(
+        build_llms_full_txt(base_url, version, capabilities, root), encoding="utf-8"
+    )
+    (output_dir / "agents.txt").write_text(
+        build_agents_txt(base_url, version, capabilities, root), encoding="utf-8"
+    )
+    shutil.copyfile(root / "docs/agents/capabilities.json", output_dir / "capabilities.json")
+    (output_dir / "skill.md").write_text(
+        rewrite_md_links((root / "docs/agents/SKILL.md").read_text(encoding="utf-8"), base_url),
+        encoding="utf-8",
+    )
+
+    # Raw Markdown mirrors for clean AI retrieval
+    md_mirrors = {
+        "docs/integration.md": "docs/agents/INTEGRATION.md",
+        "docs/packs.md": "docs/PACKS.md",
+        "docs/coverage.md": "docs/COVERAGE.md",
+        "docs/security.md": "SECURITY.md",
+        "docs/architecture.md": "docs/ARCHITECTURE.md",
+    }
+    for dest_rel, src_rel in md_mirrors.items():
+        dest = output_dir / dest_rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        raw = (root / src_rel).read_text(encoding="utf-8")
+        dest.write_text(rewrite_md_links(raw, base_url), encoding="utf-8")
+
+    # SEO: robots.txt & sitemap.xml
+    (output_dir / "robots.txt").write_text(
+        "User-agent: *\n"
+        "Allow: /\n\n"
+        f"Sitemap: {base_url}/sitemap.xml\n"
+        f"# AI documentation index: {base_url}/llms.txt\n"
+        f"# Agent manifest: {base_url}/agents.txt\n",
+        encoding="utf-8",
+    )
+
+    urlset = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for page in pages:
+        if not page["in_sitemap"]:
+            continue
+        url_el = ET.SubElement(urlset, "url")
+        ET.SubElement(url_el, "loc").text = page["canonical"]
+        ET.SubElement(url_el, "lastmod").text = lastmod
+        ET.SubElement(url_el, "changefreq").text = "weekly"
+        ET.SubElement(url_el, "priority").text = page["priority"]
+    ET.indent(urlset, space="  ")
+    sitemap_bytes = ET.tostring(urlset, encoding="utf-8", xml_declaration=True) + b"\n"
+    (output_dir / "sitemap.xml").write_bytes(sitemap_bytes)
+
+    return output_dir
+
+
+class _SEOParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.h1_count = 0
+        self.in_title = False
+        self.title = ""
+        self.metas: dict[str, str] = {}
+        self.links: list[tuple[str, str, str]] = []
+        self.refs: list[str] = []
+        self.in_ld = False
+        self.ld_buf = ""
+        self.ld_blocks: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        t = tag.lower()
+        if t == "h1":
+            self.h1_count += 1
+        elif t == "title":
+            self.in_title = True
+        elif t == "meta":
+            key = attr_map.get("name") or attr_map.get("property")
+            if key:
+                self.metas[key.lower()] = attr_map.get("content", "")
+        elif t == "link":
+            self.links.append(
+                (
+                    attr_map.get("rel", "").lower(),
+                    attr_map.get("href", ""),
+                    attr_map.get("type", "").lower(),
+                )
+            )
+            if attr_map.get("href"):
+                self.refs.append(attr_map["href"])
+        elif t == "a" and attr_map.get("href"):
+            self.refs.append(attr_map["href"])
+        elif t in ("script", "img") and attr_map.get("src"):
+            self.refs.append(attr_map["src"])
+        if t == "script" and attr_map.get("type", "").lower() == "application/ld+json":
+            self.in_ld = True
+            self.ld_buf = ""
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t == "title":
+            self.in_title = False
+        elif t == "script" and self.in_ld:
+            self.in_ld = False
+            self.ld_blocks.append(self.ld_buf.strip())
+
+    def handle_data(self, data: str) -> None:
+        if self.in_title:
+            self.title += data
+        if self.in_ld:
+            self.ld_buf += data
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def _check_internal_ref(
+    ref: str, page_path: pathlib.Path, output_dir: pathlib.Path, base_url: str
+) -> None:
+    if not ref or ref.startswith(("#", "mailto:", "tel:")):
+        return
+    if ref.startswith(("http://", "https://")):
+        if not ref.startswith(base_url + "/") and ref != base_url:
+            return
+        rel = ref[len(base_url) :].lstrip("/")
+        target = output_dir / rel if rel else output_dir / "index.html"
+    else:
+        parsed = urllib.parse.urlsplit(ref)
+        path_part = parsed.path
+        if not path_part:
+            return
+        if path_part.startswith("/"):
+            target = output_dir / path_part.lstrip("/")
+        else:
+            target = (page_path.parent / path_part).resolve()
+
+    if target.is_dir():
+        target = target / "index.html"
+    _require(
+        target.is_file(),
+        f"Broken internal reference '{ref}' in {page_path.relative_to(output_dir)}",
+    )
+
+
+def validate_site(
+    output_dir: pathlib.Path = DEFAULT_OUTPUT,
+    base_url: str = DEFAULT_BASE_URL,
+    root: pathlib.Path = ROOT,
+) -> None:
+    base_url = base_url.rstrip("/")
+    version = sdk_version(root)
+    capabilities = load_capabilities(root)
+
+    required_files = [
+        ".nojekyll",
+        "index.html",
+        "docs/index.html",
+        "catalog/index.html",
+        "prompts/index.html",
+        "404.html",
+        "assets/styles.css",
+        "assets/app.js",
+        "assets/favicon.svg",
+        "assets/og-card.png",
+        "assets/manifest.webmanifest",
+        "robots.txt",
+        "sitemap.xml",
+        "llms.txt",
+        "llms-full.txt",
+        "agents.txt",
+        "capabilities.json",
+        "skill.md",
+        "docs/integration.md",
+        "docs/packs.md",
+        "docs/coverage.md",
+        "docs/security.md",
+        "docs/architecture.md",
+    ]
+    for rel in required_files:
+        _require((output_dir / rel).is_file(), f"Missing built site file: {rel}")
+
+    # Exact capabilities.json parity
+    _require(
+        (output_dir / "capabilities.json").read_bytes()
+        == (root / "docs/agents/capabilities.json").read_bytes(),
+        "Built capabilities.json drifted from docs/agents/capabilities.json",
+    )
+
+    # Validate every HTML page
+    for html_file in sorted(output_dir.rglob("*.html")):
+        content = html_file.read_text(encoding="utf-8")
+        _require(
+            not PLACEHOLDER_RE.search(content),
+            f"Unresolved template placeholder in {html_file.relative_to(output_dir)}",
+        )
+        parser = _SEOParser()
+        parser.feed(content)
+
+        rel_name = str(html_file.relative_to(output_dir))
+        _require(parser.h1_count == 1, f"Expected exactly 1 <h1> in {rel_name}")
+        _require(10 <= len(parser.title.strip()) <= 75, f"Title length out of bounds in {rel_name}")
+        desc = parser.metas.get("description", "")
+        _require(60 <= len(desc) <= 175, f"Meta description length out of bounds in {rel_name}")
+
+        canonicals = [href for rel, href, _ in parser.links if rel == "canonical"]
+        _require(
+            len(canonicals) == 1 and canonicals[0].startswith(base_url),
+            f"Missing or invalid canonical link in {rel_name}",
+        )
+        llms_links = [
+            href for rel, href, mime in parser.links if rel == "alternate" and mime == "text/plain"
+        ]
+        _require(
+            any(href == f"{base_url}/llms.txt" for href in llms_links),
+            f"Missing llms.txt alternate link in {rel_name}",
+        )
+
+        for meta_key in (
+            "og:type",
+            "og:title",
+            "og:description",
+            "og:url",
+            "og:image",
+            "twitter:card",
+            "twitter:title",
+            "twitter:description",
+            "twitter:image",
+        ):
+            _require(bool(parser.metas.get(meta_key)), f"Missing {meta_key} in {rel_name}")
+
+        _require(len(parser.ld_blocks) >= 1, f"Missing JSON-LD structured data in {rel_name}")
+        for raw_ld in parser.ld_blocks:
+            parsed_ld = json.loads(raw_ld)
+            _require(
+                "@context" in parsed_ld and "@type" in parsed_ld,
+                f"Invalid JSON-LD block in {rel_name}",
+            )
+
+        for ref in parser.refs:
+            _check_internal_ref(ref, html_file, output_dir, base_url)
+
+    # Validate sitemap.xml
+    tree = ET.fromstring((output_dir / "sitemap.xml").read_text(encoding="utf-8"))
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = {el.text for el in tree.findall("s:url/s:loc", ns)}
+    expected_locs = {
+        f"{base_url}/",
+        f"{base_url}/docs/",
+        f"{base_url}/catalog/",
+        f"{base_url}/prompts/",
+    }
+    _require(locs == expected_locs, f"Unexpected sitemap.xml URLs: {locs}")
+
+    # Validate robots.txt
+    robots = (output_dir / "robots.txt").read_text(encoding="utf-8")
+    _require(f"Sitemap: {base_url}/sitemap.xml" in robots, "robots.txt missing Sitemap URL")
+    _require(f"{base_url}/llms.txt" in robots, "robots.txt missing llms.txt pointer")
+
+    # Validate AI-first text files and capability completeness
+    catalog_html = (output_dir / "catalog/index.html").read_text(encoding="utf-8")
+    llms_txt = (output_dir / "llms.txt").read_text(encoding="utf-8")
+    llms_full = (output_dir / "llms-full.txt").read_text(encoding="utf-8")
+    agents_txt = (output_dir / "agents.txt").read_text(encoding="utf-8")
+
+    for name, text in (
+        ("llms.txt", llms_txt),
+        ("llms-full.txt", llms_full),
+        ("agents.txt", agents_txt),
+    ):
+        _require(version in text, f"{name} missing SDK version {version}")
+        _require(base_url in text, f"{name} missing base URL {base_url}")
+        _require(not PLACEHOLDER_RE.search(text), f"Unresolved placeholder in {name}")
+
+    for det in capabilities["detectors"]:
+        det_id = det["id"]
+        _require(det_id in catalog_html, f"Detector {det_id} missing from catalog/index.html")
+        _require(det_id in llms_full, f"Detector {det_id} missing from llms-full.txt")
+
+    for pack in capabilities["packs"]:
+        pack_id = pack["id"]
+        _require(pack_id in catalog_html, f"Pack {pack_id} missing from catalog/index.html")
+        _require(pack_id in llms_full, f"Pack {pack_id} missing from llms-full.txt")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Build into a temporary directory and run all SEO, link, and AI-endpoint validations.",
+    )
+    args = parser.parse_args()
+
+    if args.check:
+        with tempfile.TemporaryDirectory(prefix="ondeviceguard-site-check-") as tmp:
+            tmp_out = pathlib.Path(tmp) / "site"
+            build_site(output_dir=tmp_out, base_url=args.base_url)
+            validate_site(output_dir=tmp_out, base_url=args.base_url)
+        print("Website build, SEO, link, and AI-first endpoint checks passed.")
+        return 0
+
+    out = build_site(output_dir=args.output, base_url=args.base_url)
+    validate_site(output_dir=out, base_url=args.base_url)
+    print(f"Built and validated OnDeviceGuard website at {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

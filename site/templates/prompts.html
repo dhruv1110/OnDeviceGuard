@@ -1,0 +1,196 @@
+<section class="page-hero">
+  <div class="container">
+    <span class="section-kicker">AI-First Integration Kit</span>
+    <h1>Ready-to-Use Coding Agent Prompts</h1>
+    <p>
+      Copy and paste a prompt directly into Cursor, Claude Code, Codex, Antigravity, Copilot, or Windsurf. Every prompt enforces OnDeviceGuard's 5-question scoping interview, fail-closed guarantees, and synthetic-only verification.
+    </p>
+  </div>
+</section>
+
+<section class="section" style="padding-top: 40px;">
+  <div class="container">
+    <div class="section-header" style="margin-bottom: 24px;">
+      <span class="section-kicker">Interactive Builder</span>
+      <h2>Customize a prompt for your codebase</h2>
+      <p>Choose your platform, workflow style, and candidate packs to generate an exact agent prompt.</p>
+    </div>
+
+    <div id="prompt-customizer" class="grid-2" data-base-url="{{BASE_URL}}" data-sdk-version="{{SDK_VERSION}}">
+      <div class="controls-panel">
+        <div class="control-group">
+          <label class="control-label" for="pc-platform">Target Platform</label>
+          <select id="pc-platform" class="select-input">
+            <option value="Flutter">Flutter (iOS 15+ &amp; Android API 24+)</option>
+            <option value="Swift">Swift (iOS 15+ SPM)</option>
+            <option value="Kotlin">Kotlin / Android (Maven Central)</option>
+            <option value="Rust">Rust Core (ondevice-guard-core)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="pc-workflow">Workflow Style</label>
+          <select id="pc-workflow" class="select-input">
+            <option value="Managed submit workflow (holds matches for correction; callback receives verified original)">Managed submit / GuardForm (hold on match)</option>
+            <option value="Low-level redaction workflow (returns redacted copy only on complete/redact)">Low-level redaction artifact (complete/redact)</option>
+            <option value="Both UI feedback and background service submitFields boundaries">UI forms + background save/send boundaries</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="pc-trigger">Feedback Timing</label>
+          <select id="pc-trigger" class="select-input">
+            <option value="onSubmit (default — check on submit only)">On submit (default)</option>
+            <option value="live (400 ms debounce after IME composition finishes) + recheck on submit">Live while typing (400 ms debounce) + on submit</option>
+            <option value="onBlurAndSubmit (check on focus loss and submit)">On blur + on submit</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Candidate Pinned Packs</span>
+          <div class="check-grid">
+            <label class="check-pill"><input type="checkbox" name="pc-pack" value="credentials.all@1" checked><span><code>credentials.all@1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pc-pack" value="identity.all@1" checked><span><code>identity.all@1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pc-pack" value="financial.all@1" checked><span><code>financial.all@1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pc-pack" value="contact.all@1"><span><code>contact.all@1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pc-pack" value="contextual.labeledSecrets@1"><span><code>contextual.labeledSecrets@1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pc-pack" value="identity.india@1"><span><code>identity.india@1</code></span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="prompt-card">
+        <div class="prompt-card-header">
+          <div class="prompt-card-title">Tailored Agent Prompt</div>
+          <button class="btn btn-primary btn-sm" type="button" data-copy-target="custom-prompt-output">
+            <span data-copy-label>Copy Prompt</span>
+          </button>
+        </div>
+        <pre id="custom-prompt-output" class="prompt-pre">{{UNIVERSAL_PROMPT}}</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-kicker">Prompt Library</span>
+      <h2>Curated copy-and-apply prompts</h2>
+      <p>Use these pre-built prompts directly in any AI coding agent chat or task runner.</p>
+    </div>
+
+    <div class="grid-2">
+      <article class="prompt-card">
+        <div class="prompt-card-header">
+          <div class="prompt-card-title">1. Universal Safe Integration</div>
+          <button class="btn btn-primary btn-sm" type="button" data-copy-target="prompt-universal"><span data-copy-label>Copy</span></button>
+        </div>
+        <pre id="prompt-universal" class="prompt-pre">{{UNIVERSAL_PROMPT}}</pre>
+      </article>
+
+      <article class="prompt-card">
+        <div class="prompt-card-header">
+          <div class="prompt-card-title">2. Flutter Guarded Forms &amp; Callbacks</div>
+          <button class="btn btn-primary btn-sm" type="button" data-copy-target="prompt-flutter"><span data-copy-label>Copy</span></button>
+        </div>
+        <pre id="prompt-flutter" class="prompt-pre">{{FLUTTER_PROMPT}}</pre>
+      </article>
+
+      <article class="prompt-card">
+        <div class="prompt-card-header">
+          <div class="prompt-card-title">3. Native Swift / Kotlin Sessions</div>
+          <button class="btn btn-primary btn-sm" type="button" data-copy-target="prompt-native"><span data-copy-label>Copy</span></button>
+        </div>
+        <pre id="prompt-native" class="prompt-pre">{{NATIVE_PROMPT}}</pre>
+      </article>
+
+      <article class="prompt-card">
+        <div class="prompt-card-header">
+          <div class="prompt-card-title">4. Custom Pack &amp; Policy Review</div>
+          <button class="btn btn-primary btn-sm" type="button" data-copy-target="prompt-custom-pack"><span data-copy-label>Copy</span></button>
+        </div>
+        <pre id="prompt-custom-pack" class="prompt-pre">{{CUSTOM_PACK_PROMPT}}</pre>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-kicker">Machine-Readable Endpoints</span>
+      <h2>Direct files for LLMs, agents &amp; repository rules</h2>
+      <p>Point your agent directly at these clean plain-text and JSON endpoints hosted alongside this site.</p>
+    </div>
+
+    <div class="grid-3" style="margin-bottom: 24px;">
+      <div class="endpoint-card">
+        <div>
+          <div class="endpoint-path">/llms.txt</div>
+          <p style="margin: 6px 0 0; font-size: 0.88rem; color: var(--text-secondary);">Standard llmstxt.org entry point with version, invariants, and links to Markdown docs.</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-ghost btn-sm" href="{{ASSET_PREFIX}}llms.txt">View</a>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy-text="curl -fsSL {{BASE_URL}}/llms.txt"><span data-copy-label>Copy curl</span></button>
+        </div>
+      </div>
+
+      <div class="endpoint-card">
+        <div>
+          <div class="endpoint-path">/llms-full.txt</div>
+          <p style="margin: 6px 0 0; font-size: 0.88rem; color: var(--text-secondary);">Full stitched Markdown documentation bundle + every detector and pack definition.</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-ghost btn-sm" href="{{ASSET_PREFIX}}llms-full.txt">View</a>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy-text="curl -fsSL {{BASE_URL}}/llms-full.txt"><span data-copy-label>Copy curl</span></button>
+        </div>
+      </div>
+
+      <div class="endpoint-card">
+        <div>
+          <div class="endpoint-path">/agents.txt</div>
+          <p style="margin: 6px 0 0; font-size: 0.88rem; color: var(--text-secondary);">Autonomous coding-agent protocol, 5-question interview, and acceptance test checklist.</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-ghost btn-sm" href="{{ASSET_PREFIX}}agents.txt">View</a>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy-text="curl -fsSL {{BASE_URL}}/agents.txt"><span data-copy-label>Copy curl</span></button>
+        </div>
+      </div>
+
+      <div class="endpoint-card">
+        <div>
+          <div class="endpoint-path">/capabilities.json</div>
+          <p style="margin: 6px 0 0; font-size: 0.88rem; color: var(--text-secondary);">Canonical schema v2 JSON listing all {{DETECTOR_COUNT}} detectors and {{PACK_COUNT}} packs.</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-ghost btn-sm" href="{{ASSET_PREFIX}}capabilities.json">View</a>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy-text="curl -fsSL {{BASE_URL}}/capabilities.json"><span data-copy-label>Copy curl</span></button>
+        </div>
+      </div>
+
+      <div class="endpoint-card">
+        <div>
+          <div class="endpoint-path">/skill.md</div>
+          <p style="margin: 6px 0 0; font-size: 0.88rem; color: var(--text-secondary);">Reusable agent skill file compatible with Antigravity, Claude Code, and Codex skills.</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-ghost btn-sm" href="{{ASSET_PREFIX}}skill.md">View</a>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy-text="curl -fsSL {{BASE_URL}}/skill.md"><span data-copy-label>Copy curl</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Drop-in AGENTS.md / .cursorrules Snippet</span>
+        <button class="copy-btn" type="button" data-copy-target="agents-md-snippet"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="agents-md-snippet">## OnDeviceGuard Integration Rules
+- Read {{BASE_URL}}/agents.txt and {{BASE_URL}}/capabilities.json before editing guarded forms or text-sending boundaries.
+- Present the 5-question scoping interview and confirm the field-to-profile matrix before writing code.
+- Fail closed: incomplete, canceled, busy, or errored checks must never send original text or expose redacted artifacts.
+- Never log raw user input, matched findings, policies, or native exception text; test with synthetic inputs only.</code></pre>
+    </div>
+  </div>
+</section>

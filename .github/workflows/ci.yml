@@ -47,6 +47,7 @@ jobs:
           python3 tools/check_workflows.py
           python3 tools/check_sources.py
           python3 tools/pack_catalog.py --check
+          python3 tools/build_site.py --check
           tools/cargo.sh fmt --all -- --check
           tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
           tools/cargo.sh test --workspace --locked

@@ -1,0 +1,237 @@
+<section class="page-hero">
+  <div class="container">
+    <span class="section-kicker">Developer Guide</span>
+    <h1>SDK Integration &amp; Behavioral Contract</h1>
+    <p>
+      Everything you need to adopt OnDeviceGuard v{{SDK_VERSION}} in Flutter, Swift, Kotlin, or Rust—including platform pins, managed workflows, decision precedence, resource budgets, and security boundaries.
+    </p>
+  </div>
+</section>
+
+<div class="container docs-layout">
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul>
+      <li><a href="#platform-targets">Platform Targets</a></li>
+      <li><a href="#flutter-guide">Flutter Integration</a></li>
+      <li><a href="#native-guide">Swift, Kotlin &amp; Rust</a></li>
+      <li><a href="#decisions">Decisions &amp; Artifacts</a></li>
+      <li><a href="#normalization">Normalization &amp; Offsets</a></li>
+      <li><a href="#budgets">Resource Defaults</a></li>
+      <li><a href="#security">Security &amp; Qualification</a></li>
+    </ul>
+  </aside>
+
+  <article class="prose">
+    <h2 id="platform-targets">Platform Targets &amp; Versions</h2>
+    <p>
+      Published SDK version: <strong>{{SDK_VERSION}}</strong>. Consumer builds use prebuilt native artifacts and do not invoke Rust. Keep Dart/Swift/Kotlin package versions aligned with their native binaries.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Platform</th>
+            <th>Distribution Channel</th>
+            <th>Minimum Target &amp; ABI</th>
+            <th>Validated Producer Toolchain</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Flutter</strong></td>
+            <td><code>ondevice_guard:{{SDK_VERSION}}</code> (pub.dev)</td>
+            <td>iOS 15+ · Android API 24+ (<code>arm64-v8a</code>, <code>x86_64</code>)</td>
+            <td>Flutter 3.44.6 / Dart 3.12.2 / Java 21</td>
+          </tr>
+          <tr>
+            <td><strong>Swift / Apple</strong></td>
+            <td>SwiftPM tag <code>{{SDK_VERSION}}</code></td>
+            <td>iOS 15+ arm64 &amp; simulators (macOS 12+ arm64 tests)</td>
+            <td>Xcode + UniFFI 0.33.0</td>
+          </tr>
+          <tr>
+            <td><strong>Kotlin / Android</strong></td>
+            <td><code>io.github.dhruv1110:ondevice-guard:{{SDK_VERSION}}</code></td>
+            <td>Android API 24+ (<code>arm64-v8a</code>, <code>x86_64</code>, 16 KB ELF aligned)</td>
+            <td>Java 21 / Gradle 9.1.0 / Kotlin 2.3.20</td>
+          </tr>
+          <tr>
+            <td><strong>Rust Core</strong></td>
+            <td><code>crates/engine</code> (<code>ondevice-guard-core</code>)</td>
+            <td>Platform-independent async core</td>
+            <td>Rust 1.100.1</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout callout-warn">
+      <strong>Android ABI requirement:</strong> Restrict <code>ndk.abiFilters</code> to <code>arm64-v8a</code> and <code>x86_64</code>. With Flutter 3.44.6+, also add <code>disable-abi-filtering=true</code> to <code>android/gradle.properties</code> so explicit ABI filtering is preserved.
+    </div>
+
+    <h2 id="flutter-guide">Flutter Integration</h2>
+    <p>
+      Choose between the high-level <strong>Managed Form &amp; Service API</strong> (holds matches for user correction and only passes verified originals to <code>onReady</code>) or the <strong>Low-Level Redaction API</strong> (returns a reviewed redacted copy on <code>complete / redact</code>).
+    </p>
+
+    <h3>1. Managed Guarded Forms (Recommended for UI)</h3>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Dart · GuardScope + GuardForm + GuardedTextFormField</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-flutter-form"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-flutter-form">final config = GuardConfig(
+  mandatoryPacks: [GuardPacks.credentials.all.v1],
+  profiles: {
+    'support': GuardPlan.compose([
+      GuardPacks.identity.all.v1,
+      GuardPacks.financial.all.v1,
+      GuardPacks.contact.all.v1,
+    ]),
+    'reference': GuardPlan.compose([GuardPacks.financial.all.v1]),
+  },
+);
+
+Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) =&gt;
+    GuardScope(
+      config: config,
+      child: GuardForm(
+        defaultProfile: 'support',
+        expectedFields: const {'reference', 'message'},
+        builder: (context, form) =&gt; Column(children: [
+          const GuardedTextFormField(
+            name: 'reference',
+            profile: 'reference',
+            decoration: InputDecoration(labelText: 'Reference'),
+          ),
+          GuardedTextFormField(
+            name: 'message',
+            decoration: const InputDecoration(labelText: 'Message'),
+            trigger: GuardTrigger.live,
+            add: [GuardPacks.contextual.labeledSecrets.v1],
+          ),
+          FilledButton(
+            onPressed: form.submitting ? null : () =&gt; form.submit(onReady: send),
+            child: const Text('Send'),
+          ),
+        ]),
+      ),
+    );</code></pre>
+    </div>
+
+    <h3>2. Low-Level Redaction Flow</h3>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Dart · Explicit Snapshot, Evaluation &amp; Release Lifecycle</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-flutter-low"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-flutter-low">Future&lt;String?&gt; prepareTextForSubmission(String input) async {
+  final guard = await OnDeviceGuard.create();
+  GuardValidatedPolicy? policy;
+  GuardTextSnapshot? snapshot;
+  GuardEvaluation? job;
+  try {
+    policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
+    snapshot = await guard.captureText(input);
+    job = await guard.startText(snapshot, policy);
+    final result = await job.result;
+    if (result.status != GuardStatus.complete) return null;
+    if (result.action == GuardAction.redact) return await job.readRedactedText();
+    if (result.action == GuardAction.allow) return input;
+    return null; // Hold warnings, review, and block decisions.
+  } finally {
+    try {
+      await job?.release();
+      await snapshot?.release();
+      await policy?.release();
+    } finally {
+      await guard.close();
+    }
+  }
+}</code></pre>
+    </div>
+
+    <h2 id="native-guide">Swift, Kotlin &amp; Rust Sessions</h2>
+    <p>
+      Native consumers share the exact same policy model and JSON v2 schema via <code>engine.textSession(packs:)</code> or <code>textSessionFromJson(json)</code>. Every owner must await engine shutdown on all exit paths; on Kotlin/JVM, also call <code>destroy()</code> on native wrappers after <code>shutdown()</code> (<code>AutoCloseable.close()</code> only disposes the wrapper and does not wait for worker exit).
+    </p>
+    <div class="callout">
+      <strong>Explicit cancellation:</strong> Dropping a Future, Task, or coroutine does not guarantee cancellation. Call <code>cancel()</code> explicitly and await the terminal result before releasing handles.
+    </div>
+
+    <h2 id="decisions">Decisions, Precedence &amp; Artifact Gating</h2>
+    <p>
+      Decision precedence is strictly <code>block &gt; needsReview &gt; redact &gt; warn &gt; allow</code>. A <code>complete</code> status means every required rule finished—not that all possible sensitive information in the world was found.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Evaluation Outcome</th>
+            <th>Managed <code>submit</code></th>
+            <th>Low-Level Redacted Artifact</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>complete / allow</code> (full coverage, 0 warnings, 0 findings)</td>
+            <td>Passes checked original to <code>onReady</code></td>
+            <td>None (original approved)</td>
+          </tr>
+          <tr>
+            <td><code>complete / redact</code></td>
+            <td>Holds for user correction</td>
+            <td>Readable via <code>readRedactedText()</code> until release/shutdown</td>
+          </tr>
+          <tr>
+            <td><code>warn</code>, <code>block</code>, or <code>needsReview</code></td>
+            <td>Holds submission</td>
+            <td>None</td>
+          </tr>
+          <tr>
+            <td><code>incomplete</code>, <code>canceled</code>, failed, or exception</td>
+            <td>Holds submission (fail closed)</td>
+            <td>None (never approves or leaks)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="normalization">Normalization, Allowlists &amp; Original Offsets</h2>
+    <ul>
+      <li><strong>Identifier view:</strong> Per-extended-grapheme NFKC, ASCII uppercase, and removal of invisible directional/zero-width characters (<code>U+200B–200F</code>, <code>U+202A–202E</code>, <code>U+2066–2069</code>, <code>U+FEFF</code>). Used for cards, IBANs, and regional IDs.</li>
+      <li><strong>Original view:</strong> Credentials, contacts, and custom Rust regex rules scan exact original text.</li>
+      <li><strong>Half-open spans:</strong> Both UTF-8 byte ranges and UTF-16 code-unit ranges are returned, conservatively expanded to original grapheme boundaries for safe UI highlighting.</li>
+      <li><strong>Allowlists:</strong> Exact, case-sensitive matches scoped to one rule only; another rule may still block an allowlisted value.</li>
+    </ul>
+
+    <h2 id="budgets">Default Resource Budgets</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Resource Budget</th>
+            <th>Default Limit</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Input UTF-8 / Normalized view</td><td>256 KiB / 1 MiB</td></tr>
+          <tr><td>Findings per evaluation</td><td>4,096</td></tr>
+          <tr><td>Retained original snapshots</td><td>8 snapshots / 1 MiB combined</td></tr>
+          <tr><td>Engine concurrency</td><td>1 active job, 4 queued jobs (64 max unreleased)</td></tr>
+          <tr><td>Cooperative deadline</td><td>1 second (including queue wait)</td></tr>
+          <tr><td>Policy JSON limits</td><td>512 KiB JSON, 64 rules, 4 KiB/pattern, 64 KiB total patterns</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="security">Security, Privacy &amp; Qualification</h2>
+    <p>
+      Runtime diagnostics are an explicit allowlist (versions, aggregate counts/timings, retained byte/snapshot counts, closing state). Never log raw inputs, findings, policy specs, reports, or platform exception strings. Apple distributions include <code>PrivacyInfo.xcprivacy</code> declaring system timing reason <code>35F9.1</code> for deadline measurement (no tracking or data collection).
+    </p>
+    <p>
+      This SDK is in beta (<code>{{SDK_VERSION}}</code>). Hosted CI runs macOS/iOS simulator privacy probes, AddressSanitizer/ThreadSanitizer checks, and 16 KB Android emulator runtime checks; physical-device qualification and production accuracy evaluation for your specific domain remain separate steps. Report security vulnerabilities privately via <a href="https://github.com/dhruv1110/OnDeviceGuard/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Private Vulnerability Reporting</a>.
+    </p>
+  </article>
+</div>

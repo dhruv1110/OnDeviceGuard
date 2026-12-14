@@ -1,0 +1,78 @@
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import build_site
+
+
+class BuildSiteTests(unittest.TestCase):
+    def test_build_and_validate_default_base_url(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            build_site.validate_site(output_dir=out)
+
+            version = build_site.sdk_version()
+            caps = build_site.load_capabilities()
+            self.assertIn(version, (out / "index.html").read_text(encoding="utf-8"))
+            self.assertIn(version, (out / "llms.txt").read_text(encoding="utf-8"))
+            self.assertIn(version, (out / "agents.txt").read_text(encoding="utf-8"))
+            built_caps = json.loads((out / "capabilities.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(built_caps["detectors"]), len(caps["detectors"]))
+            self.assertEqual(len(built_caps["packs"]), len(caps["packs"]))
+
+    def test_custom_base_url_override(self):
+        custom_url = "https://ondeviceguard.dev"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out, base_url=custom_url)
+            build_site.validate_site(output_dir=out, base_url=custom_url)
+
+            self.assertIn(
+                f'<link rel="canonical" href="{custom_url}/">',
+                (out / "index.html").read_text(encoding="utf-8"),
+            )
+            self.assertIn(
+                f"Sitemap: {custom_url}/sitemap.xml",
+                (out / "robots.txt").read_text(encoding="utf-8"),
+            )
+            self.assertIn(
+                f"{custom_url}/agents.txt",
+                (out / "llms.txt").read_text(encoding="utf-8"),
+            )
+
+    def test_validator_rejects_broken_internal_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            index = out / "index.html"
+            index.write_text(
+                index.read_text(encoding="utf-8").replace(
+                    "</body>", '<a href="./does-not-exist/">Broken</a></body>'
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Broken internal reference"):
+                build_site.validate_site(output_dir=out)
+
+    def test_validator_rejects_invalid_json_ld(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            index = out / "index.html"
+            index.write_text(
+                index.read_text(encoding="utf-8").replace(
+                    "</head>",
+                    '<script type="application/ld+json">{bad json</script></head>',
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(json.JSONDecodeError):
+                build_site.validate_site(output_dir=out)
+
+
+if __name__ == "__main__":
+    unittest.main()

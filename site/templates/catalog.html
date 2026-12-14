@@ -1,0 +1,85 @@
+<section class="page-hero">
+  <div class="container">
+    <span class="section-kicker">Synced from Rust Registry</span>
+    <h1>Detector &amp; Pinned Pack Catalog</h1>
+    <p>
+      Browse all <strong>{{DETECTOR_COUNT}} deterministic detectors</strong> and <strong>{{PACK_COUNT}} immutable versioned packs</strong> compiled directly from <code>docs/agents/capabilities.json</code> (schema v2).
+    </p>
+  </div>
+</section>
+
+<section class="section" style="padding-top: 36px;">
+  <div class="container">
+    <div class="filter-bar">
+      <div style="flex: 1 1 280px; max-width: 420px;">
+        <label class="sr-only" for="catalog-search">Search detectors and packs</label>
+        <input id="catalog-search" class="search-input" type="search" placeholder="Filter by ID, region, provider, or label (e.g. stripe, india, iban)...">
+      </div>
+      <div class="filter-pills" role="group" aria-label="Filter detectors by category">
+        <button class="filter-pill is-active" type="button" data-category-filter="all">All</button>
+        <button class="filter-pill" type="button" data-category-filter="piiIdentity">Identity</button>
+        <button class="filter-pill" type="button" data-category-filter="piiFinancial">Financial</button>
+        <button class="filter-pill" type="button" data-category-filter="piiContact">Contact</button>
+        <button class="filter-pill" type="button" data-category-filter="secretCredential">Secret Credentials</button>
+        <button class="filter-pill" type="button" data-category-filter="credentialIdentifier">Credential IDs</button>
+        <button class="filter-pill" type="button" data-category-filter="custom">Custom</button>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px;">
+      <p id="catalog-count" style="margin: 0; font-size: 0.88rem; color: var(--text-muted); font-family: var(--font-mono);">
+        {{DETECTOR_COUNT}} detectors · {{PACK_COUNT}} packs shown
+      </p>
+      <a class="btn btn-ghost btn-sm" href="{{ASSET_PREFIX}}capabilities.json">Download capabilities.json</a>
+    </div>
+
+    <div data-tabs>
+      <div class="tabs-bar" role="tablist" aria-label="Catalog view">
+        <button class="tab-btn" role="tab" id="cat-tab-detectors" aria-controls="cat-panel-detectors" aria-selected="true" tabindex="0">Detectors ({{DETECTOR_COUNT}})</button>
+        <button class="tab-btn" role="tab" id="cat-tab-packs" aria-controls="cat-panel-packs" aria-selected="false" tabindex="-1">Pinned Packs ({{PACK_COUNT}})</button>
+      </div>
+
+      <div id="cat-panel-detectors" class="tab-panel" role="tabpanel" aria-labelledby="cat-tab-detectors">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Detector ID</th>
+                <th>Category</th>
+                <th>Placeholder Label</th>
+                <th>Input View</th>
+                <th>Coverage &amp; Validation</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{DETECTOR_ROWS}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="cat-panel-packs" class="tab-panel" role="tabpanel" aria-labelledby="cat-tab-packs" hidden>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pack ID</th>
+                <th>Direct Detectors</th>
+                <th>Included Packs</th>
+                <th>Dart Constant</th>
+                <th>Copy ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{PACK_ROWS}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout" style="margin-top: 28px;">
+      <strong>Immutable Revisions:</strong> Every published pack and detector ID is pinned with <code>@1</code> (or newer revisions). Existing revisions never silently change membership or semantics. Use <code>packCatalog()</code>, <code>describePolicy()</code>, and <code>comparePolicies()</code> when upgrading.
+    </div>
+  </div>
+</section>
