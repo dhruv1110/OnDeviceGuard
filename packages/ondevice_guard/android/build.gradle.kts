@@ -75,6 +75,6 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.2")
+    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.3")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
