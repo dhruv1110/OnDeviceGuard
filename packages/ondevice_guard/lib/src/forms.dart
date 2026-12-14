@@ -5,11 +5,13 @@ final class GuardMessages {
   const GuardMessages({
     this.matchError = 'Remove sensitive information and try again.',
     this.incompleteError = 'Check incomplete. Please retry.',
-    this.inputTooLargeError = 'Text is too long to check. Shorten it and try again.',
+    this.inputTooLargeError =
+        'Text is too long to check. Shorten it and try again.',
     this.initFailureError = 'Security check is unavailable on this device.',
     this.failureError = 'Unable to check this field. Please retry.',
     this.missingFieldsError = 'Some required fields are unavailable.',
-    this.prepareError = 'Cannot prepare the form. Check the input size and try again.',
+    this.prepareError =
+        'Cannot prepare the form. Check the input size and try again.',
     this.editingError = 'Finish editing before submitting.',
     this.reviewClean = 'No matches in the selected checks.',
     this.reviewIncomplete = 'Check incomplete. Please try again.',
@@ -120,7 +122,9 @@ class GuardScope extends StatefulWidget {
        onInitError = null,
        _testingService = service {
     if (kReleaseMode) {
-      throw UnsupportedError('GuardScope.forTesting cannot be used in release.');
+      throw UnsupportedError(
+        'GuardScope.forTesting cannot be used in release.',
+      );
     }
   }
 
@@ -772,13 +776,15 @@ final class GuardFormController {
 
   void _announceError(String summary) {
     if (_disposed || !_state.mounted) return;
-    final direction = Directionality.maybeOf(_state.context) ?? TextDirection.ltr;
+    final direction =
+        Directionality.maybeOf(_state.context) ?? TextDirection.ltr;
     unawaited(SemanticsService.announce(summary, direction));
   }
 
   void _focusAndScroll(_Entry entry) {
     entry.field.focusNode?.requestFocus();
-    final targetContext = entry.field.focusNode?.context ?? entry.bindingContext;
+    final targetContext =
+        entry.field.focusNode?.context ?? entry.bindingContext;
     if (targetContext != null && targetContext.mounted) {
       unawaited(Scrollable.ensureVisible(targetContext));
     }
@@ -906,7 +912,8 @@ final class GuardFormController {
           if (!confirmed || !current() || service._closed) {
             if (current()) {
               final firstError = failing.first.error ?? messages.editingError;
-              error = messages.formatMultipleSummary(failing.length, firstError);
+              final count = failing.length;
+              error = messages.formatMultipleSummary(count, firstError);
               _announceError(error!);
               _focusAndScroll(failing.first);
             }
@@ -1015,8 +1022,7 @@ class _GuardBinding extends StatefulWidget {
   final String? name;
   final GuardField field;
   final bool showInlineError;
-  final Widget Function(BuildContext context, String error, GuardReport? report)?
-  errorBuilder;
+  final Widget Function(BuildContext, String, GuardReport?)? errorBuilder;
   final Widget child;
   @override
   State<_GuardBinding> createState() => _GuardBindingState();

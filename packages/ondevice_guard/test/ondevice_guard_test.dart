@@ -164,164 +164,175 @@ void main() {
     },
   );
 
-  test('GuardService.redact returns redacted text only on complete/redact', () async {
-    respond('compilePlan', (_) => 'p');
-    respond('captureText', (_) => 'snapshot');
-    respond('packReport', (_) => report(action: 'redact'));
-    respond('readRedactedText', (_) => 'Reach [REDACTED_EMAIL_ADDRESS]');
-    final metrics = <GuardEvaluationMetrics>[];
-    final service = await GuardService.create(
-      config: GuardConfig(
-        defaultPolicy: GuardPlan.compose([GuardPacks.contact.all.v1]),
-      ),
-      onEvaluation: metrics.add,
-    );
-    final hit = await service.redact('Reach demo@example.invalid');
-    expect(hit.redactedText, 'Reach [REDACTED_EMAIL_ADDRESS]');
-    expect(hit.report.findings.single.detector, 'emailAddress@v1');
-    expect(hit.report.matchedCategories, {'piiContact'});
-    expect(hit.report.queueWaitMicros, 3);
-    expect(metrics, hasLength(1));
+  test(
+    'GuardService.redact returns redacted text only on complete/redact',
+    () async {
+      respond('compilePlan', (_) => 'p');
+      respond('captureText', (_) => 'snapshot');
+      respond('packReport', (_) => report(action: 'redact'));
+      respond('readRedactedText', (_) => 'Reach [REDACTED_EMAIL_ADDRESS]');
+      final metrics = <GuardEvaluationMetrics>[];
+      final service = await GuardService.create(
+        config: GuardConfig(
+          defaultPolicy: GuardPlan.compose([GuardPacks.contact.all.v1]),
+        ),
+        onEvaluation: metrics.add,
+      );
+      final hit = await service.redact('Reach demo@example.invalid');
+      expect(hit.redactedText, 'Reach [REDACTED_EMAIL_ADDRESS]');
+      expect(hit.report.findings.single.detector, 'emailAddress@v1');
+      expect(hit.report.matchedCategories, {'piiContact'});
+      expect(hit.report.queueWaitMicros, 3);
+      expect(metrics, hasLength(1));
 
-    respond('packReport', (_) => report(action: 'allow'));
-    final clean = await service.redact('Order 42');
-    expect(clean.redactedText, isNull);
-    expect(clean.report.canSubmit, isTrue);
-    await service.close();
-  });
+      respond('packReport', (_) => report(action: 'allow'));
+      final clean = await service.redact('Order 42');
+      expect(clean.redactedText, isNull);
+      expect(clean.report.canSubmit, isTrue);
+      await service.close();
+    },
+  );
 
-  test('Unpaired UTF-16 surrogates are rejected before channel serialization', () async {
-    bool? passedDebug;
-    respond('createEngine', (args) {
-      passedDebug = (args as List)[1] as bool;
-      return GuardCreated(
-        engineId: 'engine',
-        capabilities: GuardCapabilities(
-          schemaVersion: 1,
-          coreVersion: 'test',
-          profile: 'strictLocal',
-          detectors: [],
-          ibanCountries: [],
-          models: false,
-          ocr: false,
-          images: false,
-          streaming: false,
+  test(
+    'Unpaired UTF-16 surrogates are rejected before channel serialization',
+    () async {
+      bool? passedDebug;
+      respond('createEngine', (args) {
+        passedDebug = (args as List)[1] as bool;
+        return GuardCreated(
+          engineId: 'engine',
+          capabilities: GuardCapabilities(
+            schemaVersion: 1,
+            coreVersion: 'test',
+            profile: 'strictLocal',
+            detectors: [],
+            ibanCountries: [],
+            models: false,
+            ocr: false,
+            images: false,
+            streaming: false,
+          ),
+        );
+      });
+      final guard = await OnDeviceGuard.create(showDeveloperNotice: false);
+      expect(passedDebug, isFalse);
+      await expectLater(
+        guard.captureText('\uD800'),
+        throwsA(
+          isA<GuardException>().having(
+            (e) => e.code,
+            'code',
+            GuardErrorCode.invalidEncoding,
+          ),
         ),
       );
-    });
-    final guard = await OnDeviceGuard.create(showDeveloperNotice: false);
-    expect(passedDebug, isFalse);
-    await expectLater(
-      guard.captureText('\uD800'),
-      throwsA(
-        isA<GuardException>().having(
-          (e) => e.code,
-          'code',
-          GuardErrorCode.invalidEncoding,
-        ),
-      ),
-    );
-    expect(calls.contains('captureText'), isFalse);
-    await guard.close();
-  });
+      expect(calls.contains('captureText'), isFalse);
+      await guard.close();
+    },
+  );
 
-  testWidgets('Inline GuardConfig in build does not recreate engine on rebuild', (
-    tester,
-  ) async {
-    final tick = ValueNotifier<int>(0);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ValueListenableBuilder<int>(
-          valueListenable: tick,
-          builder: (context, value, child) => GuardScope(
-            config: GuardConfig(
-              mandatoryPacks: [GuardPacks.credentials.all.v1],
-              profiles: {
-                'support': GuardPlan.compose([GuardPacks.contact.all.v1]),
-              },
-            ),
-            limits: guardLimits(deadlineMs: 2000),
-            child: Text('tick $value'),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(calls.where((m) => m == 'createEngine'), hasLength(1));
-    tick.value = 1;
-    await tester.pumpAndSettle();
-    expect(calls.where((m) => m == 'createEngine'), hasLength(1));
-    tick.dispose();
-  });
-
-  testWidgets('FakeGuardService and GuardScope.forTesting support multi-field UX and redactField', (
-    tester,
-  ) async {
-    final fake = createFakeGuardService(
-      config: GuardConfig(
-        defaultPolicy: GuardPlan.compose([GuardPacks.contact.all.v1]),
-      ),
-      onEvaluate: (text, plan) => text.contains('@')
-          ? fakeMatchReport(action: GuardAction.redact)
-          : fakeAllowReport(),
-      onRedact: (text, plan) => text.contains('@')
-          ? GuardRedactionResult.validated(
-              report: fakeMatchReport(action: GuardAction.redact),
-              redactedText: text.replaceAll('demo@example.invalid', '[REDACTED_EMAIL_ADDRESS]'),
-            )
-          : GuardRedactionResult.validated(
-              report: fakeAllowReport(),
-              redactedText: null,
-            ),
-    );
-    late GuardFormController form;
-    final errors = <GuardException>[];
-    final sent = <Map<String, String>>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GuardScope.forTesting(
-            service: fake,
-            child: GuardForm(
-              onError: (_, err) => errors.add(err),
-              builder: (context, value) {
-                form = value;
-                return const Column(
-                  children: [
-                    GuardedTextFormField(
-                      name: 'subject',
-                      initialValue: 'demo@example.invalid',
-                    ),
-                    GuardedTextFormField(
-                      name: 'message',
-                      initialValue: 'demo@example.invalid',
-                    ),
-                  ],
-                );
-              },
+  testWidgets(
+    'Inline GuardConfig in build does not recreate engine on rebuild',
+    (tester) async {
+      final tick = ValueNotifier<int>(0);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<int>(
+            valueListenable: tick,
+            builder: (context, value, child) => GuardScope(
+              config: GuardConfig(
+                mandatoryPacks: [GuardPacks.credentials.all.v1],
+                profiles: {
+                  'support': GuardPlan.compose([GuardPacks.contact.all.v1]),
+                },
+              ),
+              limits: guardLimits(deadlineMs: 2000),
+              child: Text('tick $value'),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(await form.submit(onReady: sent.add), isFalse);
-    await tester.pumpAndSettle();
-    // Both fields evaluated in one pass with category-aware messages
-    expect(form.errorFor('subject'), contains('contact details'));
-    expect(form.errorFor('message'), contains('contact details'));
-    expect(form.reportFor('subject')?.matchedCategories, {'piiContact'});
-    expect(errors, isEmpty);
-    expect(sent, isEmpty);
+      );
+      await tester.pumpAndSettle();
+      expect(calls.where((m) => m == 'createEngine'), hasLength(1));
+      tick.value = 1;
+      await tester.pumpAndSettle();
+      expect(calls.where((m) => m == 'createEngine'), hasLength(1));
+      tick.dispose();
+    },
+  );
 
-    // One-tap redactField replaces matched text cleanly
-    expect(await form.redactField('subject'), isTrue);
-    expect(await form.redactField('message'), isTrue);
-    await tester.pumpAndSettle();
-    expect(await form.submit(onReady: sent.add), isTrue);
-    expect(sent.single['subject'], '[REDACTED_EMAIL_ADDRESS]');
-    await fake.close();
-  });
+  testWidgets(
+    'FakeGuardService and GuardScope.forTesting support multi-field UX',
+    (tester) async {
+      final fake = createFakeGuardService(
+        config: GuardConfig(
+          defaultPolicy: GuardPlan.compose([GuardPacks.contact.all.v1]),
+        ),
+        onEvaluate: (text, plan) => text.contains('@')
+            ? fakeMatchReport(action: GuardAction.redact)
+            : fakeAllowReport(),
+        onRedact: (text, plan) => text.contains('@')
+            ? GuardRedactionResult.validated(
+                report: fakeMatchReport(action: GuardAction.redact),
+                redactedText: text.replaceAll(
+                  'demo@example.invalid',
+                  '[REDACTED_EMAIL_ADDRESS]',
+                ),
+              )
+            : GuardRedactionResult.validated(
+                report: fakeAllowReport(),
+                redactedText: null,
+              ),
+      );
+      late GuardFormController form;
+      final errors = <GuardException>[];
+      final sent = <Map<String, String>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GuardScope.forTesting(
+              service: fake,
+              child: GuardForm(
+                onError: (_, err) => errors.add(err),
+                builder: (context, value) {
+                  form = value;
+                  return const Column(
+                    children: [
+                      GuardedTextFormField(
+                        name: 'subject',
+                        initialValue: 'demo@example.invalid',
+                      ),
+                      GuardedTextFormField(
+                        name: 'message',
+                        initialValue: 'demo@example.invalid',
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(await form.submit(onReady: sent.add), isFalse);
+      await tester.pumpAndSettle();
+      // Both fields evaluated in one pass with category-aware messages
+      expect(form.errorFor('subject'), contains('contact details'));
+      expect(form.errorFor('message'), contains('contact details'));
+      expect(form.reportFor('subject')?.matchedCategories, {'piiContact'});
+      expect(errors, isEmpty);
+      expect(sent, isEmpty);
+
+      // One-tap redactField replaces matched text cleanly
+      expect(await form.redactField('subject'), isTrue);
+      expect(await form.redactField('message'), isTrue);
+      await tester.pumpAndSettle();
+      expect(await form.submit(onReady: sent.add), isTrue);
+      expect(sent.single['subject'], '[REDACTED_EMAIL_ADDRESS]');
+      await fake.close();
+    },
+  );
 
   testWidgets(
     'Declared fields inherit the form profile and hold edits during submission',

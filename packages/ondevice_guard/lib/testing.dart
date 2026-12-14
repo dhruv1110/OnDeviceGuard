@@ -14,11 +14,14 @@ GuardService createFakeGuardService({
   GuardConfig? config,
   GuardLimits? limits,
   FutureOr<GuardReport> Function(String text, GuardPlan plan)? onEvaluate,
-  FutureOr<GuardRedactionResult> Function(String text, GuardPlan plan)? onRedact,
+  FutureOr<GuardRedactionResult> Function(String text, GuardPlan plan)?
+  onRedact,
   void Function(GuardEvaluationMetrics)? onEvaluation,
 }) {
   if (kReleaseMode) {
-    throw UnsupportedError('FakeGuardService cannot be used in release builds.');
+    throw UnsupportedError(
+      'FakeGuardService cannot be used in release builds.',
+    );
   }
   return GuardService.internalFake(
     config: config ?? GuardConfig(),

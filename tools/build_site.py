@@ -461,9 +461,7 @@ def build_llms_full_txt(base_url: str, version: str, capabilities: dict, root: p
     for pack in capabilities["packs"]:
         dets = ", ".join(f"`{d}`" for d in pack.get("detectors", [])) or "—"
         incs = ", ".join(f"`{p}`" for p in pack.get("includes", [])) or "—"
-        pack_lines.append(
-            f"| `{pack['id']}` | {dets} | {incs} | `{dart_pack_const(pack['id'])}` |"
-        )
+        pack_lines.append(f"| `{pack['id']}` | {dets} | {incs} | `{dart_pack_const(pack['id'])}` |")
     sections.append("\n".join(pack_lines) + "\n")
 
     return "\n".join(sections)

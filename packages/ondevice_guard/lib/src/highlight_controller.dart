@@ -65,7 +65,10 @@ class GuardedTextEditingController extends TextEditingController {
         withComposing: withComposing,
       );
     }
-    ranges.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    ranges.sort((a, b) {
+      final cmp = a.$1.compareTo(b.$1);
+      return cmp != 0 ? cmp : a.$2.compareTo(b.$2);
+    });
     final merged = <(int, int)>[];
     for (final r in ranges) {
       if (merged.isNotEmpty && r.$1 <= merged.last.$2) {

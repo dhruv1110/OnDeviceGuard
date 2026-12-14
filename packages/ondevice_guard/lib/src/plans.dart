@@ -511,7 +511,9 @@ final class GuardReport {
     required int queueWaitMicros,
   }) {
     if (kReleaseMode) {
-      throw UnsupportedError('GuardReport.internalFake is disabled in release.');
+      throw UnsupportedError(
+        'GuardReport.internalFake is disabled in release.',
+      );
     }
     return GuardReport._(
       status: status,
@@ -645,5 +647,6 @@ final class GuardRedactionResult {
   @override
   String toString() =>
       'GuardRedactionResult(status: ${report.status.name}, '
-      'action: ${report.action.name}, hasRedactedText: ${redactedText != null})';
+      'action: ${report.action.name}, '
+      'hasRedactedText: ${redactedText != null})';
 }
