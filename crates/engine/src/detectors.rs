@@ -49,6 +49,7 @@ pub(crate) enum ScanFailure {
     UnterminatedPrivateKey,
     PrivateKeyLimit,
     MalformedPrivateKey,
+    HoldbackLimit,
 }
 
 impl ScanFailure {
@@ -63,6 +64,7 @@ impl ScanFailure {
             Self::UnterminatedPrivateKey => "unterminatedPrivateKey",
             Self::PrivateKeyLimit => "privateKeyLimit",
             Self::MalformedPrivateKey => "malformedPrivateKey",
+            Self::HoldbackLimit => "holdbackLimit",
         }
     }
 
@@ -76,7 +78,8 @@ impl ScanFailure {
             | Self::NormalizationLimit
             | Self::Interrupted
             | Self::FindingLimit
-            | Self::PrivateKeyLimit => CoverageState::LimitExceeded,
+            | Self::PrivateKeyLimit
+            | Self::HoldbackLimit => CoverageState::LimitExceeded,
         }
     }
 }
@@ -177,6 +180,7 @@ mod tests {
             (UnterminatedPrivateKey, "unterminatedPrivateKey", Failed),
             (PrivateKeyLimit, "privateKeyLimit", LimitExceeded),
             (MalformedPrivateKey, "malformedPrivateKey", Failed),
+            (HoldbackLimit, "holdbackLimit", LimitExceeded),
         ] {
             assert_eq!(failure.token(), token);
             assert_eq!(failure.coverage_state(), state);

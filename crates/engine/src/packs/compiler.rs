@@ -83,6 +83,7 @@ pub(crate) struct CompiledRule {
     pub rule: PackRule,
     pub descriptor: &'static Descriptor,
     pub regex: Option<Regex>,
+    pub max_match_len: Option<usize>,
     pub reuse: Option<usize>,
     pub pattern_index: Option<usize>,
 }
@@ -322,6 +323,12 @@ impl ExecutionPlan {
         &self.packs
     }
 
+    pub(crate) fn has_private_key(&self) -> bool {
+        self.rules
+            .iter()
+            .any(|r| r.descriptor.algorithm == Algorithm::PrivateKey)
+    }
+
     /// Compile an in-memory UTF-8 document. No URLs, paths or dynamic code are resolved.
     pub fn from_json(document: &str) -> Result<Self, Error> {
         if document.len() > 524288 {
@@ -391,7 +398,7 @@ impl ExecutionPlan {
             if allowlist_bytes > 262144 {
                 return Err(Error::InvalidPolicy);
             }
-            let regex = if descriptor.algorithm == Algorithm::Custom {
+            let (regex, max_match_len) = if descriptor.algorithm == Algorithm::Custom {
                 let pattern = rule.pattern.as_ref().ok_or(Error::InvalidPolicy)?;
                 pattern_bytes += pattern.len();
                 if pattern.is_empty() || pattern.len() > 4096 || pattern_bytes > 65536 {
@@ -403,19 +410,25 @@ impl ExecutionPlan {
                 if !hir.properties().minimum_len().is_some_and(|n| n > 0) {
                     return Err(Error::InvalidRegex);
                 }
-                Some(
-                    RegexBuilder::new(pattern)
-                        .size_limit(1048576 / custom_count)
-                        .dfa_size_limit(131072 / custom_count)
-                        .build()
-                        .map_err(|_| Error::InvalidRegex)?,
-                )
+                let max_len = hir.properties().maximum_len();
+                let compiled_re = RegexBuilder::new(pattern)
+                    .size_limit(1048576 / custom_count)
+                    .dfa_size_limit(131072 / custom_count)
+                    .build()
+                    .map_err(|_| Error::InvalidRegex)?;
+                (Some(compiled_re), max_len)
             } else {
                 if rule.pattern.is_some() {
                     return Err(Error::InvalidPolicy);
                 }
                 descriptor.expression()?;
-                None
+                let max_len = descriptor.pattern_str().and_then(|pat| {
+                    regex_syntax::Parser::new()
+                        .parse(pat)
+                        .ok()
+                        .and_then(|hir| hir.properties().maximum_len())
+                });
+                (None, max_len)
             };
             let reuse = compiled.iter().position(|old| {
                 old.rule.detector == rule.detector
@@ -444,6 +457,7 @@ impl ExecutionPlan {
                 rule,
                 descriptor,
                 regex,
+                max_match_len,
                 reuse,
                 pattern_index,
             });
