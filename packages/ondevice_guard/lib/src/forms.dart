@@ -8,13 +8,11 @@ final class GuardMessages {
   const GuardMessages({
     this.matchError = 'Remove sensitive information and try again.',
     this.incompleteError = 'Check incomplete. Please retry.',
-    this.inputTooLargeError =
-        'Text is too long to check. Shorten it and try again.',
+    this.inputTooLargeError = _defaultInputTooLargeError,
     this.initFailureError = 'Security check is unavailable on this device.',
     this.failureError = 'Unable to check this field. Please retry.',
     this.missingFieldsError = 'Some required fields are unavailable.',
-    this.prepareError =
-        'Cannot prepare the form. Check the input size and try again.',
+    this.prepareError = _defaultPrepareError,
     this.editingError = 'Finish editing before submitting.',
     this.reviewClean = 'No matches in the selected checks.',
     this.reviewIncomplete = 'Check incomplete. Please try again.',
@@ -27,6 +25,11 @@ final class GuardMessages {
     this.matchMessageBuilder,
     this.multipleFieldsSummaryBuilder,
   });
+
+  static const String _defaultInputTooLargeError =
+      'Text is too long to check. Shorten it and try again.';
+  static const String _defaultPrepareError =
+      'Cannot prepare the form. Check the input size and try again.';
 
   /// Human-readable default labels for fixed SDK categories (zero matched text, zero caller rule IDs).
   static const Map<String, String> defaultCategoryLabels = {
@@ -1203,44 +1206,42 @@ class _GuardedTextFormFieldState extends State<GuardedTextFormField> {
     super.dispose();
   }
 
+  Widget _buildField(String? guardError) => TextFormField(
+    controller: _controller,
+    focusNode: _focus,
+    decoration: widget.decoration.errorText != null
+        ? widget.decoration
+        : widget.decoration.copyWith(errorText: guardError),
+    validator: widget.validator,
+    maxLines: widget.obscureText ? 1 : widget.maxLines,
+    minLines: widget.minLines,
+    maxLength: widget.maxLength,
+    onChanged: widget.onChanged,
+    onFieldSubmitted: widget.onFieldSubmitted,
+    keyboardType: widget.keyboardType,
+    textInputAction: widget.textInputAction,
+    autofillHints: widget.autofillHints,
+    enabled: widget.enabled,
+    readOnly: widget.readOnly,
+    obscureText: widget.obscureText,
+    style: widget.style,
+    inputFormatters: widget.inputFormatters,
+    autovalidateMode: widget.autovalidateMode,
+  );
+
   @override
   Widget build(BuildContext context) {
     final form = context
         .dependOnInheritedWidgetOfExactType<_FormProvider>()
         ?.form;
     final listenable = form?._fieldNotifier(widget.name);
-
-    Widget buildField(String? guardError) => TextFormField(
-      controller: _controller,
-      focusNode: _focus,
-      decoration: widget.decoration.errorText != null
-          ? widget.decoration
-          : widget.decoration.copyWith(errorText: guardError),
-      validator: widget.validator,
-      maxLines: widget.obscureText ? 1 : widget.maxLines,
-      minLines: widget.minLines,
-      maxLength: widget.maxLength,
-      onChanged: widget.onChanged,
-      onFieldSubmitted: widget.onFieldSubmitted,
-      keyboardType: widget.keyboardType,
-      textInputAction: widget.textInputAction,
-      autofillHints: widget.autofillHints,
-      enabled: widget.enabled,
-      readOnly: widget.readOnly,
-      obscureText: widget.obscureText,
-      style: widget.style,
-      inputFormatters: widget.inputFormatters,
-      autovalidateMode: widget.autovalidateMode,
-    );
-
     final Widget fieldWidget;
     if (listenable == null) {
-      fieldWidget = buildField(form?.errorFor(widget.name));
+      fieldWidget = _buildField(form?.errorFor(widget.name));
     } else {
       fieldWidget = ValueListenableBuilder<int>(
         valueListenable: listenable,
-        builder: (context, value, child) =>
-            buildField(form?.errorFor(widget.name)),
+        builder: (context, _, _) => _buildField(form?.errorFor(widget.name)),
       );
     }
 
