@@ -1,5 +1,8 @@
 part of '../ondevice_guard.dart';
 
+/// Formats a multi-field error summary for form banners and screen readers.
+typedef GuardSummaryBuilder = String Function(int count, String firstError);
+
 /// Localizable, content-free user-facing copy for [GuardForm] and [GuardReview].
 final class GuardMessages {
   const GuardMessages({
@@ -51,8 +54,7 @@ final class GuardMessages {
   final Map<String, String> categoryLabels;
   final Map<String, String> detectorLabels;
   final String Function(GuardReport report)? matchMessageBuilder;
-  final String Function(int failingFieldCount, String firstError)?
-  multipleFieldsSummaryBuilder;
+  final GuardSummaryBuilder? multipleFieldsSummaryBuilder;
 
   /// Formats a human-friendly match message using fixed SDK categories (never raw text or caller rule IDs).
   String formatMatch(GuardReport report, {String? fieldOverride}) {
@@ -810,17 +812,21 @@ final class GuardFormController {
     try {
       // Commit active IME composition (e.g., Gboard underlined last word or CJK IME)
       // before capturing snapshots so clean inputs are not rejected mid-composition.
-      if (_entries.values.any(
-        (e) => !e.field.controller.value.composing.isCollapsed,
-      )) {
+      var hasComposing = false;
+      for (final e in _entries.values) {
+        if (!e.field.controller.value.composing.isCollapsed) {
+          hasComposing = true;
+          break;
+        }
+      }
+      if (hasComposing) {
         FocusManager.instance.primaryFocus?.unfocus();
         await Future<void>.delayed(Duration.zero);
         if (_disposed) return false;
       }
 
-      final formValid =
-          (_state.widget.formKey ?? _state._key).currentState?.validate() ==
-          true;
+      final formState = (_state.widget.formKey ?? _state._key).currentState;
+      final formValid = formState?.validate() == true;
       final expected = _state.widget.expectedFields;
       if (_invalidDeclaration ||
           _entries.isEmpty ||
@@ -967,8 +973,7 @@ extension GuardInput on Widget {
     FocusNode? focusNode,
     bool exempt = false,
     bool showInlineError = true,
-    Widget Function(BuildContext context, String error, GuardReport? report)?
-    errorBuilder,
+    Widget Function(BuildContext, String, GuardReport?)? errorBuilder,
   }) {
     final input = this;
     final value =
@@ -1178,11 +1183,17 @@ class _GuardedTextFormFieldState extends State<GuardedTextFormField> {
   TextEditingController? _ownedController;
   FocusNode? _ownedFocus;
 
-  TextEditingController get _controller =>
-      widget.controller ??
-      (_ownedController ??= widget.highlightFindings
-          ? GuardedTextEditingController(text: widget.initialValue)
-          : TextEditingController(text: widget.initialValue));
+  TextEditingController get _controller {
+    final external = widget.controller;
+    if (external != null) return external;
+    final existing = _ownedController;
+    if (existing != null) return existing;
+    final created = widget.highlightFindings
+        ? GuardedTextEditingController(text: widget.initialValue)
+        : TextEditingController(text: widget.initialValue);
+    _ownedController = created;
+    return created;
+  }
 
   FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
 
