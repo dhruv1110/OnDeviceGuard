@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@983d77363f9ae0a88301ec3ab78cae072566ec6d
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - name: Build and validate static website
         run: |
           python3 tools/build_site.py --check
