@@ -231,12 +231,12 @@ class _GuardScopeState extends State<GuardScope> {
       _replace(oldWidget._testingService == null ? _service : null);
     } else if (oldWidget.onEvaluation != widget.onEvaluation) {
       // Update callback live without recreating the native engine.
-      unawaited(
-        _service.then(
-          (svc) => svc.setOnEvaluation(widget.onEvaluation),
-          onError: (_) {},
-        ),
+      final onEvaluation = widget.onEvaluation;
+      final update = _service.then(
+        (svc) => svc.setOnEvaluation(onEvaluation),
+        onError: (_) {},
       );
+      unawaited(update);
     }
   }
 
@@ -637,8 +637,8 @@ final class GuardFormController {
       previous.dispose();
     }
     _generation++;
-    final entry = _Entry(field, owner, name, this)
-      ..bindingContext = bindingContext;
+    final entry = _Entry(field, owner, name, this);
+    entry.bindingContext = bindingContext;
     _entries[name] = entry;
   }
 
