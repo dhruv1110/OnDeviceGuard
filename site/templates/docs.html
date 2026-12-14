@@ -81,7 +81,7 @@
         <span class="code-lang">Dart · GuardScope + GuardForm + GuardedTextFormField</span>
         <button class="copy-btn" type="button" data-copy-target="doc-flutter-form"><span data-copy-label>Copy</span></button>
       </div>
-      <pre><code id="doc-flutter-form">final config = GuardConfig(
+      <pre><code id="doc-flutter-form" data-lang="dart">final config = GuardConfig(
   mandatoryPacks: [GuardPacks.credentials.all.v1],
   profiles: {
     'support': GuardPlan.compose([
@@ -126,7 +126,7 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
         <span class="code-lang">Dart · Explicit Snapshot, Evaluation &amp; Release Lifecycle</span>
         <button class="copy-btn" type="button" data-copy-target="doc-flutter-low"><span data-copy-label>Copy</span></button>
       </div>
-      <pre><code id="doc-flutter-low">Future&lt;String?&gt; prepareTextForSubmission(String input) async {
+      <pre><code id="doc-flutter-low" data-lang="dart">Future&lt;String?&gt; prepareTextForSubmission(String input) async {
   final guard = await OnDeviceGuard.create();
   GuardValidatedPolicy? policy;
   GuardTextSnapshot? snapshot;

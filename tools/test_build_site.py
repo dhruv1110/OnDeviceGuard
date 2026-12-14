@@ -44,6 +44,18 @@ class BuildSiteTests(unittest.TestCase):
                 (out / "llms.txt").read_text(encoding="utf-8"),
             )
 
+    def test_code_blocks_are_syntax_highlighted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            for rel in ("index.html", "docs/index.html"):
+                text = (out / rel).read_text(encoding="utf-8")
+                self.assertIn('class="tok-keyword"', text, f"Missing keyword tokens in {rel}")
+                self.assertIn('class="tok-string"', text, f"Missing string tokens in {rel}")
+            prompts_html = (out / "prompts/index.html").read_text(encoding="utf-8")
+            self.assertIn('class="tok-keyword"', prompts_html)
+            self.assertIn('class="tok-type"', prompts_html)
+
     def test_validator_rejects_broken_internal_link(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "site"

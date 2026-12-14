@@ -136,14 +136,14 @@
                 <span class="code-lang">Install · pub.dev (v{{SDK_VERSION}})</span>
                 <button class="copy-btn" type="button" data-copy-target="code-flutter-install"><span data-copy-label>Copy</span></button>
               </div>
-              <pre><code id="code-flutter-install">flutter pub add ondevice_guard:{{SDK_VERSION}}</code></pre>
+              <pre><code id="code-flutter-install" data-lang="bash">flutter pub add ondevice_guard:{{SDK_VERSION}}</code></pre>
             </div>
             <div class="code-block">
               <div class="code-header">
                 <span class="code-lang">android/app/build.gradle.kts + gradle.properties</span>
                 <button class="copy-btn" type="button" data-copy-target="code-flutter-gradle"><span data-copy-label>Copy</span></button>
               </div>
-              <pre><code id="code-flutter-gradle">android {
+              <pre><code id="code-flutter-gradle" data-lang="kotlin">android {
     defaultConfig {
         minSdk = 24
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -159,7 +159,7 @@
               <span class="code-lang">Dart · Managed GuardForm with Pinned Packs</span>
               <button class="copy-btn" type="button" data-copy-target="code-flutter-usage"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-flutter-usage">import 'package:ondevice_guard/ondevice_guard.dart';
+            <pre><code id="code-flutter-usage" data-lang="dart">import 'package:ondevice_guard/ondevice_guard.dart';
 
 final config = GuardConfig(
   mandatoryPacks: [GuardPacks.credentials.all.v1],
@@ -178,7 +178,7 @@ TextField(controller: message).guarded(
   trigger: GuardTrigger.live,
   add: [GuardPacks.contextual.labeledSecrets.v1],
 );
-// Submit only executes onReady when complete/allow with full coverage:
+// Submit calls onReady only on complete/allow with full coverage:
 // form.submit(onReady: (checked) =&gt; sendSupport(checked));</code></pre>
           </div>
         </div>
@@ -191,7 +191,7 @@ TextField(controller: message).guarded(
               <span class="code-lang">Package.swift · iOS 15+</span>
               <button class="copy-btn" type="button" data-copy-target="code-swift-install"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-swift-install">dependencies: [
+            <pre><code id="code-swift-install" data-lang="swift">dependencies: [
     .package(
         url: "https://github.com/dhruv1110/OnDeviceGuard",
         exact: "{{SDK_VERSION}}"
@@ -203,7 +203,7 @@ TextField(controller: message).guarded(
               <span class="code-lang">Swift · Managed Text Session</span>
               <button class="copy-btn" type="button" data-copy-target="code-swift-usage"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-swift-usage">import OnDeviceGuard
+            <pre><code id="code-swift-usage" data-lang="swift">import OnDeviceGuard
 
 func submitSupport(
     engine: GuardEngine, text: String, enqueue: @Sendable (String) -&gt; Void
@@ -226,7 +226,7 @@ func submitSupport(
               <span class="code-lang">build.gradle.kts · Maven Central (API 24+)</span>
               <button class="copy-btn" type="button" data-copy-target="code-kotlin-install"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-kotlin-install">dependencies {
+            <pre><code id="code-kotlin-install" data-lang="kotlin">dependencies {
     implementation("io.github.dhruv1110:ondevice-guard:{{SDK_VERSION}}")
 }</code></pre>
           </div>
@@ -235,7 +235,7 @@ func submitSupport(
               <span class="code-lang">Kotlin · Managed Text Session</span>
               <button class="copy-btn" type="button" data-copy-target="code-kotlin-usage"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-kotlin-usage">import io.github.dhruv1110.ondeviceguard.*
+            <pre><code id="code-kotlin-usage" data-lang="kotlin">import io.github.dhruv1110.ondeviceguard.*
 
 suspend fun submitSupport(
     engine: GuardEngine, text: String, enqueue: (String) -&gt; Unit
@@ -256,7 +256,7 @@ suspend fun submitSupport(
               <span class="code-lang">Cargo.toml · Platform-Independent Core</span>
               <button class="copy-btn" type="button" data-copy-target="code-rust-install"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-rust-install">[dependencies]
+            <pre><code id="code-rust-install" data-lang="toml">[dependencies]
 ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
           </div>
           <div class="code-block">
@@ -264,7 +264,7 @@ ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
               <span class="code-lang">Rust · Async Managed Session</span>
               <button class="copy-btn" type="button" data-copy-target="code-rust-usage"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-rust-usage">use ondevice_guard_core::{Error, GuardEngine, packs::ids};
+            <pre><code id="code-rust-usage" data-lang="rust">use ondevice_guard_core::{Error, GuardEngine, packs::ids};
 
 async fn submit_support(
     engine: &amp;GuardEngine, text: &amp;str, enqueue: impl FnOnce(&amp;str),
@@ -448,7 +448,7 @@ async fn submit_support(
             <span class="code-lang">Flutter · GuardConfig</span>
             <button class="copy-btn" type="button" data-copy-target="composer-dart"><span data-copy-label>Copy</span></button>
           </div>
-          <pre><code id="composer-dart"></code></pre>
+          <pre><code id="composer-dart" data-lang="dart"></code></pre>
         </div>
 
         <div class="code-block" style="margin-bottom: 0;">
@@ -456,7 +456,7 @@ async fn submit_support(
             <span class="code-lang">Shared Policy JSON (Swift / Kotlin / Rust / Flutter)</span>
             <button class="copy-btn" type="button" data-copy-target="composer-json"><span data-copy-label>Copy</span></button>
           </div>
-          <pre><code id="composer-json"></code></pre>
+          <pre><code id="composer-json" data-lang="json"></code></pre>
         </div>
       </div>
     </div>

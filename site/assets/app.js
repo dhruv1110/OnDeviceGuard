@@ -377,7 +377,63 @@
     renderDemo(false);
   }
 
-  /* 8. Interactive Policy Composer */
+  /* 8. Lightweight Client-Side Syntax Highlighter (for dynamic Policy Composer) */
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function highlightCode(text, lang) {
+    var pattern;
+    if (lang === "json") {
+      pattern =
+        /("(?:\\.|[^"\\])*")(\s*:)|("(?:\\.|[^"\\])*")|\b(true|false|null)\b|\b(\d+(?:\.\d+)?)\b|([{}\[\],:])/g;
+      var jOut = "";
+      var jLast = 0;
+      var jm;
+      while ((jm = pattern.exec(text)) !== null) {
+        if (jm.index > jLast) jOut += escapeHtml(text.slice(jLast, jm.index));
+        if (jm[1]) {
+          jOut += '<span class="tok-property">' + escapeHtml(jm[1]) + "</span>" + escapeHtml(jm[2]);
+        } else if (jm[3]) {
+          jOut += '<span class="tok-string">' + escapeHtml(jm[3]) + "</span>";
+        } else if (jm[4]) {
+          jOut += '<span class="tok-keyword">' + escapeHtml(jm[4]) + "</span>";
+        } else if (jm[5]) {
+          jOut += '<span class="tok-number">' + escapeHtml(jm[5]) + "</span>";
+        } else if (jm[6]) {
+          jOut += '<span class="tok-operator">' + escapeHtml(jm[6]) + "</span>";
+        }
+        jLast = pattern.lastIndex;
+      }
+      if (jLast < text.length) jOut += escapeHtml(text.slice(jLast));
+      return jOut;
+    }
+
+    pattern =
+      /(\/\/[^\n]*)|('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")|\b(import|final|const|return|async|await|if|else|try|finally|void|null|true|false)\b|([a-zA-Z_][a-zA-Z0-9_]*)(\s*:)|\b([A-Z][A-Za-z0-9_]*)\b|\b([a-z_][A-Za-z0-9_]*)(?=\s*\()|\b(\d+(?:\.\d+)?)\b/g;
+    var out = "";
+    var last = 0;
+    var m;
+    while ((m = pattern.exec(text)) !== null) {
+      if (m.index > last) out += escapeHtml(text.slice(last, m.index));
+      if (m[1]) out += '<span class="tok-comment">' + escapeHtml(m[1]) + "</span>";
+      else if (m[2]) out += '<span class="tok-string">' + escapeHtml(m[2]) + "</span>";
+      else if (m[3]) out += '<span class="tok-keyword">' + escapeHtml(m[3]) + "</span>";
+      else if (m[4]) {
+        out += '<span class="tok-property">' + escapeHtml(m[4]) + "</span>" + escapeHtml(m[5]);
+      } else if (m[6]) out += '<span class="tok-type">' + escapeHtml(m[6]) + "</span>";
+      else if (m[7]) out += '<span class="tok-function">' + escapeHtml(m[7]) + "</span>";
+      else if (m[8]) out += '<span class="tok-number">' + escapeHtml(m[8]) + "</span>";
+      last = pattern.lastIndex;
+    }
+    if (last < text.length) out += escapeHtml(text.slice(last));
+    return out;
+  }
+
+  /* 8b. Interactive Policy Composer */
   var policyRoot = document.getElementById("policy-composer");
   if (policyRoot) {
     var dartOut = document.getElementById("composer-dart");
@@ -417,7 +473,7 @@
       dartLines.push("    ]),");
       dartLines.push("  },");
       dartLines.push(");");
-      if (dartOut) dartOut.textContent = dartLines.join("\n");
+      if (dartOut) dartOut.innerHTML = highlightCode(dartLines.join("\n"), "dart");
 
       var doc = {
         schemaVersion: 2,
@@ -426,7 +482,7 @@
         mandatory: hasMandatory ? ["credentials.all@1"] : [],
         packs: profilePacks
       };
-      if (jsonOut) jsonOut.textContent = JSON.stringify(doc, null, 2);
+      if (jsonOut) jsonOut.innerHTML = highlightCode(JSON.stringify(doc, null, 2), "json");
     }
 
     policyRoot.addEventListener("change", updatePolicy);

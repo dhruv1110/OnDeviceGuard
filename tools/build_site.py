@@ -25,6 +25,114 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_BASE_URL = "https://dhruv1110.github.io/OnDeviceGuard"
 DEFAULT_OUTPUT = ROOT / "artifacts/site"
 PLACEHOLDER_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
+CODE_BLOCK_RE = re.compile(
+    r'<code([^>]*?)data-lang="([a-z0-9_-]+)"([^>]*)>(.*?)</code>',
+    re.DOTALL,
+)
+
+_LANG_SPECS: dict[str, re.Pattern[str]] = {
+    "dart": re.compile(
+        r"(?P<comment>//[^\n]*)"
+        r"|(?P<string>'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\")"
+        r"|(?P<annotation>@[A-Za-z_][A-Za-z0-9_]*)"
+        r"|\b(?P<keyword>import|final|const|return|async|await|if|else|try|finally"
+        r"|void|null|true|false|class|static|new)\b"
+        r"|(?P<property>[a-zA-Z_][a-zA-Z0-9_]*)(?=\s*:(?!:))"
+        r"|\b(?P<type>[A-Z][A-Za-z0-9_]*)\b"
+        r"|\b(?P<function>[a-z_][A-Za-z0-9_]*)(?=\s*\()"
+        r"|\b(?P<number>\d+(?:\.\d+)?)\b"
+    ),
+    "swift": re.compile(
+        r"(?P<comment>//[^\n]*)"
+        r"|(?P<string>\"(?:\\.|[^\"\\])*\")"
+        r"|(?P<annotation>@[A-Za-z_][A-Za-z0-9_]*)"
+        r"|\b(?P<keyword>import|func|let|var|async|throws|try|await|defer|return"
+        r"|true|false|nil|public|enum|struct|class)\b"
+        r"|(?P<property>[a-zA-Z_][a-zA-Z0-9_]*)(?=\s*:(?!:))"
+        r"|\b(?P<type>[A-Z][A-Za-z0-9_]*)\b"
+        r"|\b(?P<function>[a-z_][A-Za-z0-9_]*)(?=\s*\()"
+        r"|\b(?P<number>\d+(?:\.\d+)?)\b"
+    ),
+    "kotlin": re.compile(
+        r"(?P<comment>//[^\n]*)"
+        r"|(?P<string>\"(?:\\.|[^\"\\])*\")"
+        r"|(?P<annotation>@[A-Za-z_][A-Za-z0-9_]*)"
+        r"|\b(?P<keyword>import|suspend|fun|val|var|return|true|false|null|object|class)\b"
+        r"|\b(?P<type>[A-Z][A-Za-z0-9_]*)\b"
+        r"|\b(?P<function>[a-z_][A-Za-z0-9_]*)(?=\s*(?:\(|\{))"
+        r"|\b(?P<property>minSdk|abiFilters)\b"
+        r"|\b(?P<number>\d+(?:\.\d+)?)\b"
+    ),
+    "rust": re.compile(
+        r"(?P<comment>//[^\n]*)"
+        r"|(?P<string>\"(?:\\.|[^\"\\])*\")"
+        r"|\b(?P<keyword>use|async|fn|let|mut|impl|return|await|pub|const|mod|struct|enum)\b"
+        r"|\b(?P<type>[A-Z][A-Za-z0-9_]*)\b"
+        r"|\b(?P<function>[a-z_][A-Za-z0-9_]*)(?=\s*\()"
+        r"|\b(?P<number>\d+(?:\.\d+)?)\b"
+        r"|(?P<operator>->|::|\?)"
+    ),
+    "toml": re.compile(
+        r"(?P<comment>#[^\n]*)"
+        r"|(?P<type>\[[^\n\]]+\])"
+        r"|(?P<string>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
+        r"|(?P<property>[A-Za-z0-9_.-]+)(?=\s*=)"
+        r"|\b(?P<keyword>true|false)\b"
+        r"|\b(?P<number>\d+(?:\.\d+)?)\b"
+    ),
+    "bash": re.compile(
+        r"(?P<comment>#[^\n]*)"
+        r"|(?P<string>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
+        r"|^(?P<function>flutter|dart|cargo|python3|git|curl)\b"
+        r"|\b(?P<keyword>pub|add|get|run|test|analyze|build|install)\b"
+        r"|(?P<property>--?[A-Za-z0-9-]+)"
+        r"|(?P<type>[a-z0-9_]+:[0-9][^\s]*)",
+        re.MULTILINE,
+    ),
+    "json": re.compile(
+        r"(?P<property>\"(?:\\.|[^\"\\])*\")(?=\s*:)"
+        r"|(?P<string>\"(?:\\.|[^\"\\])*\")"
+        r"|\b(?P<keyword>true|false|null)\b"
+        r"|\b(?P<number>\d+(?:\.\d+)?)\b"
+        r"|(?P<operator>[{}\[\],:])"
+    ),
+    "markdown": re.compile(
+        r"^(?P<keyword>#{1,6}[^\n]*)"
+        r"|(?P<string>`[^`\n]+`)"
+        r"|(?P<type>https?://[^\s)]+)"
+        r"|^(?P<operator>-\s)",
+        re.MULTILINE,
+    ),
+}
+
+
+def highlight_code(source: str, lang: str) -> str:
+    spec = _LANG_SPECS.get(lang)
+    if spec is None or not source:
+        return html.escape(source)
+    parts: list[str] = []
+    last = 0
+    for match in spec.finditer(source):
+        if match.start() > last:
+            parts.append(html.escape(source[last : match.start()]))
+        kind = match.lastgroup
+        token = match.group(0)
+        parts.append(f'<span class="tok-{kind}">{html.escape(token)}</span>')
+        last = match.end()
+    if last < len(source):
+        parts.append(html.escape(source[last:]))
+    return "".join(parts)
+
+
+def highlight_html_code_blocks(rendered_html: str) -> str:
+    def _replace(match: re.Match[str]) -> str:
+        before, lang, after, inner = match.groups()
+        if not inner.strip():
+            return match.group(0)
+        highlighted = highlight_code(html.unescape(inner), lang)
+        return f'<code{before}data-lang="{lang}"{after}>{highlighted}</code>'
+
+    return CODE_BLOCK_RE.sub(_replace, rendered_html)
 
 
 def sdk_version(root: pathlib.Path = ROOT) -> str:
@@ -129,7 +237,7 @@ def build_prompts(base_url: str, version: str) -> dict[str, str]:
             "Confirm the 5-question configuration matrix before editing.",
             "",
             "Implementation requirements:",
-            f"- Swift (iOS 15+): add SPM dependency `https://github.com/dhruv1110/OnDeviceGuard`",
+            "- Swift (iOS 15+): add SPM dependency `https://github.com/dhruv1110/OnDeviceGuard`",
             f'  at exact version "{version}". Use `engine.textSession(packs:)` or',
             "  `textSession(document:)`, close sessions, and `await engine.shutdown()`.",
             f"- Kotlin (Android API 24+): add `io.github.dhruv1110:ondevice-guard:{version}`",
@@ -637,7 +745,8 @@ def build_site(
         }
         out_path = output_dir / page["out"]
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(render_template(base_tpl, full_tokens), encoding="utf-8")
+        final_html = highlight_html_code_blocks(render_template(base_tpl, full_tokens))
+        out_path.write_text(final_html, encoding="utf-8")
 
     # AI-first machine-readable endpoints
     (output_dir / "llms.txt").write_text(
