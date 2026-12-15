@@ -200,16 +200,21 @@ jobs:
           rustup toolchain install 1.100.1 --profile minimal --component rust-docs
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Verify UniFFI bindings, JVM consumer, compliance evidence and security audits
+        env:
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
           mkdir -p artifacts/receipts
           python3 tools/build_native.py bindings
           git diff --exit-code -- generated
-          native/android/gradlew -p native/android :jvm-test:test --no-daemon
+          for attempt in 1 2 3; do
+            native/android/gradlew -p native/android :jvm-test:test :guard:exportRuntimeInventory --no-daemon && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
           cd packages/ondevice_guard
           flutter pub get --enforce-lockfile
           flutter pub deps --json > ../../artifacts/pub-dependencies.json
           cd ../..
-          native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon
           python3 tools/third_party.py --write-manifest
           git diff --exit-code -- generated
           python3 tools/security_scan.py
@@ -317,15 +322,22 @@ jobs:
           rustup target add --toolchain 1.100.1 aarch64-linux-android x86_64-linux-android
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build Android libraries and stage Maven Central bundle
+        env:
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
           python3 tools/third_party.py --verify-manifest
           python3 tools/build_native.py android
           python3 tools/check_sources.py --artifacts --scope android
-          python3 tools/stage_maven.py
+          for attempt in 1 2 3; do
+            python3 tools/stage_maven.py && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
           python3 tools/prepare_release.py --maven-bundle-only
       - name: Build single candidate release APK from the staged Central bundle
         env:
           ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/artifacts/maven
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
           python3 - <<'PY'
           import pathlib, sys
@@ -337,7 +349,11 @@ jobs:
           PY
           cd packages/ondevice_guard/example
           flutter pub get --enforce-lockfile
-          flutter build apk --release --target-platform android-arm64,android-x64
+          for attempt in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64,android-x64 && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
           cd android
           ./gradlew :ondevice_guard:testDebugUnitTest --no-daemon
           ./gradlew --stop

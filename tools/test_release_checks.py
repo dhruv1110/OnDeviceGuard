@@ -96,9 +96,7 @@ class ReleaseChecks(unittest.TestCase):
             ):
                 compliance.write_compliance_manifest(bundle, manifest, root=root)
                 compliance.verify_compliance_manifest(bundle, manifest, root=root, stage=True)
-                self.assertEqual(
-                    (root / "generated/ThirdPartyNotices.txt").read_text(), "notices"
-                )
+                self.assertEqual((root / "generated/ThirdPartyNotices.txt").read_text(), "notices")
                 (bundle / "THIRD_PARTY_NOTICES.txt").write_text("tampered")
                 with self.assertRaisesRegex(ValueError, "digests differ"):
                     compliance.verify_compliance_manifest(bundle, manifest, root=root, stage=False)

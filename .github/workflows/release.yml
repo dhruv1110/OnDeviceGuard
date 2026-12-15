@@ -89,6 +89,8 @@ jobs:
           rustup toolchain install 1.100.1 --profile minimal --component rust-docs
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Collect deterministic compliance notices for the candidate version
+        env:
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
           python3 tools/cd_release.py prepare-sources --selection artifacts/release-selection/cd-selection.json
           mkdir -p artifacts
@@ -96,7 +98,11 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter pub deps --json > ../../artifacts/pub-dependencies.json
           cd ../..
-          native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon
+          for attempt in 1 2 3; do
+            native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
           python3 tools/third_party.py --write-manifest
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

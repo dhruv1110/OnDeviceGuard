@@ -833,9 +833,7 @@ def enable_sync_pr_automerge(version, lock):
     pr_number = lock.get("syncPrNumber") if lock else None
     if not pr_number:
         branch = (lock or {}).get("branch") or f"release/{version}"
-        pulls = gh(
-            "pulls?state=open&head=" + urllib.parse.quote("dhruv1110:" + branch, safe="")
-        )
+        pulls = gh("pulls?state=open&head=" + urllib.parse.quote("dhruv1110:" + branch, safe=""))
         pr_number = pulls[0]["number"] if pulls else None
     if not pr_number:
         return "No open metadata-sync PR found."
@@ -860,9 +858,7 @@ def enable_sync_pr_automerge(version, lock):
         )
         return f"Metadata-sync PR #{pr_number} marked ready and queued for Auto-Merge."
     except ValueError:
-        return (
-            f"Metadata-sync PR #{pr_number} marked ready; enable GitHub Auto-Merge or merge manually."
-        )
+        return f"Metadata-sync PR #{pr_number} marked ready; enable GitHub Auto-Merge or merge manually."
 
 
 def complete():
@@ -896,12 +892,8 @@ def complete():
         "Published channels or consumers have not passed on this attempt",
     )
     release = gh("releases/tags/" + tag)
-    pending = (
-        "CD status: **incomplete**. Registry promotion and published-consumer verification are pending."
-    )
-    complete_line = (
-        "CD status: **complete**. GitHub/SwiftPM, Maven Central, crates.io and pub.dev are published and clean consumers passed."
-    )
+    pending = "CD status: **incomplete**. Registry promotion and published-consumer verification are pending."
+    complete_line = "CD status: **complete**. GitHub/SwiftPM, Maven Central, crates.io and pub.dev are published and clean consumers passed."
     require(
         pending in release["body"] or complete_line in release["body"],
         "Unexpected release status text",
