@@ -1,6 +1,6 @@
 # Security and privacy
 
-The deterministic core has no networking, filesystem persistence, analytics or model download code. Runtime diagnostics are an allowlist: schema/core version, profile, aggregate execution counts/timing, retained byte/snapshot counts and closing state. Raw matches, input hashes, paths, caller policy labels and arbitrary provider exception text are excluded. Findings contain spans and detector evidence codes; they do not contain matching substrings.
+The deterministic core has no networking, filesystem persistence, analytics or model download code. Runtime diagnostics are an allowlist: schema/core version, profile, aggregate execution/queue-wait counts and timing (including aggregate incomplete, canceled and busy-rejection counts), live queued/unreleased job counts, retained byte/snapshot counts and closing state. Raw matches, input hashes, paths, caller policy labels and arbitrary provider exception text are excluded. Findings contain spans and detector evidence codes; they do not contain matching substrings.
 
 Native Flutter adapters convert errors to content-free codes before Pigeon serializes them. Do not add automatic logging of policy records, inputs, platform exceptions or result debug descriptions. The host application, dependencies and operating system remain separate trust boundaries. Local processing does not establish HIPAA, GDPR, PCI or store compliance.
 

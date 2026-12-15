@@ -78,7 +78,7 @@
         <div id="demo-output" class="demo-output" aria-live="polite">Refund card <span class="redacted-token">[REDACTED_PAYMENT_CARD]</span> for synthetic order #4082.</div>
 
         <div id="demo-findings" class="demo-findings">
-          <span class="finding-badge">paymentCard@1 [12..31]</span>
+          <span class="finding-badge">paymentCard@v1 [12..31]</span>
         </div>
 
         <p class="demo-footnote">
@@ -391,7 +391,7 @@ async fn submit_support(
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
         </div>
         <h3>Immutable Pinned Policy Packs</h3>
-        <p>Compose versioned packs (<code>identity.all@1</code>, <code>financial.all@1</code>, <code>credentials.all@1</code>) plus bounded custom Rust regex rules. Root mandatory packs can never be weakened.</p>
+        <p>Compose versioned packs (<code>identity.all@v1</code>, <code>financial.all@v1</code>, <code>credentials.all@v1</code>) plus bounded custom Rust regex rules. Root mandatory packs can never be weakened.</p>
       </article>
 
       <article class="card reveal" style="--reveal-delay: 120ms;">
@@ -421,19 +421,19 @@ async fn submit_support(
           <span class="control-label">Mandatory Root Guardrail</span>
           <label class="check-pill">
             <input type="checkbox" name="mandatory-creds" checked>
-            <span>Enforce <code>credentials.all@1</code> everywhere (cannot be weakened)</span>
+            <span>Enforce <code>credentials.all@v1</code> everywhere (cannot be weakened)</span>
           </label>
         </div>
 
         <div class="control-group">
           <span class="control-label">Select Profile Packs</span>
           <div class="check-grid">
-            <label class="check-pill"><input type="checkbox" name="pack" value="identity.all@1" checked><span><code>identity.all@1</code></span></label>
-            <label class="check-pill"><input type="checkbox" name="pack" value="financial.all@1" checked><span><code>financial.all@1</code></span></label>
-            <label class="check-pill"><input type="checkbox" name="pack" value="contact.all@1" checked><span><code>contact.all@1</code></span></label>
-            <label class="check-pill"><input type="checkbox" name="pack" value="identity.india@1"><span><code>identity.india@1</code></span></label>
-            <label class="check-pill"><input type="checkbox" name="pack" value="contextual.labeledSecrets@1"><span><code>contextual.labeledSecrets@1</code></span></label>
-            <label class="check-pill"><input type="checkbox" name="pack" value="baseline.supportedPiiAndSecrets@1"><span><code>baseline...@1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="identity.all@v1" checked><span><code>identity.all@v1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="financial.all@v1" checked><span><code>financial.all@v1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="contact.all@v1" checked><span><code>contact.all@v1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="identity.india@v1"><span><code>identity.india@v1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="contextual.labeledSecrets@v1"><span><code>contextual.labeledSecrets@v1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="baseline.supportedPiiAndSecrets@v1"><span><code>baseline...@v1</code></span></label>
           </div>
         </div>
 

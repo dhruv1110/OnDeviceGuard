@@ -4,89 +4,89 @@ part of '../ondevice_guard.dart';
 
 abstract final class GuardPacks {
   static const baseline = (
-    supportedPiiAndSecrets: (v1: GuardPack.ref('baseline.supportedPiiAndSecrets@1'),),
+    supportedPiiAndSecrets: (v1: GuardPack.ref('baseline.supportedPiiAndSecrets@v1'),),
   );
   static const identity = (
-    india: (v1: GuardPack.ref('identity.india@1'),),
-    unitedStates: (v1: GuardPack.ref('identity.unitedStates@1'),),
-    unitedKingdom: (v1: GuardPack.ref('identity.unitedKingdom@1'),),
-    canada: (v1: GuardPack.ref('identity.canada@1'),),
-    all: (v1: GuardPack.ref('identity.all@1'),),
+    india: (v1: GuardPack.ref('identity.india@v1'),),
+    unitedStates: (v1: GuardPack.ref('identity.unitedStates@v1'),),
+    unitedKingdom: (v1: GuardPack.ref('identity.unitedKingdom@v1'),),
+    canada: (v1: GuardPack.ref('identity.canada@v1'),),
+    all: (v1: GuardPack.ref('identity.all@v1'),),
   );
   static const financial = (
-    paymentCards: (v1: GuardPack.ref('financial.paymentCards@1'),),
-    iban: (v1: GuardPack.ref('financial.iban@1'),),
-    internationalBanking: (v1: GuardPack.ref('financial.internationalBanking@1'),),
-    usRouting: (v1: GuardPack.ref('financial.usRouting@1'),),
-    all: (v1: GuardPack.ref('financial.all@1'),),
+    paymentCards: (v1: GuardPack.ref('financial.paymentCards@v1'),),
+    iban: (v1: GuardPack.ref('financial.iban@v1'),),
+    internationalBanking: (v1: GuardPack.ref('financial.internationalBanking@v1'),),
+    usRouting: (v1: GuardPack.ref('financial.usRouting@v1'),),
+    all: (v1: GuardPack.ref('financial.all@v1'),),
   );
   static const contact = (
-    email: (v1: GuardPack.ref('contact.email@1'),),
-    internationalPhone: (v1: GuardPack.ref('contact.internationalPhone@1'),),
-    all: (v1: GuardPack.ref('contact.all@1'),),
+    email: (v1: GuardPack.ref('contact.email@v1'),),
+    internationalPhone: (v1: GuardPack.ref('contact.internationalPhone@v1'),),
+    all: (v1: GuardPack.ref('contact.all@v1'),),
   );
   static const credentials = (
-    github: (v1: GuardPack.ref('credentials.github@1'),),
-    gitlab: (v1: GuardPack.ref('credentials.gitlab@1'),),
-    aws: (v1: GuardPack.ref('credentials.aws@1'),),
-    googleCloud: (v1: GuardPack.ref('credentials.googleCloud@1'),),
-    azure: (v1: GuardPack.ref('credentials.azure@1'),),
-    stripe: (v1: GuardPack.ref('credentials.stripe@1'),),
-    aiServices: (v1: GuardPack.ref('credentials.aiServices@1'),),
-    communication: (v1: GuardPack.ref('credentials.communication@1'),),
-    developerTools: (v1: GuardPack.ref('credentials.developerTools@1'),),
-    infrastructure: (v1: GuardPack.ref('credentials.infrastructure@1'),),
-    databases: (v1: GuardPack.ref('credentials.databases@1'),),
-    authorization: (v1: GuardPack.ref('credentials.authorization@1'),),
-    privateKeys: (v1: GuardPack.ref('credentials.privateKeys@1'),),
-    all: (v1: GuardPack.ref('credentials.all@1'),),
+    github: (v1: GuardPack.ref('credentials.github@v1'),),
+    gitlab: (v1: GuardPack.ref('credentials.gitlab@v1'),),
+    aws: (v1: GuardPack.ref('credentials.aws@v1'),),
+    googleCloud: (v1: GuardPack.ref('credentials.googleCloud@v1'),),
+    azure: (v1: GuardPack.ref('credentials.azure@v1'),),
+    stripe: (v1: GuardPack.ref('credentials.stripe@v1'),),
+    aiServices: (v1: GuardPack.ref('credentials.aiServices@v1'),),
+    communication: (v1: GuardPack.ref('credentials.communication@v1'),),
+    developerTools: (v1: GuardPack.ref('credentials.developerTools@v1'),),
+    infrastructure: (v1: GuardPack.ref('credentials.infrastructure@v1'),),
+    databases: (v1: GuardPack.ref('credentials.databases@v1'),),
+    authorization: (v1: GuardPack.ref('credentials.authorization@v1'),),
+    privateKeys: (v1: GuardPack.ref('credentials.privateKeys@v1'),),
+    all: (v1: GuardPack.ref('credentials.all@v1'),),
   );
   static const contextual = (
-    labeledSecrets: (v1: GuardPack.ref('contextual.labeledSecrets@1'),),
+    labeledSecrets: (v1: GuardPack.ref('contextual.labeledSecrets@v1'),),
   );
   static const privacy = (
-    extended: (v1: GuardPack.ref('privacy.extended@1'),),
+    extended: (v1: GuardPack.ref('privacy.extended@v1'),),
   );
 }
 
 abstract final class GuardDetectors {
-  static const paymentCardV1 = 'paymentCard@1';
-  static const ibanV1 = 'iban@1';
-  static const usSsnV1 = 'usSsn@1';
-  static const githubPatV1 = 'githubPat@1';
-  static const privateKeyV1 = 'privateKey@1';
-  static const customRegexV1 = 'customRegex@1';
-  static const indiaPanV1 = 'indiaPan@1';
-  static const indiaAadhaarV1 = 'indiaAadhaar@1';
-  static const ukNinoV1 = 'ukNino@1';
-  static const canadaSinV1 = 'canadaSin@1';
-  static const usRoutingNumberV1 = 'usRoutingNumber@1';
-  static const ibanExtendedV1 = 'ibanExtended@1';
-  static const emailAddressV1 = 'emailAddress@1';
-  static const internationalPhoneV1 = 'internationalPhone@1';
-  static const githubAppV1 = 'githubApp@1';
-  static const gitlabTokenV1 = 'gitlabToken@1';
-  static const awsAccessKeyIdV1 = 'awsAccessKeyId@1';
-  static const googleApiKeyV1 = 'googleApiKey@1';
-  static const azureStorageV1 = 'azureStorage@1';
-  static const stripeKeyV1 = 'stripeKey@1';
-  static const openAiKeyV1 = 'openAiKey@1';
-  static const anthropicKeyV1 = 'anthropicKey@1';
-  static const huggingFaceTokenV1 = 'huggingFaceToken@1';
-  static const slackTokenV1 = 'slackToken@1';
-  static const discordWebhookV1 = 'discordWebhook@1';
-  static const twilioKeyIdV1 = 'twilioKeyId@1';
-  static const sendgridKeyV1 = 'sendgridKey@1';
-  static const npmTokenV1 = 'npmToken@1';
-  static const pypiTokenV1 = 'pypiToken@1';
-  static const dockerTokenV1 = 'dockerToken@1';
-  static const terraformTokenV1 = 'terraformToken@1';
-  static const vercelTokenV1 = 'vercelToken@1';
-  static const cloudflareTokenV1 = 'cloudflareToken@1';
-  static const datadogKeyV1 = 'datadogKey@1';
-  static const sentryTokenV1 = 'sentryToken@1';
-  static const databasePasswordV1 = 'databasePassword@1';
-  static const authorizationV1 = 'authorization@1';
-  static const jwtV1 = 'jwt@1';
-  static const labeledSecretV1 = 'labeledSecret@1';
+  static const paymentCardV1 = 'paymentCard@v1';
+  static const ibanV1 = 'iban@v1';
+  static const usSsnV1 = 'usSsn@v1';
+  static const githubPatV1 = 'githubPat@v1';
+  static const privateKeyV1 = 'privateKey@v1';
+  static const customRegexV1 = 'customRegex@v1';
+  static const indiaPanV1 = 'indiaPan@v1';
+  static const indiaAadhaarV1 = 'indiaAadhaar@v1';
+  static const ukNinoV1 = 'ukNino@v1';
+  static const canadaSinV1 = 'canadaSin@v1';
+  static const usRoutingNumberV1 = 'usRoutingNumber@v1';
+  static const ibanExtendedV1 = 'ibanExtended@v1';
+  static const emailAddressV1 = 'emailAddress@v1';
+  static const internationalPhoneV1 = 'internationalPhone@v1';
+  static const githubAppV1 = 'githubApp@v1';
+  static const gitlabTokenV1 = 'gitlabToken@v1';
+  static const awsAccessKeyIdV1 = 'awsAccessKeyId@v1';
+  static const googleApiKeyV1 = 'googleApiKey@v1';
+  static const azureStorageV1 = 'azureStorage@v1';
+  static const stripeKeyV1 = 'stripeKey@v1';
+  static const openAiKeyV1 = 'openAiKey@v1';
+  static const anthropicKeyV1 = 'anthropicKey@v1';
+  static const huggingFaceTokenV1 = 'huggingFaceToken@v1';
+  static const slackTokenV1 = 'slackToken@v1';
+  static const discordWebhookV1 = 'discordWebhook@v1';
+  static const twilioKeyIdV1 = 'twilioKeyId@v1';
+  static const sendgridKeyV1 = 'sendgridKey@v1';
+  static const npmTokenV1 = 'npmToken@v1';
+  static const pypiTokenV1 = 'pypiToken@v1';
+  static const dockerTokenV1 = 'dockerToken@v1';
+  static const terraformTokenV1 = 'terraformToken@v1';
+  static const vercelTokenV1 = 'vercelToken@v1';
+  static const cloudflareTokenV1 = 'cloudflareToken@v1';
+  static const datadogKeyV1 = 'datadogKey@v1';
+  static const sentryTokenV1 = 'sentryToken@v1';
+  static const databasePasswordV1 = 'databasePassword@v1';
+  static const authorizationV1 = 'authorization@v1';
+  static const jwtV1 = 'jwt@v1';
+  static const labeledSecretV1 = 'labeledSecret@v1';
 }

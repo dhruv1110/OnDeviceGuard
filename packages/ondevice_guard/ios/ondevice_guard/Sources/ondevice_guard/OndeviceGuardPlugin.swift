@@ -35,8 +35,26 @@ private actor GuardBridge: GuardHostApi {
     private var sessions: [String: Session] = [:]
     private var detached = false
 
-    private func failure(_ code: String) -> PigeonError {
-        PigeonError(code: code, message: nil, details: nil)
+    private func failure(_ code: String, reason: String? = nil) -> PigeonError {
+        PigeonError(code: code, message: nil, details: reason)
+    }
+
+    private func failure(_ error: GuardError) -> PigeonError {
+        switch error {
+        case let .InvalidConfiguration(reason): return failure("InvalidConfiguration", reason: reason)
+        case let .InvalidPolicy(reason): return failure("InvalidPolicy", reason: reason)
+        case let .InvalidRegex(reason): return failure("InvalidRegex", reason: reason)
+        case let .UnsupportedCapability(reason): return failure("UnsupportedCapability", reason: reason)
+        case .InvalidEncoding: return failure("InvalidEncoding")
+        case .InputTooLarge: return failure("InputTooLarge")
+        case let .ResourceLimit(reason): return failure("ResourceLimit", reason: reason)
+        case .Busy: return failure("Busy")
+        case .Closed: return failure("Closed")
+        case .InvalidReference: return failure("InvalidReference")
+        case .ReleasedReference: return failure("ReleasedReference")
+        case .ArtifactUnavailable: return failure("ArtifactUnavailable")
+        case .InternalFailure: return failure("InternalFailure")
+        }
     }
 
     private func safe<T>(_ operation: () throws -> T) throws -> T {
@@ -45,7 +63,7 @@ private actor GuardBridge: GuardHostApi {
         } catch let error as PigeonError {
             throw error
         } catch let error as GuardError {
-            throw failure(String(describing: error))
+            throw failure(error)
         } catch {
             throw failure("InternalFailure")
         }
@@ -116,7 +134,7 @@ private actor GuardBridge: GuardHostApi {
         do {
             return try await job.packReport()
         } catch let error as GuardError {
-            throw failure(String(describing: error))
+            throw failure(error)
         } catch {
             throw failure("InternalFailure")
         }
@@ -162,7 +180,7 @@ private actor GuardBridge: GuardHostApi {
         do {
             return try await job.result().flutterValue()
         } catch let error as GuardError {
-            throw failure(String(describing: error))
+            throw failure(error)
         } catch {
             throw failure("InternalFailure")
         }

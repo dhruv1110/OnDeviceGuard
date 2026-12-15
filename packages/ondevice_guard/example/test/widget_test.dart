@@ -133,17 +133,38 @@ void main() {
         'schemaVersion': 2,
         'evaluationId': 'job',
         'snapshotId': 'snapshot',
+        'policyId': 'session',
+        'policyVersion': '1',
         'status': 'complete',
         'action': hasEmail ? 'redact' : 'allow',
         'canSubmit': !hasEmail,
-        'warnings': [],
+        'warnings': <String>[],
         'findings': [
-          if (hasEmail) {'detector': 'emailAddress@1'},
+          if (hasEmail)
+            {
+              'startUtf8': 7,
+              'endUtf8': 27,
+              'startUtf16': 7,
+              'endUtf16': 27,
+              'detector': 'emailAddress@v1',
+              'ruleId': 'emailAddress@v1',
+              'category': 'piiContact',
+              'evidence': 'deterministicPattern',
+            },
         ],
         'coverage': [
-          {'state': 'completed'},
+          {
+            'ruleId': 'emailAddress@v1',
+            'detector': 'emailAddress@v1',
+            'required': true,
+            'state': 'completed',
+            'processedUtf8Bytes': 42,
+            'reason': null,
+          },
         ],
-        'packs': ['contact.all@1'],
+        'packs': ['contact.all@v1'],
+        'elapsedMicros': 10,
+        'queueWaitMicros': 1,
       }),
     );
     await tester.pumpWidget(const MyApp());
@@ -162,14 +183,14 @@ void main() {
     expect(calls, isNot(contains('readRedactedText')));
     expect(plans, hasLength(2));
     for (final plan in plans) {
-      expect(plan['mandatory'], ['credentials.all@1']);
-      expect(plan['packs'], contains('contact.all@1'));
+      expect(plan['mandatory'], ['credentials.all@v1']);
+      expect(plan['packs'], contains('contact.all@v1'));
     }
     expect(
       plans.first['packs'],
-      isNot(contains('contextual.labeledSecrets@1')),
+      isNot(contains('contextual.labeledSecrets@v1')),
     );
-    expect(plans.last['packs'], contains('contextual.labeledSecrets@1'));
+    expect(plans.last['packs'], contains('contextual.labeledSecrets@v1'));
 
     await tester.enterText(find.byType(TextFormField), 'Please check my order');
     await tester.pump(const Duration(milliseconds: 401));

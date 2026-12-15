@@ -740,7 +740,11 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_ondevice_guard_checksum_func_default_limits(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_func_default_policy(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_func_normalize_allowlist_term(
     ): Int
     external fun uniffi_ondevice_guard_checksum_func_take_developer_notice(
     ): Int
@@ -749,6 +753,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_id(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_redaction(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_report(
     ): Int
@@ -817,6 +823,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_evaluationhandle_pack_redaction(`ptr`: Long,
+    ): Long
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_pack_report(`ptr`: Long,
     ): Long
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_read_redacted_text(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -865,7 +873,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_ondevice_guard_fn_method_validatedpolicy_describe_plan(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_func_default_limits(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_func_default_policy(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_func_normalize_allowlist_term(`term`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_func_take_developer_notice(`debugEnabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -988,7 +1000,13 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_ondevice_guard_checksum_func_default_limits() and 0xFFFF) != 36759) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_func_default_policy() and 0xFFFF) != 62662) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_func_normalize_allowlist_term() and 0xFFFF) != 20064) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_func_take_developer_notice() and 0xFFFF) != 15570) {
@@ -1001,6 +1019,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_id() and 0xFFFF) != 7268) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_redaction() and 0xFFFF) != 6269) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_report() and 0xFFFF) != 3373) {
@@ -1549,6 +1570,12 @@ public interface EvaluationHandleInterface {
     fun `id`(): kotlin.String
     
     /**
+     * Atomically awaits completion and returns the local v2 report JSON plus a transformed
+     * copy strictly when `complete/redact`. Never log either field.
+     */
+    suspend fun `packRedaction`(): PackRedaction
+    
+    /**
      * A local v2 result with pinned IDs and per-rule provenance. Never log this string.
      */
     suspend fun `packReport`(): kotlin.String
@@ -1742,6 +1769,31 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     )
     }
     
+
+    
+    /**
+     * Atomically awaits completion and returns the local v2 report JSON plus a transformed
+     * copy strictly when `complete/redact`. Never log either field.
+     */
+    @Throws(GuardException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `packRedaction`() : PackRedaction {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_pack_redaction(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_ondevice_guard_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePackRedaction.lift(it) },
+        // Error FFI converter
+        GuardException.ErrorHandler,
+    )
+    }
 
     
     /**
@@ -3150,7 +3202,7 @@ public object FfiConverterTypeCoverage: FfiConverterRustBuffer<Coverage> {
  */
 data class Diagnostics (
     /**
-     * Diagnostics schema version, currently 1.
+     * Diagnostics schema version, currently 2.
      */
     var `schemaVersion`: kotlin.UInt
     , 
@@ -3173,6 +3225,36 @@ data class Diagnostics (
      * Aggregate measured execution microseconds, excluding queue wait.
      */
     var `totalExecutionMicros`: kotlin.ULong
+    , 
+    /**
+     * Aggregate queue-wait microseconds before worker execution started.
+     */
+    var `totalQueueWaitMicros`: kotlin.ULong
+    , 
+    /**
+     * Evaluations that finished with `Status::Incomplete`.
+     */
+    var `incompleteEvaluations`: kotlin.ULong
+    , 
+    /**
+     * Evaluations observed canceled before completion.
+     */
+    var `canceledEvaluations`: kotlin.ULong
+    , 
+    /**
+     * Admission attempts rejected with `Busy` due to a full queue.
+     */
+    var `rejectedBusy`: kotlin.ULong
+    , 
+    /**
+     * Approximate jobs currently waiting in the bounded queue.
+     */
+    var `queuedJobs`: kotlin.ULong
+    , 
+    /**
+     * Live unreleased evaluation handles tracked by this engine.
+     */
+    var `unreleasedJobs`: kotlin.ULong
     , 
     /**
      * Bytes in retained original allocations, including job-held captures.
@@ -3211,6 +3293,12 @@ public object FfiConverterTypeDiagnostics: FfiConverterRustBuffer<Diagnostics> {
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
@@ -3221,6 +3309,12 @@ public object FfiConverterTypeDiagnostics: FfiConverterRustBuffer<Diagnostics> {
             FfiConverterString.allocationSize(value.`profile`) +
             FfiConverterULong.allocationSize(value.`completedEvaluations`) +
             FfiConverterULong.allocationSize(value.`totalExecutionMicros`) +
+            FfiConverterULong.allocationSize(value.`totalQueueWaitMicros`) +
+            FfiConverterULong.allocationSize(value.`incompleteEvaluations`) +
+            FfiConverterULong.allocationSize(value.`canceledEvaluations`) +
+            FfiConverterULong.allocationSize(value.`rejectedBusy`) +
+            FfiConverterULong.allocationSize(value.`queuedJobs`) +
+            FfiConverterULong.allocationSize(value.`unreleasedJobs`) +
             FfiConverterULong.allocationSize(value.`retainedInputBytes`) +
             FfiConverterULong.allocationSize(value.`retainedSnapshots`) +
             FfiConverterBoolean.allocationSize(value.`closing`)
@@ -3232,6 +3326,12 @@ public object FfiConverterTypeDiagnostics: FfiConverterRustBuffer<Diagnostics> {
             FfiConverterString.write(value.`profile`, buf)
             FfiConverterULong.write(value.`completedEvaluations`, buf)
             FfiConverterULong.write(value.`totalExecutionMicros`, buf)
+            FfiConverterULong.write(value.`totalQueueWaitMicros`, buf)
+            FfiConverterULong.write(value.`incompleteEvaluations`, buf)
+            FfiConverterULong.write(value.`canceledEvaluations`, buf)
+            FfiConverterULong.write(value.`rejectedBusy`, buf)
+            FfiConverterULong.write(value.`queuedJobs`, buf)
+            FfiConverterULong.write(value.`unreleasedJobs`, buf)
             FfiConverterULong.write(value.`retainedInputBytes`, buf)
             FfiConverterULong.write(value.`retainedSnapshots`, buf)
             FfiConverterBoolean.write(value.`closing`, buf)
@@ -3294,6 +3394,11 @@ data class EvaluationResult (
      * Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
      */
     var `elapsedMicros`: kotlin.ULong
+    , 
+    /**
+     * Microseconds spent waiting in the bounded queue before worker execution.
+     */
+    var `queueWaitMicros`: kotlin.ULong
     
 ){
     
@@ -3320,6 +3425,7 @@ public object FfiConverterTypeEvaluationResult: FfiConverterRustBuffer<Evaluatio
             FfiConverterSequenceTypeCoverage.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -3333,7 +3439,8 @@ public object FfiConverterTypeEvaluationResult: FfiConverterRustBuffer<Evaluatio
             FfiConverterSequenceTypeFinding.allocationSize(value.`findings`) +
             FfiConverterSequenceTypeCoverage.allocationSize(value.`coverage`) +
             FfiConverterSequenceString.allocationSize(value.`warnings`) +
-            FfiConverterULong.allocationSize(value.`elapsedMicros`)
+            FfiConverterULong.allocationSize(value.`elapsedMicros`) +
+            FfiConverterULong.allocationSize(value.`queueWaitMicros`)
     )
 
     override fun write(value: EvaluationResult, buf: ByteBuffer) {
@@ -3347,6 +3454,7 @@ public object FfiConverterTypeEvaluationResult: FfiConverterRustBuffer<Evaluatio
             FfiConverterSequenceTypeCoverage.write(value.`coverage`, buf)
             FfiConverterSequenceString.write(value.`warnings`, buf)
             FfiConverterULong.write(value.`elapsedMicros`, buf)
+            FfiConverterULong.write(value.`queueWaitMicros`, buf)
     }
 }
 
@@ -3531,6 +3639,53 @@ public object FfiConverterTypeLimits: FfiConverterRustBuffer<Limits> {
             FfiConverterUInt.write(value.`maxRetainedBytes`, buf)
             FfiConverterUInt.write(value.`maxQueuedJobs`, buf)
             FfiConverterUInt.write(value.`deadlineMs`, buf)
+    }
+}
+
+
+
+/**
+ * Atomic v2 redaction response. Never log `report_json` or `redacted_text`.
+ */
+data class PackRedaction (
+    /**
+     * Local v2 report JSON with pinned detector IDs and coverage.
+     */
+    var `reportJson`: kotlin.String
+    , 
+    /**
+     * Transformed copy strictly for `complete/redact`; None for all other outcomes.
+     */
+    var `redactedText`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackRedaction: FfiConverterRustBuffer<PackRedaction> {
+    override fun read(buf: ByteBuffer): PackRedaction {
+        return PackRedaction(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackRedaction) = (
+            FfiConverterString.allocationSize(value.`reportJson`) +
+            FfiConverterOptionalString.allocationSize(value.`redactedText`)
+    )
+
+    override fun write(value: PackRedaction, buf: ByteBuffer) {
+            FfiConverterString.write(value.`reportJson`, buf)
+            FfiConverterOptionalString.write(value.`redactedText`, buf)
     }
 }
 
@@ -3904,36 +4059,56 @@ sealed class GuardException: kotlin.Exception() {
      * Engine limits violate a supported bound or cross-field constraint.
      */
     class InvalidConfiguration(
+        
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */
+        val `reason`: kotlin.String?
         ) : GuardException() {
         override val message
-            get() = ""
+            get() = "reason=${ `reason` }"
     }
     
     /**
      * Policy structure, labels, allowlists, or fallback combinations are invalid.
      */
     class InvalidPolicy(
+        
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */
+        val `reason`: kotlin.String?
         ) : GuardException() {
         override val message
-            get() = ""
+            get() = "reason=${ `reason` }"
     }
     
     /**
      * Custom regex syntax, width, or compilation budgets are unsupported.
      */
     class InvalidRegex(
+        
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */
+        val `reason`: kotlin.String?
         ) : GuardException() {
         override val message
-            get() = ""
+            get() = "reason=${ `reason` }"
     }
     
     /**
      * The requested capability is not supported.
      */
     class UnsupportedCapability(
+        
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */
+        val `reason`: kotlin.String?
         ) : GuardException() {
         override val message
-            get() = ""
+            get() = "reason=${ `reason` }"
     }
     
     /**
@@ -3958,9 +4133,14 @@ sealed class GuardException: kotlin.Exception() {
      * Retained input, snapshot, handle, or live result-waiter quota is exhausted.
      */
     class ResourceLimit(
+        
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */
+        val `reason`: kotlin.String?
         ) : GuardException() {
         override val message
-            get() = ""
+            get() = "reason=${ `reason` }"
     }
     
     /**
@@ -4036,13 +4216,23 @@ public object FfiConverterTypeGuardError : FfiConverterRustBuffer<GuardException
         
 
         return when(buf.getInt()) {
-            1 -> GuardException.InvalidConfiguration()
-            2 -> GuardException.InvalidPolicy()
-            3 -> GuardException.InvalidRegex()
-            4 -> GuardException.UnsupportedCapability()
+            1 -> GuardException.InvalidConfiguration(
+                FfiConverterOptionalString.read(buf),
+                )
+            2 -> GuardException.InvalidPolicy(
+                FfiConverterOptionalString.read(buf),
+                )
+            3 -> GuardException.InvalidRegex(
+                FfiConverterOptionalString.read(buf),
+                )
+            4 -> GuardException.UnsupportedCapability(
+                FfiConverterOptionalString.read(buf),
+                )
             5 -> GuardException.InvalidEncoding()
             6 -> GuardException.InputTooLarge()
-            7 -> GuardException.ResourceLimit()
+            7 -> GuardException.ResourceLimit(
+                FfiConverterOptionalString.read(buf),
+                )
             8 -> GuardException.Busy()
             9 -> GuardException.Closed()
             10 -> GuardException.InvalidReference()
@@ -4058,18 +4248,22 @@ public object FfiConverterTypeGuardError : FfiConverterRustBuffer<GuardException
             is GuardException.InvalidConfiguration -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+                + FfiConverterOptionalString.allocationSize(value.`reason`)
             )
             is GuardException.InvalidPolicy -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+                + FfiConverterOptionalString.allocationSize(value.`reason`)
             )
             is GuardException.InvalidRegex -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+                + FfiConverterOptionalString.allocationSize(value.`reason`)
             )
             is GuardException.UnsupportedCapability -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+                + FfiConverterOptionalString.allocationSize(value.`reason`)
             )
             is GuardException.InvalidEncoding -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -4082,6 +4276,7 @@ public object FfiConverterTypeGuardError : FfiConverterRustBuffer<GuardException
             is GuardException.ResourceLimit -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
+                + FfiConverterOptionalString.allocationSize(value.`reason`)
             )
             is GuardException.Busy -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -4114,18 +4309,22 @@ public object FfiConverterTypeGuardError : FfiConverterRustBuffer<GuardException
         when(value) {
             is GuardException.InvalidConfiguration -> {
                 buf.putInt(1)
+                FfiConverterOptionalString.write(value.`reason`, buf)
                 Unit
             }
             is GuardException.InvalidPolicy -> {
                 buf.putInt(2)
+                FfiConverterOptionalString.write(value.`reason`, buf)
                 Unit
             }
             is GuardException.InvalidRegex -> {
                 buf.putInt(3)
+                FfiConverterOptionalString.write(value.`reason`, buf)
                 Unit
             }
             is GuardException.UnsupportedCapability -> {
                 buf.putInt(4)
+                FfiConverterOptionalString.write(value.`reason`, buf)
                 Unit
             }
             is GuardException.InvalidEncoding -> {
@@ -4138,6 +4337,7 @@ public object FfiConverterTypeGuardError : FfiConverterRustBuffer<GuardException
             }
             is GuardException.ResourceLimit -> {
                 buf.putInt(7)
+                FfiConverterOptionalString.write(value.`reason`, buf)
                 Unit
             }
             is GuardException.Busy -> {
@@ -4508,6 +4708,19 @@ public object FfiConverterSequenceTypeDetector: FfiConverterRustBuffer<List<Dete
 
 
         /**
+         * Returns default per-engine resource budgets so callers can override individual fields cleanly.
+         */ fun `defaultLimits`(): Limits {
+            return FfiConverterTypeLimits.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_func_default_limits(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * Returns the five required built-in rules with redact-on-match and
          * needsReview-on-unavailability. Custom regexes are opt-in.
          */ fun `defaultPolicy`(): Policy {
@@ -4516,6 +4729,22 @@ public object FfiConverterSequenceTypeDetector: FfiConverterRustBuffer<List<Dete
     UniffiLib.uniffi_ondevice_guard_fn_func_default_policy(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Normalizes an identifier-view allowlist term using the engine's exact NFKC,
+         * ASCII uppercase, and invisible-character stripping pipeline.
+         */
+    @Throws(GuardException::class) fun `normalizeAllowlistTerm`(`term`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_func_normalize_allowlist_term(
+    
+        
+        FfiConverterString.lower(`term`),_status)
 }
     )
     }

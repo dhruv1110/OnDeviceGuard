@@ -1,6 +1,6 @@
 # OnDeviceGuard
 
-Local deterministic text checks for Flutter, Swift, Kotlin and Rust. Pack APIs are a source preview. Always ask the short configuration questionnaire before coding an app integration.
+Local deterministic text checks for Flutter, Swift, Kotlin and Rust. Always ask the short configuration questionnaire before coding an app integration.
 
 - [Questionnaire, guardrails and acceptance checks](docs/agents/INTEGRATION.md)
 - [Field decorators, named boundaries, packs and native examples](docs/PACKS.md)

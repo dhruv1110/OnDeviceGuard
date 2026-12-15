@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart'
+    show kDebugMode, kReleaseMode, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
-import 'package:flutter/foundation.dart' show kDebugMode, listEquals, setEquals;
-import 'package:flutter/services.dart' show PlatformException, rootBundle;
+import 'package:flutter/semantics.dart' show SemanticsService;
+import 'package:flutter/services.dart'
+    show PlatformException, TextInputFormatter, rootBundle;
+import 'package:meta/meta.dart' show internal;
 import 'src/guard.g.dart';
 export 'src/guard.g.dart'
     show
@@ -22,8 +26,10 @@ export 'src/guard.g.dart'
         GuardCapabilities,
         GuardDiagnostics;
 
+part 'src/errors.dart';
 part 'src/pack_ids.dart';
 part 'src/plans.dart';
+part 'src/highlight_controller.dart';
 part 'src/service.dart';
 part 'src/forms.dart';
 
@@ -62,49 +68,74 @@ final class OnDeviceGuard {
   /// Bundled attributions for the host application's licenses screen.
   static Future<String> thirdPartyNotices() =>
       rootBundle.loadString('packages/ondevice_guard/THIRD_PARTY_NOTICES.txt');
-  static Future<OnDeviceGuard> create({GuardLimits? limits}) async {
+
+  /// Creates a local engine with validated budgets.
+  ///
+  /// Set [showDeveloperNotice] to `false` to suppress the one-time debug notice.
+  /// Release and profile builds are always silent regardless of this flag.
+  static Future<OnDeviceGuard> create({
+    GuardLimits? limits,
+    bool showDeveloperNotice = true,
+  }) => _guardCall(() async {
     final api = GuardHostApi();
-    final maxInputBytes = limits?.maxInputBytes ?? 262144;
-    final created = await api.createEngine(limits, kDebugMode);
+    final safeLimits = _cloneLimits(limits);
+    final maxInputBytes = safeLimits?.maxInputBytes ?? 262144;
+    final created = await api.createEngine(
+      safeLimits,
+      kDebugMode && showDeveloperNotice,
+    );
     return OnDeviceGuard._(
       api,
       created.engineId,
       created.capabilities,
       maxInputBytes,
     );
-  }
+  });
 
   void _checkOpen() {
-    if (_closing != null) throw StateError('Guard is closed');
+    if (_closing != null) {
+      throw const GuardException(GuardErrorCode.closed);
+    }
   }
 
-  Future<GuardTextSnapshot> captureText(String text) async {
+  Future<GuardTextSnapshot> captureText(String text) => _guardCall(() async {
     _checkOpen();
-    // UTF-16 units never exceed the UTF-8 bytes of a valid string. Reject
-    // oversized inputs before constructing a channel list or native copies.
-    if (text.length > _maxInputBytes) {
-      throw PlatformException(code: 'InputTooLarge');
-    }
+    // Single-pass UTF-16 unpaired-surrogate check + UTF-8 byte budget preflight
+    // before allocating channel lists or native copies.
+    _validateUtf16AndCountUtf8Bytes(text, _maxInputBytes);
     final id = await _api.captureText(_id, text.codeUnits);
     return GuardTextSnapshot._(this, id);
-  }
+  });
 
-  Future<GuardValidatedPolicy> validatePolicy(GuardPolicy policy) async {
-    _checkOpen();
-    if (policy.rules.isEmpty || policy.rules.length > 64) {
-      throw PlatformException(code: 'InvalidPolicy');
-    }
-    return GuardValidatedPolicy._(this, await _api.validatePolicy(_id, policy));
-  }
+  Future<GuardValidatedPolicy> validatePolicy(GuardPolicy policy) =>
+      _guardCall(() async {
+        _checkOpen();
+        if (policy.rules.isEmpty) {
+          throw const GuardException(
+            GuardErrorCode.invalidPolicy,
+            reason: 'emptyRuleSet',
+          );
+        }
+        if (policy.rules.length > 64) {
+          throw const GuardException(
+            GuardErrorCode.invalidPolicy,
+            reason: 'policyRuleCountQuota',
+          );
+        }
+        return GuardValidatedPolicy._(
+          this,
+          await _api.validatePolicy(_id, policy),
+        );
+      });
 
   /// Admission returns a handle; completion and cancellation are independent.
   Future<GuardEvaluation> startText(
     GuardTextSnapshot snapshot,
     GuardValidatedPolicy policy,
-  ) async {
+  ) => _guardCall(() async {
     _checkOpen();
     if (!identical(snapshot._owner, this) || !identical(policy._owner, this)) {
-      throw ArgumentError('Reference belongs to another guard');
+      throw const GuardException(GuardErrorCode.invalidReference);
     }
     snapshot._check();
     policy._check();
@@ -112,15 +143,15 @@ final class OnDeviceGuard {
       this,
       await _api.startText(_id, snapshot.id, policy._id),
     );
-  }
+  });
 
-  Future<GuardDiagnostics> diagnostics() {
+  Future<GuardDiagnostics> diagnostics() => _guardCall(() {
     _checkOpen();
     return _api.diagnostics(_id);
-  }
+  });
 
   /// Idempotent; waits for worker quiescence and revokes artifact reads.
-  Future<void> close() => _closing ??= _api.close(_id);
+  Future<void> close() => _closing ??= _guardCall(() => _api.close(_id));
 }
 
 final class GuardTextSnapshot {
@@ -129,11 +160,14 @@ final class GuardTextSnapshot {
   final String id;
   Future<void>? _released;
   void _check() {
-    if (_released != null) throw StateError('Snapshot released');
+    if (_released != null) {
+      throw const GuardException(GuardErrorCode.releasedReference);
+    }
   }
 
-  Future<void> release() => _released ??=
-      _owner._closing ?? _owner._api.releaseSnapshot(_owner._id, id);
+  Future<void> release() => _released ??= _guardCall(
+    () => _owner._closing ?? _owner._api.releaseSnapshot(_owner._id, id),
+  );
 }
 
 final class GuardValidatedPolicy {
@@ -142,11 +176,14 @@ final class GuardValidatedPolicy {
   final String _id;
   Future<void>? _released;
   void _check() {
-    if (_released != null) throw StateError('Policy released');
+    if (_released != null) {
+      throw const GuardException(GuardErrorCode.releasedReference);
+    }
   }
 
-  Future<void> release() => _released ??=
-      _owner._closing ?? _owner._api.releasePolicy(_owner._id, _id);
+  Future<void> release() => _released ??= _guardCall(
+    () => _owner._closing ?? _owner._api.releasePolicy(_owner._id, _id),
+  );
 }
 
 final class GuardEvaluation {
@@ -156,27 +193,30 @@ final class GuardEvaluation {
   Future<GuardResult>? _result;
   Future<void>? _released;
   void _check() {
-    if (_released != null) throw StateError('Evaluation released');
+    if (_released != null) {
+      throw const GuardException(GuardErrorCode.releasedReference);
+    }
   }
 
   Future<GuardResult> get result {
     _check();
-    return _result ??= _owner._api.result(_owner._id, id);
+    return _result ??= _guardCall(() => _owner._api.result(_owner._id, id));
   }
 
-  Future<GuardCancelAck> cancel() {
+  Future<GuardCancelAck> cancel() => _guardCall(() {
     _check();
     return _owner._api.cancel(_owner._id, id);
-  }
+  });
 
   /// Only available for a complete `redact` decision. Use this returned text
   /// for submission; caller-owned copies cannot subsequently be revoked.
-  Future<String> readRedactedText() {
+  Future<String> readRedactedText() => _guardCall(() {
     _check();
     _owner._checkOpen();
     return _owner._api.readRedactedText(_owner._id, id);
-  }
+  });
 
-  Future<void> release() =>
-      _released ??= _owner._closing ?? _owner._api.releaseJob(_owner._id, id);
+  Future<void> release() => _released ??= _guardCall(
+    () => _owner._closing ?? _owner._api.releaseJob(_owner._id, id),
+  );
 }

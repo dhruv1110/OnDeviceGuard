@@ -17,19 +17,19 @@ answers. A profile replaces the form selection. Mandatory checks always apply.
 
 | Input or path | Selection | Trigger or handoff |
 | --- | --- | --- |
-| Every input | Mandatory `credentials.all@1` | Recheck on submit |
-| Message | Inherit `support` and add `contextual.labeledSecrets@1` | Live after 400 ms |
-| Reference | Replace `support` with `financial.all@1` | Submit only |
+| Every input | Mandatory `credentials.all@v1` | Recheck on submit |
+| Message | Inherit `support` and add `contextual.labeledSecrets@v1` | Live after 400 ms |
+| Reference | Replace `support` with `financial.all@v1` | Submit only |
 | Send button and keyboard shortcut | Same `form.submit` callback | Pass only the checked map |
 | Background save | `submitFields` with the same effective checks | Hold failures and report them without content |
 
-In this example, `support` combines `identity.all@1`, `financial.all@1` and
-`contact.all@1`. Give background saves an explicit message profile that adds
+In this example, `support` combines `identity.all@v1`, `financial.all@v1` and
+`contact.all@v1`. Give background saves an explicit message profile that adds
 labeled secrets. An override on a widget does not travel with a raw string.
 
 ## Implement the agreed selection
 
-- Inspect the locked dependency and matching native artifacts. Confirm support using [capabilities](../capabilities.json) and the installed SDK. Never silently substitute a smaller selection. The published beta.2 lacks these pack APIs.
+- Inspect the locked dependency and matching native artifacts. Confirm support using [capabilities](../capabilities.json) and the installed SDK. Never silently substitute a smaller selection.
 - Map every input to its final side effects. Put reusable profiles in one stable configuration. Keep mandatory checks at the root. Pin exact versions, including nested packs. Do not infer regions from device locale.
 - Use the [cookbook](../PACKS.md) for working examples. Choose one declaration per field. Use stable names and expected fields for complete forms. Guard business-layer boundaries even when the UI also gives feedback. Avoid duplicate checks of the same immutable value inside one submit.
 - Keep checks local. Never add downloads, model inference, remote credential validation, telemetry, reflection, code generation or an unguarded fallback. Do not log input, findings, policy data, reports or exceptions. Never collect real credentials or IDs for examples.

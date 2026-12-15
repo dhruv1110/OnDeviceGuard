@@ -646,6 +646,12 @@ public protocol EvaluationHandleProtocol: AnyObject, Sendable {
     func id()  -> String
     
     /**
+     * Atomically awaits completion and returns the local v2 report JSON plus a transformed
+     * copy strictly when `complete/redact`. Never log either field.
+     */
+    func packRedaction() async throws  -> PackRedaction
+    
+    /**
      * A local v2 result with pinned IDs and per-rule provenance. Never log this string.
      */
     func packReport() async throws  -> String
@@ -770,6 +776,26 @@ open func id() -> String  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Atomically awaits completion and returns the local v2 report JSON plus a transformed
+     * copy strictly when `complete/redact`. Never log either field.
+     */
+open func packRedaction()async throws  -> PackRedaction  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_ondevice_guard_fn_method_evaluationhandle_pack_redaction(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_ondevice_guard_rust_future_poll_rust_buffer,
+            completeFunc: ffi_ondevice_guard_rust_future_complete_rust_buffer,
+            freeFunc: ffi_ondevice_guard_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePackRedaction_lift,
+            errorHandler: FfiConverterTypeGuardError_lift
+        )
 }
     
     /**
@@ -1761,7 +1787,7 @@ public func FfiConverterTypeCoverage_lift(_ buf: RustBuffer) throws -> Coverage 
  */
 public struct Diagnostics: Equatable, Hashable {
     /**
-     * Diagnostics schema version, currently 1.
+     * Diagnostics schema version, currently 2.
      */
     public var schemaVersion: UInt32
     /**
@@ -1781,6 +1807,30 @@ public struct Diagnostics: Equatable, Hashable {
      */
     public var totalExecutionMicros: UInt64
     /**
+     * Aggregate queue-wait microseconds before worker execution started.
+     */
+    public var totalQueueWaitMicros: UInt64
+    /**
+     * Evaluations that finished with `Status::Incomplete`.
+     */
+    public var incompleteEvaluations: UInt64
+    /**
+     * Evaluations observed canceled before completion.
+     */
+    public var canceledEvaluations: UInt64
+    /**
+     * Admission attempts rejected with `Busy` due to a full queue.
+     */
+    public var rejectedBusy: UInt64
+    /**
+     * Approximate jobs currently waiting in the bounded queue.
+     */
+    public var queuedJobs: UInt64
+    /**
+     * Live unreleased evaluation handles tracked by this engine.
+     */
+    public var unreleasedJobs: UInt64
+    /**
      * Bytes in retained original allocations, including job-held captures.
      */
     public var retainedInputBytes: UInt64
@@ -1797,7 +1847,7 @@ public struct Diagnostics: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * Diagnostics schema version, currently 1.
+         * Diagnostics schema version, currently 2.
          */schemaVersion: UInt32, 
         /**
          * Version of the compiled core.
@@ -1812,6 +1862,24 @@ public struct Diagnostics: Equatable, Hashable {
          * Aggregate measured execution microseconds, excluding queue wait.
          */totalExecutionMicros: UInt64, 
         /**
+         * Aggregate queue-wait microseconds before worker execution started.
+         */totalQueueWaitMicros: UInt64, 
+        /**
+         * Evaluations that finished with `Status::Incomplete`.
+         */incompleteEvaluations: UInt64, 
+        /**
+         * Evaluations observed canceled before completion.
+         */canceledEvaluations: UInt64, 
+        /**
+         * Admission attempts rejected with `Busy` due to a full queue.
+         */rejectedBusy: UInt64, 
+        /**
+         * Approximate jobs currently waiting in the bounded queue.
+         */queuedJobs: UInt64, 
+        /**
+         * Live unreleased evaluation handles tracked by this engine.
+         */unreleasedJobs: UInt64, 
+        /**
          * Bytes in retained original allocations, including job-held captures.
          */retainedInputBytes: UInt64, 
         /**
@@ -1825,6 +1893,12 @@ public struct Diagnostics: Equatable, Hashable {
         self.profile = profile
         self.completedEvaluations = completedEvaluations
         self.totalExecutionMicros = totalExecutionMicros
+        self.totalQueueWaitMicros = totalQueueWaitMicros
+        self.incompleteEvaluations = incompleteEvaluations
+        self.canceledEvaluations = canceledEvaluations
+        self.rejectedBusy = rejectedBusy
+        self.queuedJobs = queuedJobs
+        self.unreleasedJobs = unreleasedJobs
         self.retainedInputBytes = retainedInputBytes
         self.retainedSnapshots = retainedSnapshots
         self.closing = closing
@@ -1851,6 +1925,12 @@ public struct FfiConverterTypeDiagnostics: FfiConverterRustBuffer {
                 profile: FfiConverterString.read(from: &buf), 
                 completedEvaluations: FfiConverterUInt64.read(from: &buf), 
                 totalExecutionMicros: FfiConverterUInt64.read(from: &buf), 
+                totalQueueWaitMicros: FfiConverterUInt64.read(from: &buf), 
+                incompleteEvaluations: FfiConverterUInt64.read(from: &buf), 
+                canceledEvaluations: FfiConverterUInt64.read(from: &buf), 
+                rejectedBusy: FfiConverterUInt64.read(from: &buf), 
+                queuedJobs: FfiConverterUInt64.read(from: &buf), 
+                unreleasedJobs: FfiConverterUInt64.read(from: &buf), 
                 retainedInputBytes: FfiConverterUInt64.read(from: &buf), 
                 retainedSnapshots: FfiConverterUInt64.read(from: &buf), 
                 closing: FfiConverterBool.read(from: &buf)
@@ -1863,6 +1943,12 @@ public struct FfiConverterTypeDiagnostics: FfiConverterRustBuffer {
         FfiConverterString.write(value.profile, into: &buf)
         FfiConverterUInt64.write(value.completedEvaluations, into: &buf)
         FfiConverterUInt64.write(value.totalExecutionMicros, into: &buf)
+        FfiConverterUInt64.write(value.totalQueueWaitMicros, into: &buf)
+        FfiConverterUInt64.write(value.incompleteEvaluations, into: &buf)
+        FfiConverterUInt64.write(value.canceledEvaluations, into: &buf)
+        FfiConverterUInt64.write(value.rejectedBusy, into: &buf)
+        FfiConverterUInt64.write(value.queuedJobs, into: &buf)
+        FfiConverterUInt64.write(value.unreleasedJobs, into: &buf)
         FfiConverterUInt64.write(value.retainedInputBytes, into: &buf)
         FfiConverterUInt64.write(value.retainedSnapshots, into: &buf)
         FfiConverterBool.write(value.closing, into: &buf)
@@ -1930,6 +2016,10 @@ public struct EvaluationResult: Equatable, Hashable {
      * Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
      */
     public var elapsedMicros: UInt64
+    /**
+     * Microseconds spent waiting in the bounded queue before worker execution.
+     */
+    public var queueWaitMicros: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1963,7 +2053,10 @@ public struct EvaluationResult: Equatable, Hashable {
          */warnings: [String], 
         /**
          * Worker execution microseconds, excluding queue wait; zero for immediate cancellation/failure.
-         */elapsedMicros: UInt64) {
+         */elapsedMicros: UInt64, 
+        /**
+         * Microseconds spent waiting in the bounded queue before worker execution.
+         */queueWaitMicros: UInt64) {
         self.evaluationId = evaluationId
         self.snapshotId = snapshotId
         self.policyId = policyId
@@ -1974,6 +2067,7 @@ public struct EvaluationResult: Equatable, Hashable {
         self.coverage = coverage
         self.warnings = warnings
         self.elapsedMicros = elapsedMicros
+        self.queueWaitMicros = queueWaitMicros
     }
 
     
@@ -2001,7 +2095,8 @@ public struct FfiConverterTypeEvaluationResult: FfiConverterRustBuffer {
                 findings: FfiConverterSequenceTypeFinding.read(from: &buf), 
                 coverage: FfiConverterSequenceTypeCoverage.read(from: &buf), 
                 warnings: FfiConverterSequenceString.read(from: &buf), 
-                elapsedMicros: FfiConverterUInt64.read(from: &buf)
+                elapsedMicros: FfiConverterUInt64.read(from: &buf), 
+                queueWaitMicros: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -2016,6 +2111,7 @@ public struct FfiConverterTypeEvaluationResult: FfiConverterRustBuffer {
         FfiConverterSequenceTypeCoverage.write(value.coverage, into: &buf)
         FfiConverterSequenceString.write(value.warnings, into: &buf)
         FfiConverterUInt64.write(value.elapsedMicros, into: &buf)
+        FfiConverterUInt64.write(value.queueWaitMicros, into: &buf)
     }
 }
 
@@ -2282,6 +2378,75 @@ public func FfiConverterTypeLimits_lift(_ buf: RustBuffer) throws -> Limits {
 #endif
 @Sendable public func FfiConverterTypeLimits_lower(_ value: Limits) -> RustBuffer {
     return FfiConverterTypeLimits.lower(value)
+}
+
+
+/**
+ * Atomic v2 redaction response. Never log `report_json` or `redacted_text`.
+ */
+public struct PackRedaction: Equatable, Hashable {
+    /**
+     * Local v2 report JSON with pinned detector IDs and coverage.
+     */
+    public var reportJson: String
+    /**
+     * Transformed copy strictly for `complete/redact`; None for all other outcomes.
+     */
+    public var redactedText: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Local v2 report JSON with pinned detector IDs and coverage.
+         */reportJson: String, 
+        /**
+         * Transformed copy strictly for `complete/redact`; None for all other outcomes.
+         */redactedText: String?) {
+        self.reportJson = reportJson
+        self.redactedText = redactedText
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackRedaction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackRedaction: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackRedaction {
+        return
+            try PackRedaction(
+                reportJson: FfiConverterString.read(from: &buf), 
+                redactedText: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackRedaction, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.reportJson, into: &buf)
+        FfiConverterOptionString.write(value.redactedText, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackRedaction_lift(_ buf: RustBuffer) throws -> PackRedaction {
+    return try FfiConverterTypePackRedaction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackRedaction_lower(_ value: PackRedaction) -> RustBuffer {
+    return FfiConverterTypePackRedaction.lower(value)
 }
 
 
@@ -2899,19 +3064,35 @@ enum GuardError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     /**
      * Engine limits violate a supported bound or cross-field constraint.
      */
-    case InvalidConfiguration
+    case InvalidConfiguration(
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */reason: String?
+    )
     /**
      * Policy structure, labels, allowlists, or fallback combinations are invalid.
      */
-    case InvalidPolicy
+    case InvalidPolicy(
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */reason: String?
+    )
     /**
      * Custom regex syntax, width, or compilation budgets are unsupported.
      */
-    case InvalidRegex
+    case InvalidRegex(
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */reason: String?
+    )
     /**
      * The requested capability is not supported.
      */
-    case UnsupportedCapability
+    case UnsupportedCapability(
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */reason: String?
+    )
     /**
      * Input is malformed UTF-8 or contains unpaired UTF-16 surrogates.
      */
@@ -2923,7 +3104,11 @@ enum GuardError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     /**
      * Retained input, snapshot, handle, or live result-waiter quota is exhausted.
      */
-    case ResourceLimit
+    case ResourceLimit(
+        /**
+         * Optional fixed content-free camelCase structural reason token.
+         */reason: String?
+    )
     /**
      * The bounded worker queue is full; no evaluation was admitted.
      */
@@ -2977,13 +3162,23 @@ public struct FfiConverterTypeGuardError: FfiConverterRustBuffer {
         
 
         
-        case 1: return .InvalidConfiguration
-        case 2: return .InvalidPolicy
-        case 3: return .InvalidRegex
-        case 4: return .UnsupportedCapability
+        case 1: return .InvalidConfiguration(
+            reason: try FfiConverterOptionString.read(from: &buf)
+            )
+        case 2: return .InvalidPolicy(
+            reason: try FfiConverterOptionString.read(from: &buf)
+            )
+        case 3: return .InvalidRegex(
+            reason: try FfiConverterOptionString.read(from: &buf)
+            )
+        case 4: return .UnsupportedCapability(
+            reason: try FfiConverterOptionString.read(from: &buf)
+            )
         case 5: return .InvalidEncoding
         case 6: return .InputTooLarge
-        case 7: return .ResourceLimit
+        case 7: return .ResourceLimit(
+            reason: try FfiConverterOptionString.read(from: &buf)
+            )
         case 8: return .Busy
         case 9: return .Closed
         case 10: return .InvalidReference
@@ -3002,21 +3197,25 @@ public struct FfiConverterTypeGuardError: FfiConverterRustBuffer {
 
         
         
-        case .InvalidConfiguration:
+        case let .InvalidConfiguration(reason):
             writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(reason, into: &buf)
+            
         
-        
-        case .InvalidPolicy:
+        case let .InvalidPolicy(reason):
             writeInt(&buf, Int32(2))
+            FfiConverterOptionString.write(reason, into: &buf)
+            
         
-        
-        case .InvalidRegex:
+        case let .InvalidRegex(reason):
             writeInt(&buf, Int32(3))
+            FfiConverterOptionString.write(reason, into: &buf)
+            
         
-        
-        case .UnsupportedCapability:
+        case let .UnsupportedCapability(reason):
             writeInt(&buf, Int32(4))
-        
+            FfiConverterOptionString.write(reason, into: &buf)
+            
         
         case .InvalidEncoding:
             writeInt(&buf, Int32(5))
@@ -3026,9 +3225,10 @@ public struct FfiConverterTypeGuardError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(6))
         
         
-        case .ResourceLimit:
+        case let .ResourceLimit(reason):
             writeInt(&buf, Int32(7))
-        
+            FfiConverterOptionString.write(reason, into: &buf)
+            
         
         case .Busy:
             writeInt(&buf, Int32(8))
@@ -3499,6 +3699,16 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
+ * Returns default per-engine resource budgets so callers can override individual fields cleanly.
+ */
+public func defaultLimits() -> Limits  {
+    return try!  FfiConverterTypeLimits_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_func_default_limits(uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the five required built-in rules with redact-on-match and
  * needsReview-on-unavailability. Custom regexes are opt-in.
  */
@@ -3506,6 +3716,18 @@ public func defaultPolicy() -> Policy  {
     return try!  FfiConverterTypePolicy_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_ondevice_guard_fn_func_default_policy(uniffiCallStatus
+    )
+})
+}
+/**
+ * Normalizes an identifier-view allowlist term using the engine's exact NFKC,
+ * ASCII uppercase, and invisible-character stripping pipeline.
+ */
+public func normalizeAllowlistTerm(term: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_func_normalize_allowlist_term(
+        FfiConverterString.lower(term),uniffiCallStatus
     )
 })
 }
@@ -3538,7 +3760,13 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_ondevice_guard_checksum_func_default_limits() != 36759) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ondevice_guard_checksum_func_default_policy() != 62662) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_func_normalize_allowlist_term() != 20064) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_func_take_developer_notice() != 15570) {
@@ -3551,6 +3779,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_evaluationhandle_id() != 7268) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_redaction() != 6269) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_evaluationhandle_pack_report() != 3373) {

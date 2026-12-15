@@ -70,4 +70,31 @@ class PackContractTest {
             engine.destroy()
         }
     }
+
+    @Test fun typedPackApiRedactionAndPolicyDsl() = runBlocking {
+        GuardEngine(defaultLimits(deadlineMs = 5_000)).useSuspending { engine ->
+            val catalog = engine.packCatalogModel()
+            assertTrue(catalog.packs.isNotEmpty())
+            assertEquals("DE89 3704", normalizeAllowlistTerm("de\u200b89 3704"))
+
+            engine.textSession(id = "support", version = "1") {
+                mandatory(GuardPacks.CREDENTIALS_ALL_V1)
+                pack(GuardPacks.CONTACT_ALL_V1)
+                exclude(GuardDetectors.INTERNATIONAL_PHONE_V1)
+            }.use { session ->
+                val hit = session.redact("Email demo@example.invalid")
+                assertEquals("complete", hit.report.status)
+                assertEquals("redact", hit.report.action)
+                assertEquals("Email [REDACTED_EMAIL_ADDRESS]", hit.redactedText)
+                assertTrue("piiContact" in hit.report.matchedCategories)
+
+                val clean = session.redact("Plain order 42")
+                assertTrue(clean.report.canSubmit)
+                assertNull(clean.redactedText)
+
+                val returned = session.submitReturning("Order 42") { checked -> "ok:$checked" }
+                assertEquals("ok:Order 42", returned)
+            }
+        }
+    }
 }

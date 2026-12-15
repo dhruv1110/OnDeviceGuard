@@ -30,12 +30,11 @@ qualification require separate evidence. See [qualification](docs/QUALIFICATION.
 
 | Using | Start here | What happens on a match |
 | --- | --- | --- |
-| Published beta.2 | [Install and check text](#adopt-the-sdk) | The low-level API can return a redacted copy for the app to review. |
-| This checkout with matching native builds | [Guarded forms and policy packs](docs/PACKS.md) | The managed submit helper waits for the user to edit the original and try again. |
+| Guarded forms and policy packs | [Guarded forms and policy packs](docs/PACKS.md) | Managed submit holds for user edits; managed `redact` returns a redacted copy only on `complete/redact`. |
+| Low-level snapshot & redaction API | [Install and check text](#adopt-the-sdk) | Explicit handle lifecycle returning a redacted copy on `complete/redact`. |
 | A coding agent | [Configuration questions and examples](docs/agents/INTEGRATION.md) | Confirm the integration requirements before coding. |
 
-In the source preview, an existing controller-backed field inside a `GuardForm`
-can inherit the form policy with one line.
+An existing controller-backed field inside a `GuardForm` can inherit the form policy with one line.
 
 ```dart
 TextField(controller: title).guarded(name: 'title')

@@ -20,7 +20,7 @@ Future<void> qualify() async {
       );
       try {
         final report = await session.evaluate(c['text'] as String);
-        final detectors = report.findings.map((f) => f['detector']).toList();
+        final detectors = report.findings.map((f) => f.detector).toList();
         if (report.status.name != c['status'] ||
             report.action.name != c['action'] ||
             report.canSubmit != (c['action'] == 'allow') ||

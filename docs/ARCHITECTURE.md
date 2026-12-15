@@ -49,7 +49,9 @@ contain a subset of those files; archive readers can use the
   [`lifecycle/OwnedEvaluation.kt`](../packages/ondevice_guard/android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/lifecycle/OwnedEvaluation.kt)
   owns evaluation wrapper leases.
 - [`native/android/shared/src/main/kotlin/TextAccess.kt`](../native/android/shared/src/main/kotlin/TextAccess.kt),
-  [`generated/TextAccess.swift`](../generated/TextAccess.swift) and
+  [`native/android/shared/src/main/kotlin/PackAccess.kt`](../native/android/shared/src/main/kotlin/PackAccess.kt),
+  [`generated/TextAccess.swift`](../generated/TextAccess.swift),
+  [`generated/PackAccess.swift`](../generated/PackAccess.swift) and
   [`generated/NoticeAccess.swift`](../generated/NoticeAccess.swift): handwritten convenience
   APIs; their placement beside generated output does not make them generator-owned.
 - [`tools/`](../tools): native builds, dependency provenance/audits, packaging and publication
@@ -118,7 +120,7 @@ git diff -- generated
 This generates source bindings only. The `apple`, `android` and `all` build modes also copy
 bindings into ignored native packaging locations and attest compiled artifacts. They require
 the prerequisites and compliance bundle in the [producer recipe](../CONTRIBUTING.md#producer-build-and-verify).
-The root Swift package deliberately includes the two handwritten Swift helpers listed above.
+The root Swift package deliberately includes the three handwritten Swift helpers listed above.
 
 Pigeon **30.0.4** produces `lib/src/guard.g.dart`, Android `Guard.g.kt` and iOS `Guard.g.swift`
 inside `packages/ondevice_guard`. From that package directory, using the pinned Flutter SDK:

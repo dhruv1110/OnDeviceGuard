@@ -1,11 +1,11 @@
 use super::{Algorithm, Descriptor, InputView, catalog, lookup};
-use crate::{Action, Error, Policy, Unavailable};
+use crate::{Action, DetailedError, Error, Policy, Unavailable};
 use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// A versioned detector invocation. Only customRegex@1 accepts a pattern.
+/// A versioned detector invocation. Only customRegex@v1 accepts a pattern.
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PackRule {
@@ -31,7 +31,7 @@ pub struct PackRule {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pack {
-    /// Example: com.example.internal@1.
+    /// Example: com.example.internal@v1.
     pub id: String,
     /// Explicitly pinned dependencies.
     #[serde(default)]
@@ -108,12 +108,17 @@ pub struct ValidatedPolicy {
 impl ValidatedPolicy {
     /// Validate rule identities, actions, allowlists, regex syntax and aggregate budgets.
     pub fn new(policy: Policy) -> Result<Self, Error> {
+        Self::new_detailed(policy).map_err(Into::into)
+    }
+
+    /// Validate a v1 policy, returning a fixed content-free structural reason token on failure.
+    pub fn new_detailed(policy: Policy) -> Result<Self, DetailedError> {
         let rules = policy
             .rules
             .iter()
             .map(|r| PackRule {
                 id: r.id.clone(),
-                detector: format!("{}@1", r.detector.id()),
+                detector: format!("{}@v1", r.detector.id()),
                 required: r.required,
                 on_match: r.on_match,
                 on_unavailable: r.on_unavailable,
@@ -144,7 +149,7 @@ impl ValidatedPolicy {
 }
 
 fn valid_id(id: &str) -> bool {
-    let Some((path, version)) = id.split_once('@') else {
+    let Some((path, version)) = id.split_once("@v") else {
         return false;
     };
     id.len() <= 128
@@ -168,26 +173,26 @@ struct Resolver<'a> {
     rules: Vec<PackRule>,
 }
 impl Resolver<'_> {
-    fn insert(&mut self, rule: PackRule) -> Result<(), Error> {
+    fn insert(&mut self, rule: PackRule) -> Result<(), DetailedError> {
         if let Some(old) = self.rules.iter().find(|r| r.id == rule.id) {
             return if *old == rule {
                 Ok(())
             } else {
-                Err(Error::InvalidPolicy)
+                Err(Error::InvalidPolicy.with_reason("duplicateOrConflictingRuleId"))
             };
         }
         if self.rules.len() >= 64 {
-            return Err(Error::ResourceLimit);
+            return Err(Error::ResourceLimit.with_reason("policyRuleCountQuota"));
         }
         self.rules.push(rule);
         Ok(())
     }
-    fn add(&mut self, id: &str) -> Result<(), Error> {
+    fn add(&mut self, id: &str) -> Result<(), DetailedError> {
         if self.resolved.iter().any(|p| p == id) {
             return Ok(());
         }
         if self.visiting.len() >= 16 || !self.visiting.insert(id.to_owned()) {
-            return Err(Error::InvalidPolicy);
+            return Err(Error::InvalidPolicy.with_reason("packCycleOrDepthExceeded"));
         }
         if let Some(pack) = catalog()?.packs.iter().find(|p| p.id == id) {
             for dep in &pack.includes {
@@ -205,10 +210,9 @@ impl Resolver<'_> {
                 })?;
             }
         } else {
-            let pack = *self
-                .definitions
-                .get(id)
-                .ok_or(Error::UnsupportedCapability)?;
+            let pack = *self.definitions.get(id).ok_or_else(|| {
+                Error::UnsupportedCapability.with_reason("unknownPackOrDetectorId")
+            })?;
             for dep in &pack.includes {
                 self.add(dep)?;
             }
@@ -218,7 +222,7 @@ impl Resolver<'_> {
         }
         self.visiting.remove(id);
         if self.resolved.len() >= 128 {
-            return Err(Error::ResourceLimit);
+            return Err(Error::ResourceLimit.with_reason("policyPackCountQuota"));
         }
         self.resolved.push(id.to_owned());
         Ok(())
@@ -228,25 +232,37 @@ impl Resolver<'_> {
 impl PackPolicy {
     /// Resolve dependencies before admitting work. Mandatory rules are resolved first.
     pub fn compile(self) -> Result<ExecutionPlan, Error> {
+        self.compile_detailed().map_err(Into::into)
+    }
+
+    /// Resolve dependencies, returning a fixed content-free structural reason token on failure.
+    pub fn compile_detailed(self) -> Result<ExecutionPlan, DetailedError> {
         if self.schema_version != 2 {
-            return Err(Error::UnsupportedCapability);
+            return Err(Error::UnsupportedCapability.with_reason("unsupportedSchemaVersion"));
         }
         if self.definitions.len() > 64
             || self.packs.len() + self.mandatory.len() > 128
             || self.overrides.len() > 64
             || self.exclude.len() > 64
         {
-            return Err(Error::ResourceLimit);
+            return Err(Error::ResourceLimit.with_reason("policyPackCountQuota"));
         }
         let mut resolver = Resolver::default();
         for p in &self.definitions {
-            if !valid_id(&p.id)
-                || p.includes.len() + p.rules.len() > 64
-                || (p.includes.is_empty() && p.rules.is_empty())
-                || catalog()?.packs.iter().any(|old| old.id == p.id)
-                || resolver.definitions.insert(&p.id, p).is_some()
-            {
-                return Err(Error::InvalidPolicy);
+            if !valid_id(&p.id) {
+                return Err(Error::InvalidPolicy.with_reason("invalidPackIdFormat"));
+            }
+            if p.includes.len() + p.rules.len() > 64 {
+                return Err(Error::InvalidPolicy.with_reason("policyRuleCountQuota"));
+            }
+            if p.includes.is_empty() && p.rules.is_empty() {
+                return Err(Error::InvalidPolicy.with_reason("emptyPackDefinition"));
+            }
+            if catalog()?.packs.iter().any(|old| old.id == p.id) {
+                return Err(Error::InvalidPolicy.with_reason("shadowsOfficialPack"));
+            }
+            if resolver.definitions.insert(&p.id, p).is_some() {
+                return Err(Error::InvalidPolicy.with_reason("duplicatePackDefinition"));
             }
         }
         for id in &self.mandatory {
@@ -254,7 +270,7 @@ impl PackPolicy {
         }
         let mandatory = resolver.rules.len();
         if resolver.rules.iter().any(|r| !r.required) {
-            return Err(Error::InvalidPolicy);
+            return Err(Error::InvalidPolicy.with_reason("mandatoryRuleCannotBeWeakened"));
         }
         for id in &self.packs {
             resolver.add(id)?;
@@ -264,14 +280,15 @@ impl PackPolicy {
             .keys()
             .any(|id| !resolver.resolved.iter().any(|s| s == *id))
         {
-            return Err(Error::InvalidPolicy);
+            return Err(Error::InvalidPolicy.with_reason("unusedPackDefinition"));
         }
         let mut changed = HashSet::new();
         for change in self.overrides {
-            if !changed.insert(change.detector.clone())
-                || (change.on_match.is_none() && change.on_unavailable.is_none())
-            {
-                return Err(Error::InvalidPolicy);
+            if !changed.insert(change.detector.clone()) {
+                return Err(Error::InvalidPolicy.with_reason("duplicateOverrideOrExclusion"));
+            }
+            if change.on_match.is_none() && change.on_unavailable.is_none() {
+                return Err(Error::InvalidPolicy.with_reason("invalidRuleAction"));
             }
             let mut found = false;
             for (i, r) in resolver
@@ -283,7 +300,9 @@ impl PackPolicy {
                 found = true;
                 if let Some(action) = change.on_match {
                     if i < mandatory && action.priority() < r.on_match.priority() {
-                        return Err(Error::InvalidPolicy);
+                        return Err(
+                            Error::InvalidPolicy.with_reason("mandatoryRuleCannotBeWeakened")
+                        );
                     }
                     r.on_match = action;
                 }
@@ -292,27 +311,36 @@ impl PackPolicy {
                         && fallback != r.on_unavailable
                         && fallback != Unavailable::Block
                     {
-                        return Err(Error::InvalidPolicy);
+                        return Err(
+                            Error::InvalidPolicy.with_reason("mandatoryRuleCannotBeWeakened")
+                        );
                     }
                     r.on_unavailable = fallback;
                 }
             }
             if !found {
-                return Err(Error::InvalidPolicy);
+                return Err(Error::InvalidPolicy.with_reason("overrideTargetNotSelected"));
             }
         }
         for id in self.exclude {
-            if !changed.insert(id.clone())
-                || resolver.rules[..mandatory].iter().any(|r| r.detector == id)
-                || !resolver.rules.iter().any(|r| r.detector == id)
-            {
-                return Err(Error::InvalidPolicy);
+            if !changed.insert(id.clone()) {
+                return Err(Error::InvalidPolicy.with_reason("duplicateOverrideOrExclusion"));
+            }
+            if resolver.rules[..mandatory].iter().any(|r| r.detector == id) {
+                return Err(Error::InvalidPolicy.with_reason("mandatoryRuleCannotBeExcluded"));
+            }
+            if !resolver.rules.iter().any(|r| r.detector == id) {
+                return Err(Error::InvalidPolicy.with_reason("overrideTargetNotSelected"));
             }
             resolver.rules.retain(|r| r.detector != id);
         }
         Self::finish(self.id, self.version, resolver)
     }
-    fn finish(id: String, version: String, r: Resolver<'_>) -> Result<ExecutionPlan, Error> {
+    fn finish(
+        id: String,
+        version: String,
+        r: Resolver<'_>,
+    ) -> Result<ExecutionPlan, DetailedError> {
         ExecutionPlan::build(id, version, r.rules, r.resolved, false)
     }
 }
@@ -331,12 +359,17 @@ impl ExecutionPlan {
 
     /// Compile an in-memory UTF-8 document. No URLs, paths or dynamic code are resolved.
     pub fn from_json(document: &str) -> Result<Self, Error> {
+        Self::from_json_detailed(document).map_err(Into::into)
+    }
+
+    /// Compile an in-memory UTF-8 document, returning a fixed content-free reason token on failure.
+    pub fn from_json_detailed(document: &str) -> Result<Self, DetailedError> {
         if document.len() > 524288 {
-            return Err(Error::ResourceLimit);
+            return Err(Error::ResourceLimit.with_reason("policyDocumentTooLarge"));
         }
         serde_json::from_str::<PackPolicy>(document)
-            .map_err(|_| Error::InvalidPolicy)?
-            .compile()
+            .map_err(|_| Error::InvalidPolicy.with_reason("invalidJsonSyntax"))?
+            .compile_detailed()
     }
 
     /// Effective rule and pack identities. Caller labels are private, do not log this.
@@ -362,15 +395,15 @@ impl ExecutionPlan {
         rules: Vec<PackRule>,
         packs: Vec<String>,
         legacy: bool,
-    ) -> Result<Self, Error> {
-        if id.is_empty()
-            || id.len() > 128
-            || version.is_empty()
-            || version.len() > 64
-            || rules.is_empty()
-            || rules.len() > 64
-        {
-            return Err(Error::InvalidPolicy);
+    ) -> Result<Self, DetailedError> {
+        if id.is_empty() || id.len() > 128 || version.is_empty() || version.len() > 64 {
+            return Err(Error::InvalidPolicy.with_reason("invalidPolicyMetadata"));
+        }
+        if rules.is_empty() {
+            return Err(Error::InvalidPolicy.with_reason("emptyRuleSet"));
+        }
+        if rules.len() > 64 {
+            return Err(Error::InvalidPolicy.with_reason("policyRuleCountQuota"));
         }
         let mut ids = HashSet::new();
         let custom_count = rules.iter().filter(|r| r.pattern.is_some()).count().max(1);
@@ -379,47 +412,63 @@ impl ExecutionPlan {
         let mut prefilter = vec![];
         let mut needs_view = false;
         for rule in rules {
-            let descriptor = lookup(&rule.detector)?;
+            let descriptor =
+                lookup(&rule.detector).map_err(|e| e.with_reason("unknownPackOrDetectorId"))?;
             needs_view |= descriptor.view == InputView::Identifier;
-            if rule.id.is_empty()
-                || rule.id.len() > 128
-                || !ids.insert(rule.id.clone())
-                || !matches!(rule.on_match, Action::Warn | Action::Redact | Action::Block)
-                || (rule.required && rule.on_unavailable == Unavailable::RecordWarning)
-                || rule.allowlist.len() > 64
-                || rule
-                    .allowlist
-                    .iter()
-                    .any(|s| s.is_empty() || s.len() > 4096)
+            if rule.id.is_empty() || rule.id.len() > 128 {
+                return Err(Error::InvalidPolicy.with_reason("invalidPolicyMetadata"));
+            }
+            if !ids.insert(rule.id.clone()) {
+                return Err(Error::InvalidPolicy.with_reason("duplicateOrConflictingRuleId"));
+            }
+            if !matches!(rule.on_match, Action::Warn | Action::Redact | Action::Block) {
+                return Err(Error::InvalidPolicy.with_reason("invalidRuleAction"));
+            }
+            if rule.required && rule.on_unavailable == Unavailable::RecordWarning {
+                return Err(Error::InvalidPolicy.with_reason("requiredRuleCannotWarnOnUnavailable"));
+            }
+            if rule.allowlist.len() > 64 {
+                return Err(Error::InvalidPolicy.with_reason("allowlistBudgetExceeded"));
+            }
+            if rule
+                .allowlist
+                .iter()
+                .any(|s| s.is_empty() || s.len() > 4096)
             {
-                return Err(Error::InvalidPolicy);
+                return Err(Error::InvalidPolicy.with_reason("invalidAllowlistEntry"));
             }
             allowlist_bytes += rule.allowlist.iter().map(String::len).sum::<usize>();
             if allowlist_bytes > 262144 {
-                return Err(Error::InvalidPolicy);
+                return Err(Error::InvalidPolicy.with_reason("allowlistBudgetExceeded"));
             }
             let (regex, max_match_len) = if descriptor.algorithm == Algorithm::Custom {
-                let pattern = rule.pattern.as_ref().ok_or(Error::InvalidPolicy)?;
+                let pattern = rule
+                    .pattern
+                    .as_ref()
+                    .ok_or_else(|| Error::InvalidPolicy.with_reason("missingCustomRegexPattern"))?;
                 pattern_bytes += pattern.len();
-                if pattern.is_empty() || pattern.len() > 4096 || pattern_bytes > 65536 {
-                    return Err(Error::InvalidRegex);
+                if pattern.is_empty() || pattern.len() > 4096 {
+                    return Err(Error::InvalidRegex.with_reason("regexEmptyOrTooLong"));
+                }
+                if pattern_bytes > 65536 {
+                    return Err(Error::InvalidRegex.with_reason("totalRegexBudgetExceeded"));
                 }
                 let hir = regex_syntax::Parser::new()
                     .parse(pattern)
-                    .map_err(|_| Error::InvalidRegex)?;
+                    .map_err(|_| Error::InvalidRegex.with_reason("regexSyntaxUnsupported"))?;
                 if !hir.properties().minimum_len().is_some_and(|n| n > 0) {
-                    return Err(Error::InvalidRegex);
+                    return Err(Error::InvalidRegex.with_reason("regexMatchesEmptyString"));
                 }
                 let max_len = hir.properties().maximum_len();
                 let compiled_re = RegexBuilder::new(pattern)
                     .size_limit(1048576 / custom_count)
                     .dfa_size_limit(131072 / custom_count)
                     .build()
-                    .map_err(|_| Error::InvalidRegex)?;
+                    .map_err(|_| Error::InvalidRegex.with_reason("regexCompiledBudgetExceeded"))?;
                 (Some(compiled_re), max_len)
             } else {
                 if rule.pattern.is_some() {
-                    return Err(Error::InvalidPolicy);
+                    return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
                 }
                 descriptor.expression()?;
                 let max_len = descriptor.pattern_str().and_then(|pat| {

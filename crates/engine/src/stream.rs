@@ -36,7 +36,7 @@ pub enum StreamEmitMode {
     HoldOnMatch,
 }
 
-/// Controls streaming admission for `customRegex@1` rules without a statically
+/// Controls streaming admission for `customRegex@v1` rules without a statically
 /// finite `hir.properties().maximum_len() <= 4_096`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnboundedCustomMode {
@@ -80,7 +80,7 @@ impl Default for StreamConfig {
 }
 
 impl StreamConfig {
-    /// Returns defaults sized for `plan` (72,768B holdback when `privateKey@1`
+    /// Returns defaults sized for `plan` (72,768B holdback when `privateKey@v1`
     /// is present, otherwise 8,192B).
     pub fn default_for_plan(plan: &ExecutionPlan) -> Self {
         let mut cfg = Self::default();
@@ -293,6 +293,7 @@ impl StreamState {
             coverage,
             warnings: self.warnings.clone(),
             elapsed_micros: self.elapsed_micros,
+            queue_wait_micros: 0,
         }
     }
 }
@@ -1082,7 +1083,7 @@ fn unavailable_action(u: Unavailable) -> Action {
 impl crate::GuardEngine {
     /// Starts a bounded streaming evaluation session for a compiled v2 [`ExecutionPlan`].
     ///
-    /// Rejects plans with unbounded `customRegex@1` rules unless
+    /// Rejects plans with unbounded `customRegex@v1` rules unless
     /// [`UnboundedCustomMode::BufferUntilFinish`] is configured. Enforces concurrent
     /// stream quotas and charges retained holdback buffers against `Limits::max_retained_bytes`.
     pub fn start_stream(
@@ -1719,10 +1720,10 @@ fn pin_email(buf: &str) -> usize {
 
 fn pin_original_pattern(detector_id: &str, buf: &str) -> usize {
     match detector_id {
-        "cloudflareToken@1" => {
+        "cloudflareToken@v1" => {
             pin_ws_credential(buf, &["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN"], true)
         }
-        "datadogKey@1" => pin_ws_credential(
+        "datadogKey@v1" => pin_ws_credential(
             buf,
             &[
                 "DD_API_KEY",
@@ -1736,8 +1737,8 @@ fn pin_original_pattern(detector_id: &str, buf: &str) -> usize {
             ],
             false,
         ),
-        "authorization@1" => pin_authorization(buf),
-        "terraformToken@1" => {
+        "authorization@v1" => pin_authorization(buf),
+        "terraformToken@v1" => {
             let b = buf.as_bytes();
             let mut i = b.len();
             while i > 0
@@ -1754,33 +1755,33 @@ fn pin_original_pattern(detector_id: &str, buf: &str) -> usize {
         }
         _ => {
             let prefixes: (&[&str], bool) = match detector_id {
-                "githubPat@1" => (&["ghp_", "github_pat_"], false),
-                "githubApp@1" => (&["gho_", "ghu_", "ghs_"], false),
-                "gitlabToken@1" => (&["glpat-"], false),
-                "awsAccessKeyId@1" => (&["AKIA", "ASIA"], false),
-                "googleApiKey@1" => (&["AIza"], false),
-                "azureStorage@1" => (&["AccountKey="], true),
-                "stripeKey@1" => (&["sk_", "rk_"], false),
-                "openAiKey@1" => (&["sk-proj-", "sk-svcacct-"], false),
-                "anthropicKey@1" => (&["sk-ant-api"], false),
-                "huggingFaceToken@1" => (&["hf_"], false),
-                "slackToken@1" => (&["xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"], false),
-                "discordWebhook@1" => (
+                "githubPat@v1" => (&["ghp_", "github_pat_"], false),
+                "githubApp@v1" => (&["gho_", "ghu_", "ghs_"], false),
+                "gitlabToken@v1" => (&["glpat-"], false),
+                "awsAccessKeyId@v1" => (&["AKIA", "ASIA"], false),
+                "googleApiKey@v1" => (&["AIza"], false),
+                "azureStorage@v1" => (&["AccountKey="], true),
+                "stripeKey@v1" => (&["sk_", "rk_"], false),
+                "openAiKey@v1" => (&["sk-proj-", "sk-svcacct-"], false),
+                "anthropicKey@v1" => (&["sk-ant-api"], false),
+                "huggingFaceToken@v1" => (&["hf_"], false),
+                "slackToken@v1" => (&["xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"], false),
+                "discordWebhook@v1" => (
                     &[
                         "https://discord.com/api/webhooks/",
                         "https://discordapp.com/api/webhooks/",
                     ],
                     false,
                 ),
-                "twilioKeyId@1" => (&["SK"], false),
-                "sendgridKey@1" => (&["SG."], false),
-                "npmToken@1" => (&["npm_"], false),
-                "pypiToken@1" => (&["pypi-AgEIcHlwaS5vcmc"], false),
-                "dockerToken@1" => (&["dckr_pat_"], false),
-                "vercelToken@1" => (&["vcp_"], false),
-                "sentryToken@1" => (&["sntrys_", "sntryu_", "sntryo_"], false),
-                "jwt@1" => (&["eyJ"], false),
-                "databasePassword@1" => (
+                "twilioKeyId@v1" => (&["SK"], false),
+                "sendgridKey@v1" => (&["SG."], false),
+                "npmToken@v1" => (&["npm_"], false),
+                "pypiToken@v1" => (&["pypi-AgEIcHlwaS5vcmc"], false),
+                "dockerToken@v1" => (&["dckr_pat_"], false),
+                "vercelToken@v1" => (&["vcp_"], false),
+                "sentryToken@v1" => (&["sntrys_", "sntryu_", "sntryo_"], false),
+                "jwt@v1" => (&["eyJ"], false),
+                "databasePassword@v1" => (
                     &[
                         "postgres://",
                         "postgresql://",

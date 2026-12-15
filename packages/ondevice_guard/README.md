@@ -5,9 +5,9 @@ beta is intended for integration evaluation. Runtime use requires no account,
 model download or analytics. Published packages include prebuilt native artifacts;
 consumer builds do not require Rust.
 
-For the source preview, see the [guarded form and pack cookbook](doc/PACKS.md),
+See the [guarded form and pack cookbook](doc/PACKS.md),
 [agent questionnaire](doc/agents/INTEGRATION.md) and [pinned inventory](doc/capabilities.json).
-These additions require matching native artifacts. The example app includes a guarded
+Keep package and native artifact versions aligned. The example app includes a guarded
 support form under the edit icon.
 
 Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
@@ -23,9 +23,9 @@ Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
 ## Review a redacted copy
 
-The low-level API below works with the published beta.2. The function returns
+The low-level API below uses the five baseline checks directly. The function returns
 a transformed copy only when redaction succeeds. A null return or an exception
-never authorizes sending the original.
+never authorizes sending the original. For v2 packs, use `GuardService.redact` or `GuardTextSession.redact`.
 
 ```dart
 import 'package:ondevice_guard/ondevice_guard.dart';

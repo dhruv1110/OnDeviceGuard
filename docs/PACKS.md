@@ -1,9 +1,10 @@
 # Guard many text inputs with one configuration
 
-**Source preview.** The published 0.1.0-beta.2 release supports the five default
-checks. The examples below require this checkout and its matching native builds.
-Follow the [build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify)
-before trying them. No code generation is needed in the consuming app.
+Pinned policy packs, managed text sessions and guarded Flutter forms are included
+in the published SDK. When developing from a local checkout instead of a
+published release, build matching native artifacts using the
+[build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify).
+No code generation is needed in the consuming app.
 
 | I want to… | Start here |
 | --- | --- |
@@ -314,19 +315,19 @@ Use Swift `engine.textSession(document: json)`, Kotlin `engine.textSessionFromJs
 ```json
 {
   "schemaVersion": 2, "id": "support", "version": "1",
-  "mandatory": ["credentials.all@1"],
-  "packs": ["com.example.support@1"],
+  "mandatory": ["credentials.all@v1"],
+  "packs": ["com.example.support@v1"],
   "definitions": [{
-    "id": "com.example.support@1",
-    "includes": ["contact.all@1", "identity.india@1"],
+    "id": "com.example.support@v1",
+    "includes": ["contact.all@v1", "identity.india@v1"],
     "rules": [{
-      "id": "ticket", "detector": "customRegex@1",
+      "id": "ticket", "detector": "customRegex@v1",
       "pattern": "DEMO-[0-9]{4}", "required": true,
       "onMatch": "block", "onUnavailable": "needsReview"
     }]
   }],
-  "exclude": ["emailAddress@1"],
-  "overrides": [{"detector": "indiaPan@1", "onMatch": "block"}]
+  "exclude": ["emailAddress@v1"],
+  "overrides": [{"detector": "indiaPan@v1", "onMatch": "block"}]
 }
 ```
 

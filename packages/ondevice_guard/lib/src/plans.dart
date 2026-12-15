@@ -1,5 +1,47 @@
 part of '../ondevice_guard.dart';
 
+/// Builds a [GuardLimits] instance with core defaults for any omitted field.
+GuardLimits guardLimits({
+  int maxInputBytes = 262144,
+  int maxNormalizedBytes = 1048576,
+  int maxFindings = 4096,
+  int maxSnapshots = 8,
+  int maxRetainedBytes = 1048576,
+  int maxQueuedJobs = 4,
+  int deadlineMs = 1000,
+}) => GuardLimits(
+  maxInputBytes: maxInputBytes,
+  maxNormalizedBytes: maxNormalizedBytes,
+  maxFindings: maxFindings,
+  maxSnapshots: maxSnapshots,
+  maxRetainedBytes: maxRetainedBytes,
+  maxQueuedJobs: maxQueuedJobs,
+  deadlineMs: deadlineMs,
+);
+
+/// Convenience `copyWith` for Pigeon-generated [GuardLimits].
+extension GuardLimitsCopy on GuardLimits {
+  GuardLimits copyWith({
+    int? maxInputBytes,
+    int? maxNormalizedBytes,
+    int? maxFindings,
+    int? maxSnapshots,
+    int? maxRetainedBytes,
+    int? maxQueuedJobs,
+    int? deadlineMs,
+  }) => GuardLimits(
+    maxInputBytes: maxInputBytes ?? this.maxInputBytes,
+    maxNormalizedBytes: maxNormalizedBytes ?? this.maxNormalizedBytes,
+    maxFindings: maxFindings ?? this.maxFindings,
+    maxSnapshots: maxSnapshots ?? this.maxSnapshots,
+    maxRetainedBytes: maxRetainedBytes ?? this.maxRetainedBytes,
+    maxQueuedJobs: maxQueuedJobs ?? this.maxQueuedJobs,
+    deadlineMs: deadlineMs ?? this.deadlineMs,
+  );
+}
+
+GuardLimits? _cloneLimits(GuardLimits? limits) => limits?.copyWith();
+
 /// A rule is only a declaration. Rust validates it and makes every decision.
 final class GuardPackRule {
   GuardPackRule({
@@ -10,7 +52,7 @@ final class GuardPackRule {
     GuardUnavailable onUnavailable = GuardUnavailable.needsReview,
     List<String> allowlist = const [],
     String? pattern,
-  }) : _value = {
+  }) : _value = Map<String, Object>.unmodifiable({
          'id': id,
          'detector': detector,
          'onMatch': onMatch.name,
@@ -18,7 +60,7 @@ final class GuardPackRule {
          'onUnavailable': onUnavailable.name,
          'allowlist': List<String>.unmodifiable(allowlist),
          'pattern': ?pattern,
-       };
+       });
 
   GuardPackRule.customRegex({
     required String id,
@@ -34,6 +76,32 @@ final class GuardPackRule {
        );
 
   final Map<String, Object> _value;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuardPackRule &&
+          _value['id'] == other._value['id'] &&
+          _value['detector'] == other._value['detector'] &&
+          _value['onMatch'] == other._value['onMatch'] &&
+          _value['required'] == other._value['required'] &&
+          _value['onUnavailable'] == other._value['onUnavailable'] &&
+          _value['pattern'] == other._value['pattern'] &&
+          listEquals(
+            _value['allowlist'] as List<String>,
+            other._value['allowlist'] as List<String>,
+          );
+
+  @override
+  int get hashCode => Object.hash(
+    _value['id'],
+    _value['detector'],
+    _value['onMatch'],
+    _value['required'],
+    _value['onUnavailable'],
+    _value['pattern'],
+    Object.hashAll(_value['allowlist'] as List<String>),
+  );
 }
 
 /// Pinned official reference or a local data-only definition.
@@ -45,13 +113,28 @@ final class GuardPack {
     required int version,
     List<GuardPack> includes = const [],
     List<GuardPackRule> rules = const [],
-  }) : id = '$id@$version',
+  }) : id = '$id@v$version',
        _includes = List.unmodifiable(includes),
        _rules = List.unmodifiable(rules);
 
   final String id;
   final List<GuardPack> _includes;
   final List<GuardPackRule>? _rules;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuardPack &&
+          id == other.id &&
+          listEquals(_includes, other._includes) &&
+          listEquals(_rules, other._rules);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    Object.hashAll(_includes),
+    _rules == null ? null : Object.hashAll(_rules),
+  );
 }
 
 /// Immutable, composable v2 policy. Keep the document private.
@@ -71,9 +154,9 @@ final class GuardPlan {
     List<Map<String, String>>? overrides,
   }) : id = base.id,
        version = base.version,
-       _packs = packs ?? base._packs,
-       _excluded = exclude ?? base._excluded,
-       _changes = overrides ?? base._changes;
+       _packs = List.unmodifiable(packs ?? base._packs),
+       _excluded = List.unmodifiable(exclude ?? base._excluded),
+       _changes = List.unmodifiable(overrides ?? base._changes);
 
   final String id;
   final String version;
@@ -93,11 +176,11 @@ final class GuardPlan {
     this,
     overrides: [
       ..._changes,
-      {
+      Map<String, String>.unmodifiable({
         'detector': detector,
         if (onMatch != null) 'onMatch': onMatch.name,
         if (onUnavailable != null) 'onUnavailable': onUnavailable.name,
-      },
+      }),
     ],
   );
 
@@ -107,7 +190,10 @@ final class GuardPlan {
     void collect(GuardPack pack, int depth) {
       if (!visited.add(pack)) return;
       if (depth > 16 || visited.length > 256) {
-        throw PlatformException(code: 'ResourceLimit');
+        throw const GuardException(
+          GuardErrorCode.resourceLimit,
+          reason: 'policyPackCountQuota',
+        );
       }
       final rules = pack._rules;
       if (rules == null) return;
@@ -118,7 +204,10 @@ final class GuardPlan {
       };
       if (definitions.containsKey(pack.id) &&
           jsonEncode(definitions[pack.id]) != jsonEncode(definition)) {
-        throw PlatformException(code: 'InvalidPolicy');
+        throw const GuardException(
+          GuardErrorCode.invalidPolicy,
+          reason: 'duplicatePackDefinition',
+        );
       }
       definitions[pack.id] = definition;
       for (final dep in pack._includes) {
@@ -140,10 +229,43 @@ final class GuardPlan {
       'overrides': _changes,
     });
     if (value.length > 524288 || utf8.encode(value).length > 524288) {
-      throw PlatformException(code: 'ResourceLimit');
+      throw const GuardException(
+        GuardErrorCode.resourceLimit,
+        reason: 'policyDocumentTooLarge',
+      );
     }
     return value;
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! GuardPlan ||
+        id != other.id ||
+        version != other.version ||
+        !listEquals(_packs, other._packs) ||
+        !listEquals(_excluded, other._excluded) ||
+        _changes.length != other._changes.length) {
+      return false;
+    }
+    for (var i = 0; i < _changes.length; i++) {
+      if (!mapEquals(_changes[i], other._changes[i])) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    version,
+    Object.hashAll(_packs),
+    Object.hashAll(_excluded),
+    Object.hashAll(
+      _changes.map(
+        (m) => Object.hash(m['detector'], m['onMatch'], m['onUnavailable']),
+      ),
+    ),
+  );
 }
 
 abstract final class GuardPolicies {
@@ -155,6 +277,9 @@ abstract final class GuardPolicies {
 
 enum GuardTrigger { onSubmit, onBlur, live, manual, onBlurAndSubmit }
 
+/// Immutable, value-comparable policy configuration shared by [GuardService]
+/// and [GuardScope]. Contains no closures so inline construction in `build()`
+/// does not tear down and recreate the native engine.
 final class GuardConfig {
   GuardConfig({
     GuardPlan? defaultPolicy,
@@ -173,42 +298,309 @@ final class GuardConfig {
   final Duration debounce;
 
   GuardPlan _resolve(String? profile, List<GuardPack> add) {
-    var plan = profile == null ? defaultPolicy : profiles[profile];
-    if (plan == null) throw PlatformException(code: 'InvalidPolicy');
+    final plan = profile == null ? defaultPolicy : profiles[profile];
+    if (plan == null) {
+      throw const GuardException(
+        GuardErrorCode.invalidPolicy,
+        reason: 'unknownProfile',
+      );
+    }
     return add.fold<GuardPlan>(plan, (p, item) => p.include(item));
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuardConfig &&
+          defaultPolicy == other.defaultPolicy &&
+          trigger == other.trigger &&
+          debounce == other.debounce &&
+          mapEquals(profiles, other.profiles) &&
+          listEquals(mandatoryPacks, other.mandatoryPacks);
+
+  @override
+  int get hashCode => Object.hash(
+    defaultPolicy,
+    trigger,
+    debounce,
+    Object.hashAllUnordered(
+      profiles.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+    Object.hashAll(mandatoryPacks),
+  );
 }
 
-/// An immutable, local decision. Never log reports, findings or caller labels.
-final class GuardReport {
-  GuardReport._(Map<String, dynamic> json)
-    : status = GuardStatus.values.byName(json['status'] as String),
-      action = GuardAction.values.byName(json['action'] as String),
-      canSubmit = json['canSubmit'] == true,
-      evaluationId = json['evaluationId'] as String,
-      snapshotId = json['snapshotId'] as String,
-      findings = _rows(json['findings']),
-      coverage = _rows(json['coverage']),
-      packs = List<String>.unmodifiable(json['packs'] as List),
-      warnings = List<String>.unmodifiable(json['warnings'] as List);
+/// Typed candidate finding in a v2 [GuardReport].
+/// Policy/rule labels are private; `toString()` is strictly content-free.
+final class GuardPackFinding {
+  const GuardPackFinding({
+    required this.startUtf8,
+    required this.endUtf8,
+    required this.startUtf16,
+    required this.endUtf16,
+    required this.detector,
+    required this.ruleId,
+    required this.category,
+    required this.evidence,
+  });
 
-  static List<Map<String, Object?>> _rows(dynamic rows) => List.unmodifiable(
-    (rows as List).map((r) => Map<String, Object?>.unmodifiable(r as Map)),
+  factory GuardPackFinding._fromJson(Map<String, dynamic> row) =>
+      GuardPackFinding(
+        startUtf8: (row['startUtf8'] as num).toInt(),
+        endUtf8: (row['endUtf8'] as num).toInt(),
+        startUtf16: (row['startUtf16'] as num).toInt(),
+        endUtf16: (row['endUtf16'] as num).toInt(),
+        detector: row['detector'] as String,
+        ruleId: row['ruleId'] as String,
+        category: row['category'] as String,
+        evidence: row['evidence'] as String,
+      );
+
+  final int startUtf8;
+  final int endUtf8;
+  final int startUtf16;
+  final int endUtf16;
+  final String detector;
+  final String ruleId;
+  final String category;
+  final String evidence;
+
+  @override
+  String toString() =>
+      'GuardPackFinding(category: $category, evidence: $evidence)';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuardPackFinding &&
+          startUtf8 == other.startUtf8 &&
+          endUtf8 == other.endUtf8 &&
+          startUtf16 == other.startUtf16 &&
+          endUtf16 == other.endUtf16 &&
+          detector == other.detector &&
+          ruleId == other.ruleId &&
+          category == other.category &&
+          evidence == other.evidence;
+
+  @override
+  int get hashCode => Object.hash(
+    startUtf8,
+    endUtf8,
+    startUtf16,
+    endUtf16,
+    detector,
+    ruleId,
+    category,
+    evidence,
   );
+}
+
+/// Typed per-rule coverage row in a v2 [GuardReport].
+final class GuardPackCoverage {
+  const GuardPackCoverage({
+    required this.ruleId,
+    required this.detector,
+    required this.required,
+    required this.state,
+    required this.processedUtf8Bytes,
+    this.reason,
+  });
+
+  factory GuardPackCoverage._fromJson(Map<String, dynamic> row) =>
+      GuardPackCoverage(
+        ruleId: row['ruleId'] as String,
+        detector: row['detector'] as String,
+        required: row['required'] as bool,
+        state: GuardCoverageState.values.byName(row['state'] as String),
+        processedUtf8Bytes: (row['processedUtf8Bytes'] as num).toInt(),
+        reason: row['reason'] as String?,
+      );
+
+  final String ruleId;
+  final String detector;
+  final bool required;
+  final GuardCoverageState state;
+  final int processedUtf8Bytes;
+  final String? reason;
+
+  @override
+  String toString() =>
+      'GuardPackCoverage(state: ${state.name}, required: $required)';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuardPackCoverage &&
+          ruleId == other.ruleId &&
+          detector == other.detector &&
+          required == other.required &&
+          state == other.state &&
+          processedUtf8Bytes == other.processedUtf8Bytes &&
+          reason == other.reason;
+
+  @override
+  int get hashCode => Object.hash(
+    ruleId,
+    detector,
+    required,
+    state,
+    processedUtf8Bytes,
+    reason,
+  );
+}
+
+/// Local, content-free evaluation timing/outcome summary for in-process
+/// observability. Do not attach user/session IDs or ship per-event summaries
+/// to remote analytics backends.
+final class GuardEvaluationMetrics {
+  const GuardEvaluationMetrics({
+    required this.status,
+    required this.action,
+    required this.elapsedMicros,
+    required this.queueWaitMicros,
+    required this.findingCount,
+    required this.warningCount,
+  });
+
+  final GuardStatus status;
+  final GuardAction action;
+  final int elapsedMicros;
+  final int queueWaitMicros;
+  final int findingCount;
+  final int warningCount;
+
+  @override
+  String toString() =>
+      'GuardEvaluationMetrics(status: ${status.name}, action: ${action.name}, '
+      'elapsedMicros: $elapsedMicros, queueWaitMicros: $queueWaitMicros, '
+      'findingCount: $findingCount, warningCount: $warningCount)';
+}
+
+/// An immutable, local v2 decision. Never log raw reports, findings or caller labels.
+final class GuardReport {
+  GuardReport._({
+    required this.status,
+    required this.action,
+    required this.canSubmit,
+    required this.evaluationId,
+    required this.snapshotId,
+    required this.policyId,
+    required this.policyVersion,
+    required this.packs,
+    required this.findings,
+    required this.coverage,
+    required this.warnings,
+    required this.elapsedMicros,
+    required this.queueWaitMicros,
+  });
+
+  @internal
+  factory GuardReport.internalFake({
+    required String evaluationId,
+    required String snapshotId,
+    required String policyId,
+    required String policyVersion,
+    required GuardStatus status,
+    required GuardAction action,
+    required bool canSubmit,
+    required List<String> packs,
+    required List<GuardPackFinding> findings,
+    required List<GuardPackCoverage> coverage,
+    required List<String> warnings,
+    required int elapsedMicros,
+    required int queueWaitMicros,
+  }) {
+    if (kReleaseMode) {
+      throw UnsupportedError(
+        'GuardReport.internalFake is disabled in release.',
+      );
+    }
+    return GuardReport._(
+      status: status,
+      action: action,
+      canSubmit: canSubmit,
+      evaluationId: evaluationId,
+      snapshotId: snapshotId,
+      policyId: policyId,
+      policyVersion: policyVersion,
+      packs: List<String>.unmodifiable(packs),
+      findings: List<GuardPackFinding>.unmodifiable(findings),
+      coverage: List<GuardPackCoverage>.unmodifiable(coverage),
+      warnings: List<String>.unmodifiable(warnings),
+      elapsedMicros: elapsedMicros,
+      queueWaitMicros: queueWaitMicros,
+    );
+  }
+
   final GuardStatus status;
   final GuardAction action;
   final String evaluationId;
   final String snapshotId;
+  final String policyId;
+  final String policyVersion;
   final bool canSubmit;
   final List<String> packs;
   final List<String> warnings;
-  final List<Map<String, Object?>> findings;
-  final List<Map<String, Object?>> coverage;
+  final List<GuardPackFinding> findings;
+  final List<GuardPackCoverage> coverage;
+  final int elapsedMicros;
+  final int queueWaitMicros;
+
+  /// Fixed SDK categories matched in this report (content-free, no caller rule IDs).
+  Set<String> get matchedCategories =>
+      Set<String>.unmodifiable({for (final f in findings) f.category});
+
+  GuardEvaluationMetrics _metrics() => GuardEvaluationMetrics(
+    status: status,
+    action: action,
+    elapsedMicros: elapsedMicros,
+    queueWaitMicros: queueWaitMicros,
+    findingCount: findings.length,
+    warningCount: warnings.length,
+  );
+
+  @override
+  String toString() =>
+      'GuardReport(status: ${status.name}, action: ${action.name}, '
+      'canSubmit: $canSubmit, findings: ${findings.length})';
 
   static GuardReport _decode(String wire, String job, String snapshot) {
     try {
       final data = jsonDecode(wire) as Map<String, dynamic>;
-      final r = GuardReport._(data);
+      final status = GuardStatus.values.byName(data['status'] as String);
+      final action = GuardAction.values.byName(data['action'] as String);
+      final canSubmit = data['canSubmit'] == true;
+      final findings = List<GuardPackFinding>.unmodifiable(
+        (data['findings'] as List).map(
+          (row) => GuardPackFinding._fromJson(row as Map<String, dynamic>),
+        ),
+      );
+      final coverage = List<GuardPackCoverage>.unmodifiable(
+        (data['coverage'] as List).map(
+          (row) => GuardPackCoverage._fromJson(row as Map<String, dynamic>),
+        ),
+      );
+      final warnings = List<String>.unmodifiable(
+        (data['warnings'] as List).cast<String>(),
+      );
+      final packs = List<String>.unmodifiable(
+        (data['packs'] as List).cast<String>(),
+      );
+      final r = GuardReport._(
+        status: status,
+        action: action,
+        canSubmit: canSubmit,
+        evaluationId: data['evaluationId'] as String,
+        snapshotId: data['snapshotId'] as String,
+        policyId: (data['policyId'] as String?) ?? '',
+        policyVersion: (data['policyVersion'] as String?) ?? '',
+        packs: packs,
+        findings: findings,
+        coverage: coverage,
+        warnings: warnings,
+        elapsedMicros: ((data['elapsedMicros'] as num?) ?? 0).toInt(),
+        queueWaitMicros: ((data['queueWaitMicros'] as num?) ?? 0).toInt(),
+      );
       if (data['schemaVersion'] == 2 &&
           r.evaluationId == job &&
           r.snapshotId == snapshot &&
@@ -218,12 +610,43 @@ final class GuardReport {
                   r.warnings.isEmpty &&
                   r.findings.isEmpty &&
                   r.coverage.isNotEmpty &&
-                  r.coverage.every((row) => row['state'] == 'completed')))) {
+                  r.coverage.every(
+                    (row) => row.state == GuardCoverageState.completed,
+                  )))) {
         return r;
       }
     } catch (_) {
       /* Discard all untrusted payload details. */
     }
-    throw PlatformException(code: 'InvalidReference');
+    throw const GuardException(GuardErrorCode.invalidReference);
   }
+}
+
+/// Outcome of a managed v2 redaction call.
+/// [redactedText] is guaranteed non-null strictly when
+/// `report.status == GuardStatus.complete && report.action == GuardAction.redact`.
+final class GuardRedactionResult {
+  GuardRedactionResult._({required this.report, required this.redactedText}) {
+    final shouldHaveArtifact =
+        report.status == GuardStatus.complete &&
+        report.action == GuardAction.redact;
+    if ((redactedText != null) != shouldHaveArtifact) {
+      throw const GuardException(GuardErrorCode.invalidReference);
+    }
+  }
+
+  /// Creates a validated result; rejects inconsistent artifact presence.
+  factory GuardRedactionResult.validated({
+    required GuardReport report,
+    required String? redactedText,
+  }) => GuardRedactionResult._(report: report, redactedText: redactedText);
+
+  final GuardReport report;
+  final String? redactedText;
+
+  @override
+  String toString() =>
+      'GuardRedactionResult(status: ${report.status.name}, '
+      'action: ${report.action.name}, '
+      'hasRedactedText: ${redactedText != null})';
 }

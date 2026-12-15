@@ -27,7 +27,7 @@ distinct ways:
      to 1 ASCII byte. Padding a card with zero-width spaces or 4-byte NFKC digits
      defeats any fixed raw-byte window. Furthermore, 10 built-in/official pack
      detectors contain unbounded whitespace or segment quantifiers (`\s*`, `[ \t]*`,
-     `jwt@1`, `databasePassword@1`, `authorization@1`, `labeledSecret@1`).
+     `jwt@v1`, `databasePassword@v1`, `authorization@v1`, `labeledSecret@v1`).
    - *Slow:* Unconditionally holding `max_r H(r)` (256–1,060+ bytes ≈ 65–250 tokens)
      on clean prose introduces 3–8+ seconds of blank Time-To-First-Token (TTFT) on
      mobile LLMs, degenerating into full-response buffering on short answers.
@@ -112,7 +112,7 @@ Every rule $r$ in an `ExecutionPlan` is statically classified at plan-compilatio
 
 1. **Class 1 — Finite-Width Rules (Auto-Derived):**
    - For `InputView::Original` finite patterns (`Pattern`, `Credential` with finite
-     length, e.g. `githubPat@1`, `pypiToken@1` = 533B): exact upper bound is derived
+     length, e.g. `githubPat@v1`, `pypiToken@v1` = 533B): exact upper bound is derived
      automatically via `regex_syntax::hir::Properties::maximum_len() + boundary_margin`
      (using the already-locked `regex-syntax` crate).
    - For `InputView::Identifier` fixed-structure rules (`Card` = 38, `Iban`/`IbanExtended`
@@ -123,15 +123,15 @@ Every rule $r$ in an `ExecutionPlan` is statically classified at plan-compilatio
    or open delimiters belongs here:
    - `PrivateKey`: triggers on any trailing prefix of `-----BEGIN `; holds up to
      64 KiB body cap until matching `-----END ...-----` or `Final`.
-   - `Assignment` (`labeledSecret@1`): triggers on known assignment label token
+   - `Assignment` (`labeledSecret@v1`): triggers on known assignment label token
      (`password`, `api_key`, etc.) across `[ \t]*`; holds until newline, closing quote,
      or 4,096B candidate cap.
-   - Whitespace-prefixed & multi-segment rules: `usSsn@1` (`SSN` / `SOCIAL`),
-     `canadaSin@1` (`SIN`), `usRoutingNumber@1` (`ABA` / `ROUTING`),
-     `cloudflareToken@1`, `datadogKey@1`, `authorization@1` (`authorization:` /
-     `bearer` / `basic` up to 1,060B+whitespace), `databasePassword@1` (supported URI
-     schemes `postgres://`..`redis://` until `@`/whitespace), `jwt@1` (`eyJ` until
-     non-base64url/dot delimiter), and `emailAddress@1` (active local-part/domain token
+   - Whitespace-prefixed & multi-segment rules: `usSsn@v1` (`SSN` / `SOCIAL`),
+     `canadaSin@v1` (`SIN`), `usRoutingNumber@v1` (`ABA` / `ROUTING`),
+     `cloudflareToken@v1`, `datadogKey@v1`, `authorization@v1` (`authorization:` /
+     `bearer` / `basic` up to 1,060B+whitespace), `databasePassword@v1` (supported URI
+     schemes `postgres://`..`redis://` until `@`/whitespace), `jwt@v1` (`eyJ` until
+     non-base64url/dot delimiter), and `emailAddress@v1` (active local-part/domain token
      up to 262B + boundary check).
    - All latches are bounded by `StreamConfig::max_holdback_bytes` (default `8_192`B,
      or `72_768`B when `PrivateKey` is in the plan). Exceeding the latch cap fails

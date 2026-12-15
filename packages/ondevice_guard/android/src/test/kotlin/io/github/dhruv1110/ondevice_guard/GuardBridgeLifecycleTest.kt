@@ -122,10 +122,13 @@ class GuardBridgeLifecycleTest {
     }
 
     @Test fun partialCreationFailureDisposesTheEngineAndPreservesItsCode() = runBlocking {
-        val engine = FakeEngine(capabilityFailure = GuardException.InvalidConfiguration())
+        val engine = FakeEngine(
+            capabilityFailure = GuardException.InvalidConfiguration("deadlineMsOutOfRange"),
+        )
         val bridge = GuardBridge({ engine }, { true })
         val error = assertFailsWith<FlutterError> { bridge.createEngine(null, false) }
         assertEquals("InvalidConfiguration", error.code)
+        assertEquals("deadlineMsOutOfRange", error.details)
         assertEquals(1, engine.shutdowns.get())
         assertEquals(1, engine.destructions.get())
         bridge.detach().join()

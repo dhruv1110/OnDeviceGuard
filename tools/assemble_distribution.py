@@ -38,6 +38,7 @@ def assemble(
         *PUBLIC_DOCS,
         "generated/OnDeviceGuard.swift",
         "generated/TextAccess.swift",
+        "generated/PackAccess.swift",
         "generated/PackIds.swift",
         "generated/NoticeAccess.swift",
         "generated/PrivacyInfo.xcprivacy",
