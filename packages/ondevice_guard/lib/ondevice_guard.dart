@@ -7,7 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart'
     show PlatformException, TextInputFormatter, rootBundle;
-import 'package:meta/meta.dart' show visibleForTesting;
+import 'package:meta/meta.dart' show internal;
 import 'src/guard.g.dart';
 export 'src/guard.g.dart'
     show

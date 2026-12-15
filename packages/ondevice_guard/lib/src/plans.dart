@@ -59,7 +59,7 @@ final class GuardPackRule {
          'required': requiredCoverage,
          'onUnavailable': onUnavailable.name,
          'allowlist': List<String>.unmodifiable(allowlist),
-         if (pattern != null) 'pattern': pattern,
+         'pattern': ?pattern,
        });
 
   GuardPackRule.customRegex({
@@ -494,7 +494,7 @@ final class GuardReport {
     required this.queueWaitMicros,
   });
 
-  @visibleForTesting
+  @internal
   factory GuardReport.internalFake({
     required String evaluationId,
     required String snapshotId,

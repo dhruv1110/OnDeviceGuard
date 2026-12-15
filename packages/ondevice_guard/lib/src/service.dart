@@ -259,7 +259,7 @@ final class GuardService {
     );
   }
 
-  @visibleForTesting
+  @internal
   factory GuardService.internalFake({
     required GuardConfig config,
     GuardLimits? limits,

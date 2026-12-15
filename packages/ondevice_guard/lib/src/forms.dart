@@ -47,6 +47,7 @@ final class GuardMessages {
   final String initFailureError;
   final String failureError;
   final String missingFieldsError;
+  final String prepareError;
   final String editingError;
   final String reviewClean;
   final String reviewIncomplete;
@@ -110,7 +111,8 @@ class GuardScope extends StatefulWidget {
     required this.child,
   }) : _testingService = null;
 
-  const GuardScope._({
+  const GuardScope._(
+    this._testingService, {
     super.key,
     required this.config,
     required this.limits,
@@ -119,9 +121,8 @@ class GuardScope extends StatefulWidget {
     required this.messagesBuilder,
     required this.onEvaluation,
     required this.onInitError,
-    required GuardService? testingService,
     required this.child,
-  }) : _testingService = testingService;
+  });
 
   /// Injects a test [GuardService] (from `package:ondevice_guard/testing.dart`).
   /// Derives [config] directly from [service] so policies cannot diverge.
@@ -141,6 +142,7 @@ class GuardScope extends StatefulWidget {
       );
     }
     return GuardScope._(
+      service,
       key: key,
       config: service.config,
       limits: null,
@@ -149,7 +151,6 @@ class GuardScope extends StatefulWidget {
       messagesBuilder: messagesBuilder,
       onEvaluation: onEvaluation,
       onInitError: null,
-      testingService: service,
       child: child,
     );
   }
@@ -243,8 +244,10 @@ class _GuardScopeState extends State<GuardScope> {
   void didUpdateWidget(GuardScope oldWidget) {
     super.didUpdateWidget(oldWidget);
     final nextLimits = _cloneLimits(widget.limits);
-    final testingChanged =
-        !identical(oldWidget._testingService, widget._testingService);
+    final testingChanged = !identical(
+      oldWidget._testingService,
+      widget._testingService,
+    );
     final engineInputsChanged =
         testingChanged ||
         oldWidget.config != widget.config ||
@@ -440,7 +443,7 @@ class _GuardFormState extends State<GuardForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Flexible(fit: FlexFit.loose, child: body),
-              if (errorWidget != null) errorWidget,
+              ?errorWidget,
             ],
           );
         },
@@ -803,9 +806,11 @@ final class GuardFormController {
 
   void _announceError(String summary) {
     if (_disposed || !_state.mounted) return;
+    final view = View.maybeOf(_state.context);
+    if (view == null) return;
     final direction =
         Directionality.maybeOf(_state.context) ?? TextDirection.ltr;
-    unawaited(SemanticsService.announce(summary, direction));
+    unawaited(SemanticsService.sendAnnouncement(view, summary, direction));
   }
 
   void _focusAndScroll(_Entry entry) {
@@ -1010,12 +1015,7 @@ extension GuardInput on Widget {
           _ => null,
         };
     final resolvedFocus =
-        focusNode ??
-        switch (input) {
-          TextField() => input.focusNode,
-          TextFormField() => input.focusNode,
-          _ => null,
-        };
+        focusNode ?? (input is TextField ? input.focusNode : null);
     if ((input is TextField && input.controller != value) ||
         (input is TextFormField && input.controller != value)) {
       throw FlutterError('Use the controller attached to the decorated field.');
