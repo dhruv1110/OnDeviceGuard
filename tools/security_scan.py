@@ -11,7 +11,19 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+MAX_RESPONSE = 16 * 1024 * 1024
+
+
+class _HttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise ValueError("Unsafe OSV redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def request(url, payload=None):
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError("HTTPS is required for OSV queries")
     data = None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(
         url,
@@ -21,8 +33,14 @@ def request(url, payload=None):
             "User-Agent": "OnDeviceGuard-dependency-audit",
         },
     )
-    with urllib.request.urlopen(req, timeout=60) as response:
-        return json.load(response)
+    opener = urllib.request.build_opener(_HttpsRedirect())
+    with opener.open(req, timeout=60) as response:
+        if urllib.parse.urlsplit(response.geturl()).scheme != "https":
+            raise ValueError("Unsafe OSV redirect")
+        raw = response.read(MAX_RESPONSE + 1)
+        if len(raw) > MAX_RESPONSE:
+            raise ValueError("OSV response exceeded its bound")
+        return json.loads(raw)
 
 
 def disposition(advisory, component, policy, today):

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import subprocess
@@ -14,7 +15,9 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+from release_common import ROOT, sha256, source_fingerprint
+from release_validation import require
+
 TARGETS = [
     "aarch64-apple-ios",
     "aarch64-apple-ios-sim",
@@ -23,7 +26,21 @@ TARGETS = [
     "x86_64-linux-android",
 ]
 OUT = ROOT / "artifacts/compliance"
+MANIFEST = ROOT / "artifacts/compliance-manifest.json"
 PINS = ROOT / "third_party/upstream-notices.json"
+APPROVED_HOSTS = {
+    "repo.maven.apache.org",
+    "raw.githubusercontent.com",
+    "downloads.gradle.org",
+}
+
+
+class _ApprovedRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlsplit(newurl)
+        if parsed.scheme != "https" or parsed.hostname not in APPROVED_HOSTS:
+            raise ValueError("Unapproved notice/provenance redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def sha(data: bytes) -> str:
@@ -89,11 +106,7 @@ class Collector:
 
     def fetch(self, url):
         parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme != "https" or parsed.hostname not in {
-            "repo.maven.apache.org",
-            "raw.githubusercontent.com",
-            "downloads.gradle.org",
-        }:
+        if parsed.scheme != "https" or parsed.hostname not in APPROVED_HOSTS:
             raise ValueError("Unapproved notice/provenance endpoint")
         cache = ROOT / ".tools/compliance-downloads" / sha(url.encode())
         if cache.exists():
@@ -102,7 +115,11 @@ class Collector:
             request = urllib.request.Request(
                 url, headers={"User-Agent": "OnDeviceGuard-license-audit"}
             )
-            with urllib.request.urlopen(request, timeout=40) as response:
+            opener = urllib.request.build_opener(_ApprovedRedirect())
+            with opener.open(request, timeout=40) as response:
+                final = urllib.parse.urlsplit(response.geturl())
+                if final.scheme != "https" or final.hostname not in APPROVED_HOSTS:
+                    raise ValueError("Unapproved notice/provenance redirect")
                 data = response.read(16_777_217)
             if len(data) > 16_777_216:
                 raise ValueError("Notice download exceeded its bound")
@@ -310,15 +327,19 @@ class Collector:
             compositeLicenseNotices=True,
             additionalTerms="Conservative producer/support notice set; not a declaration that toolchain executables are distributed in the SDK",
         )
-        for name in [
-            "NOTICE",
-            "NOTICE.toolchain",
-            "toolchains/llvm/prebuilt/darwin-x86_64/sysroot/NOTICE",
+        prebuilt = "darwin-x86_64" if platform.system() == "Darwin" else "linux-x86_64"
+        for source_name, notice_name in [
+            ("NOTICE", "NOTICE"),
+            ("NOTICE.toolchain", "NOTICE.toolchain"),
+            (
+                f"toolchains/llvm/prebuilt/{prebuilt}/sysroot/NOTICE",
+                "toolchains__llvm__sysroot__NOTICE",
+            ),
         ]:
             self.notice(
                 component,
-                name.replace("/", "__"),
-                (ndk / name).read_bytes(),
+                notice_name,
+                (ndk / source_name).read_bytes(),
                 "pinned Android NDK installation",
             )
 
@@ -414,11 +435,10 @@ class Collector:
                     name,
                     version,
                 ):
-                    component.setdefault("hashes", []).append(
-                        dict(
-                            alg="SHA-256", content=sha(pathlib.Path(artifact["file"]).read_bytes())
-                        )
+                    digest = artifact.get("sha256") or sha(
+                        pathlib.Path(artifact["file"]).read_bytes()
                     )
+                    component.setdefault("hashes", []).append(dict(alg="SHA-256", content=digest))
 
     def pub(self):
         graph = read_json(ROOT / "artifacts/pub-dependencies.json")
@@ -593,28 +613,98 @@ class Collector:
         self.output.rename(OUT)
         if self.record_pins:
             PINS.write_text(json.dumps(dict(sorted(self.pins.items())), indent=2) + "\n")
-        # Staged SDK resources are generated from the checked, complete bundle.
-        notices = OUT / "THIRD_PARTY_NOTICES.txt"
-        for relative in [
-            "generated/ThirdPartyNotices.txt",
-            "packages/ondevice_guard/THIRD_PARTY_NOTICES.txt",
-            "packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt",
-        ]:
-            target = ROOT / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(notices, target)
-        pub_bundle = ROOT / "packages/ondevice_guard/ThirdParty"
-        if pub_bundle.exists():
-            shutil.rmtree(pub_bundle)
-        shutil.copytree(OUT, pub_bundle)
+        stage_compliance_outputs(OUT)
         print(
             f"Collected {len(components)} components, {sum(c['runtime'] for c in components)} runtime/host dependencies; missing notice coverage: 0."
         )
 
 
-def collect(record_pins=False):
+def stage_compliance_outputs(folder=OUT, *, root=ROOT):
+    """Copy verified compliance notices into staged SDK resource paths."""
+    notices = folder / "THIRD_PARTY_NOTICES.txt"
+    require(notices.is_file() and not notices.is_symlink(), "Missing compliance notices")
+    for relative in [
+        "generated/ThirdPartyNotices.txt",
+        "packages/ondevice_guard/THIRD_PARTY_NOTICES.txt",
+        "packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/ThirdPartyNotices.txt",
+    ]:
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(notices, target)
+    pub_bundle = root / "packages/ondevice_guard/ThirdParty"
+    if pub_bundle.exists():
+        shutil.rmtree(pub_bundle)
+    shutil.copytree(folder, pub_bundle)
+
+
+def write_compliance_manifest(folder=OUT, destination=MANIFEST, *, root=ROOT):
+    """Record a cross-job integrity manifest outside artifacts/compliance/."""
+    require(folder.is_dir() and not folder.is_symlink(), "Missing compliance directory")
+    files = {}
+    for path in sorted(folder.rglob("*")):
+        require(not path.is_symlink(), "Compliance bundle cannot contain symlinks")
+        if path.is_file():
+            files[path.relative_to(folder).as_posix()] = sha256(path)
+    require("inventory.json" in files and "THIRD_PARTY_NOTICES.txt" in files, "Incomplete bundle")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    manifest = dict(
+        schemaVersion=1,
+        sourceCommit=commit,
+        sourceTreeFingerprint=source_fingerprint(root, include_inventory=False),
+        lockSha256=sha256(root / "Cargo.lock"),
+        inventorySha256=files["inventory.json"],
+        runId=os.environ.get("GITHUB_RUN_ID"),
+        runAttempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+        files=files,
+    )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest
+
+
+def verify_compliance_manifest(
+    folder=OUT, manifest_path=MANIFEST, *, root=ROOT, check_attempt=True, stage=True
+):
+    """Verify downloaded compliance outputs match this exact commit, tree, and CI attempt."""
+    require(
+        manifest_path.is_file() and not manifest_path.is_symlink(),
+        "Missing compliance manifest",
+    )
+    require(folder.is_dir() and not folder.is_symlink(), "Missing compliance directory")
+    manifest = read_json(manifest_path)
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    require(manifest.get("sourceCommit") == commit, "Compliance manifest commit mismatch")
+    require(
+        manifest.get("sourceTreeFingerprint") == source_fingerprint(root, include_inventory=False),
+        "Compliance manifest source tree mismatch",
+    )
+    require(manifest.get("lockSha256") == sha256(root / "Cargo.lock"), "Stale Cargo.lock")
+    if check_attempt and os.environ.get("GITHUB_RUN_ID"):
+        require(
+            str(manifest.get("runId")) == str(os.environ.get("GITHUB_RUN_ID"))
+            and str(manifest.get("runAttempt")) == str(os.environ.get("GITHUB_RUN_ATTEMPT")),
+            "Compliance bundle belongs to a different CI run or attempt",
+        )
+    actual = {}
+    for path in sorted(folder.rglob("*")):
+        require(not path.is_symlink(), "Compliance bundle cannot contain symlinks")
+        if path.is_file():
+            actual[path.relative_to(folder).as_posix()] = sha256(path)
+    require(actual == manifest.get("files"), "Compliance bundle file digests differ")
+    require(
+        actual.get("inventory.json") == manifest.get("inventorySha256"),
+        "Compliance inventory digest mismatch",
+    )
+    if stage:
+        stage_compliance_outputs(folder, root=root)
+    return manifest
+
+
+def collect(record_pins=False, *, write_manifest=False):
     collector = Collector(record_pins)
     collector.cargo()
     collector.maven()
     collector.pub()
     collector.finish()
+    if write_manifest:
+        write_compliance_manifest()

@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 
 from cd_common import command, write_json
+from check_native import check_native
 from ios_integration import cleanup_simulator, simulator_configuration
 from publish_release import WORK, published
 from release_common import ROOT, sha256
@@ -111,9 +112,8 @@ fn main() { block_on(async {
         )
 
 
-def flutter(version, manifest, *, root=ROOT, output=None):
+def _stage_flutter_consumer(version, destination, *, root=ROOT):
     source = root / "packages/ondevice_guard/example"
-    destination = root / ".local/published-flutter-consumer"
     require(not destination.exists(), "Consumer workspace already exists")
     files = (
         command(["git", "ls-files", "-z", "--", "packages/ondevice_guard/example"], cwd=root)
@@ -140,6 +140,12 @@ def flutter(version, manifest, *, root=ROOT, output=None):
     spec.write_text(text)
     environment = {k: v for k, v in os.environ.items() if k != "ONDEVICE_GUARD_MAVEN_REPOSITORY"}
     command(["flutter", "pub", "get"], cwd=destination, env=environment, timeout=600)
+    return environment
+
+
+def flutter_android(version, manifest, *, root=ROOT, output=None):
+    destination = root / ".local/published-flutter-android-consumer"
+    environment = _stage_flutter_consumer(version, destination, root=root)
     command(
         ["flutter", "build", "apk", "--release", "--target-platform", "android-arm64,android-x64"],
         cwd=destination,
@@ -147,6 +153,7 @@ def flutter(version, manifest, *, root=ROOT, output=None):
         timeout=1200,
     )
     apk = destination / "build/app/outputs/flutter-apk/app-release.apk"
+    require(check_native(apk)["passed"], "Published consumer APK failed ABI/alignment checks")
     output = output or root / "artifacts/consumer"
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(apk, output / "app-release.apk")
@@ -161,6 +168,11 @@ def flutter(version, manifest, *, root=ROOT, output=None):
             publicationRunAttempt=os.environ["GITHUB_RUN_ATTEMPT"],
         ),
     )
+
+
+def flutter_ios(version, *, root=ROOT):
+    destination = root / ".local/published-flutter-ios-consumer"
+    environment = _stage_flutter_consumer(version, destination, root=root)
     device = None
     try:
         runtimes = json.loads(command(["xcrun", "simctl", "list", "runtimes", "--json"]))[
@@ -214,16 +226,25 @@ def verify_android_input(*, root=ROOT, folder=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--mode",
+        choices=["all", "apple", "rust-android", "android-input"],
+        default="all",
+    )
     parser.add_argument("--android-input", action="store_true")
     args = parser.parse_args()
-    if args.android_input:
+    mode = "android-input" if args.android_input else args.mode
+    if mode == "android-input":
         verify_android_input()
         raise SystemExit(0)
     WORK.mkdir(parents=True, exist_ok=True)
-    _, manifest = published()
-    swift(manifest["version"])
-    rust(manifest["version"])
-    flutter(manifest["version"], manifest)
-    print(
-        "Fresh SwiftPM, crates.io and Flutter/pub.dev consumers passed; Android APK resolves Maven Central."
-    )
+    (ROOT / ".local").mkdir(exist_ok=True)
+    _, manifest, _ = published()
+    if mode in {"all", "apple"}:
+        swift(manifest["version"])
+        flutter_ios(manifest["version"])
+        print("Fresh SwiftPM and Flutter/pub.dev iOS consumers passed.")
+    if mode in {"all", "rust-android"}:
+        rust(manifest["version"])
+        flutter_android(manifest["version"], manifest)
+        print("Fresh crates.io consumer and Maven Central Android APK build passed.")

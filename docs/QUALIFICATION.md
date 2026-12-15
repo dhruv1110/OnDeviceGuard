@@ -6,17 +6,24 @@ result does not establish physical-device behavior or real-world detection accur
 
 ## Hosted checks
 
-Pushes and pull requests run Rust/Python and mocked Flutter source checks. Pushes to
-`main` also run full SDK qualification. Manually running **SDK validation** from GitHub
-Actions runs the same additional lanes:
+Pushes to `main` (when non-documentation paths change), pull requests modifying CI/release
+tooling, and manual runs of **SDK validation** execute the full parallel hosted qualification
+lanes:
 
-- `native`: pinned producer builds, licenses/advisories, Swift/JVM consumers, the actual
-  Flutter iOS simulator corpus, minified Android packaging and bridge unit tests.
-- `android-runtime`: consumes the attested Maven artifacts from `native`, builds the
-  release example, boots the official Android API 36 16 KB x86_64 image and exercises
-  redaction through the actual Flutter/Kotlin/JNA/Rust path.
+- `compliance`: pinned Linux UniFFI generation, JVM consumer tests, cross-ecosystem license
+  inventory (`third_party.py --write-manifest`), OSV and RustSec advisory audits.
+- `apple`: Apple-only `macos-15` build, Swift consumer tests, core privacy probe, iOS
+  simulator integration corpus, and standalone iOS host privacy observation.
+- `android-build`: Linux NDK Android builds, Maven staging, single candidate release APK
+  built from the staged Central bundle, ABI/16 KB alignment checks, and bridge unit tests.
+- `android-runtime`: verifies the attested candidate APK, boots the official Android API 36
+  16 KB x86_64 emulator, and runs the release example redaction smoke + UID-scoped network
+  observation in one firewalled pass.
 - `core-sanitizers`: AddressSanitizer and ThreadSanitizer core contracts, including an
   instrumented standard library and deliberate-fault positive controls.
+- `assemble`: verifies cross-platform artifacts, runs outside-Git `flutter pub publish --dry-run`,
+  packages `ondevice-guard-core.crate`, and exports `sdk-local-distributions` and
+  `sdk-native-qualification`.
 
 The diagnostic compiler is `nightly-2026-12-04`; SDK production stays on Rust 1.100.1.
 Flutter stays at 3.44.6 with a reviewed tool-only backport of

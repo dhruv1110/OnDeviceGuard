@@ -258,17 +258,39 @@ def online_status():
         return dict(passed=False, enabled=None, reason=failed_reason(error))
 
 
-def verify_pgp(folder, public_key):
+def verify_pgp(folder, public_key, *, expected_fingerprint=None):
     executable = shutil.which("gpg")
     if not executable or not public_key:
         return False
+    policy_path = ROOT / "release/policy.json"
+    fingerprint = expected_fingerprint
+    if not fingerprint and policy_path.is_file():
+        fingerprint = read_json(policy_path).get("signingFingerprint")
     with tempfile.TemporaryDirectory(dir=ROOT / ".local/security") as home:
+        pathlib.Path(home).chmod(0o700)
         imported = subprocess.run(
             [executable, "--batch", "--homedir", home, "--import", str(public_key)],
             capture_output=True,
         )
         if imported.returncode:
             return False
+        listed = subprocess.run(
+            [executable, "--batch", "--homedir", home, "--with-colons", "--list-keys"],
+            capture_output=True,
+            text=True,
+        )
+        if listed.returncode:
+            return False
+        fingerprints = [
+            line.split(":")[9]
+            for line in listed.stdout.splitlines()
+            if line.startswith("fpr:") and len(line.split(":")) > 9
+        ]
+        if not fingerprints:
+            return False
+        if fingerprint and fingerprint not in fingerprints:
+            return False
+        pinned = fingerprint or fingerprints[0]
         files = [
             p
             for p in folder.iterdir()
@@ -286,13 +308,36 @@ def verify_pgp(folder, public_key):
                     "--homedir",
                     home,
                     "--no-auto-key-retrieve",
+                    "--status-fd",
+                    "1",
                     "--verify",
                     str(path.with_name(path.name + ".asc")),
                     str(path),
                 ],
                 capture_output=True,
+                text=True,
             )
             if result.returncode:
+                return False
+            status = result.stdout
+            if any(
+                f"[GNUPG:] {flag} " in status
+                for flag in (
+                    "EXPKEYSIG",
+                    "REVKEYSIG",
+                    "BADSIG",
+                    "ERRSIG",
+                    "KEYEXPIRED",
+                    "SIGEXPIRED",
+                )
+            ):
+                return False
+            valid = [
+                line.split()
+                for line in status.splitlines()
+                if line.startswith("[GNUPG:] VALIDSIG ")
+            ]
+            if len(valid) != 1 or pinned not in (valid[0][2], valid[0][-1]):
                 return False
     return True
 
@@ -333,6 +378,20 @@ def update_swift_checksum(binary, *, check_only=False):
         require(updated == original, "Built Apple checksum differs from the committed candidate")
     elif updated != original:
         manifest.write_text(updated)
+
+
+def check_apple_checksum():
+    """Build the deterministic Apple binary ZIP and verify Package.swift matches it."""
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    with tempfile.TemporaryDirectory(prefix="ondeviceguard-apple-check-") as temporary:
+        stage = pathlib.Path(temporary) / "stage"
+        shutil.copytree(
+            ROOT / "artifacts/apple/OnDeviceGuardFFI.xcframework",
+            stage / "OnDeviceGuardFFI.xcframework",
+        )
+        binary = archive_zip(stage, pathlib.Path(temporary) / f"OnDeviceGuardFFI-{version}.zip")
+    update_swift_checksum(binary, check_only=True)
+    return binary
 
 
 def prepare(
@@ -451,7 +510,30 @@ if __name__ == "__main__":
         type=pathlib.Path,
         help="Public verification key only; never a signing secret",
     )
+    parser.add_argument(
+        "--check-apple-only",
+        action="store_true",
+        help="Verify the built Apple XCFramework matches Package.swift releaseChecksum and exit",
+    )
+    parser.add_argument(
+        "--maven-bundle-only",
+        action="store_true",
+        help="Validate staged Maven outputs and build the unsigned Central ZIP only",
+    )
     args = parser.parse_args()
+    if args.check_apple_only:
+        binary = check_apple_checksum()
+        print(f"Apple checksum verified: {binary['sha256']}")
+        raise SystemExit(0)
+    if args.maven_bundle_only:
+        cargo_toml = tomllib.loads((ROOT / "Cargo.toml").read_text())
+        version = cargo_toml["workspace"]["package"]["version"]
+        validate_compliance()
+        output = ROOT / "artifacts/distribution"
+        output.mkdir(parents=True, exist_ok=True)
+        bundle, _ = maven_bundle(output, version)
+        print(json.dumps(bundle, indent=2))
+        raise SystemExit(0)
     raise SystemExit(
         0
         if prepare(

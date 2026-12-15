@@ -26,8 +26,9 @@ tasks.register("exportRuntimeInventory") {
         }.sortedBy { "${it["group"]}:${it["name"]}" }
         val artifacts = configuration.resolvedConfiguration.resolvedArtifacts.map { artifact ->
             val id = artifact.moduleVersion.id
-            mapOf("group" to id.group, "name" to id.name, "version" to id.version, "file" to artifact.file.absolutePath)
-        }
+            val digest = MessageDigest.getInstance("SHA-256").digest(artifact.file.readBytes()).joinToString("") { "%02x".format(it) }
+            mapOf("group" to id.group, "name" to id.name, "version" to id.version, "fileName" to artifact.file.name, "sha256" to digest)
+        }.sortedBy { "${it["group"]}:${it["name"]}:${it["version"]}:${it["fileName"]}:${it["sha256"]}" }
         val file = destination.get().asFile
         file.parentFile.mkdirs()
         val inputFiles=listOf(rootProject.file("build.gradle.kts"),rootProject.file("settings.gradle.kts"),rootProject.file("gradle.properties"),project.buildFile)

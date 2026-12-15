@@ -19,7 +19,7 @@ uniffi = { version = "=0.33.0", default-features = false, features = ["macro-sca
 opt-level = "z"
 lto = "thin"
 codegen-units = 1
-debug = 1
+debug = 0
 
 [profile.dev]
 debug = 1

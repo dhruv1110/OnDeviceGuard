@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import pathlib
+import platform
 import plistlib
 import shutil
 import subprocess
@@ -50,6 +51,11 @@ def attest(platform, before, paths):
 
 def bindings():
     cargo("build", "--locked", "-p", "ondevice-guard-bindings", "--features", "bindgen-cli")
+    library = (
+        "target/debug/libondevice_guard.dylib"
+        if platform.system() == "Darwin"
+        else "target/debug/libondevice_guard.so"
+    )
     cargo(
         "run",
         "--locked",
@@ -61,7 +67,7 @@ def bindings():
         "uniffi-bindgen",
         "--",
         "generate",
-        "target/debug/libondevice_guard.dylib",
+        library,
         "--language",
         "swift",
         "--language",
@@ -159,9 +165,10 @@ def android():
     sdk = pathlib.Path(
         os.environ.get("ANDROID_HOME", str(pathlib.Path.home() / "Library/Android/sdk"))
     )
-    ndk = sdk / "ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+    prebuilt = "darwin-x86_64" if platform.system() == "Darwin" else "linux-x86_64"
+    ndk = sdk / f"ndk/28.2.13676358/toolchains/llvm/prebuilt/{prebuilt}/bin"
     if not ndk.exists():
-        raise SystemExit("Set ANDROID_HOME; NDK 28.2.13676358 is required on macOS.")
+        raise SystemExit(f"Set ANDROID_HOME; NDK 28.2.13676358 ({prebuilt}) is required.")
     for target, abi, cc in [
         ("aarch64-linux-android", "arm64-v8a", "aarch64-linux-android24-clang"),
         ("x86_64-linux-android", "x86_64", "x86_64-linux-android24-clang"),

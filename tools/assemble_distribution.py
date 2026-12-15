@@ -7,9 +7,40 @@ import os
 import pathlib
 import shutil
 import subprocess
+import tempfile
 
+from cd_common import extract_zip
 from prepare_release import PUBLIC_DOCS, ROOT, check_private_files, copy_file, prepare
 from release_common import archive_zip, sha256
+
+
+def dry_run_pub_inputs(archive_path):
+    """Validate the staged pub-inputs ZIP outside Git with the pinned lockfile."""
+    with tempfile.TemporaryDirectory(prefix="ondeviceguard-pub-dry-run-") as temporary:
+        stage = pathlib.Path(temporary) / "package"
+        extract_zip(archive_path, stage)
+        shutil.copyfile(ROOT / "packages/ondevice_guard/pubspec.lock", stage / "pubspec.lock")
+        subprocess.run(["flutter", "pub", "get", "--enforce-lockfile"], cwd=stage, check=True)
+        subprocess.run(["flutter", "pub", "publish", "--dry-run"], cwd=stage, check=True)
+
+
+def stage_split_inputs():
+    """Restage Flutter iOS and Android generated bindings when assembling across split CI jobs."""
+    plugin = ROOT / "packages/ondevice_guard/ios/ondevice_guard"
+    apple_xc = ROOT / "artifacts/apple/OnDeviceGuardFFI.xcframework"
+    if apple_xc.is_dir():
+        dst_xc = plugin / "Frameworks/OnDeviceGuardFFI.xcframework"
+        if dst_xc.exists():
+            shutil.rmtree(dst_xc)
+        dst_xc.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(apple_xc, dst_xc)
+        shutil.copy(
+            ROOT / "generated/OnDeviceGuard.swift",
+            plugin / "Sources/ondevice_guard/OnDeviceGuard.g.swift",
+        )
+    kt_dst = ROOT / "native/android/guard/src/main/kotlin/ondevice_guard.kt"
+    kt_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "generated/io/github/dhruv1110/ondeviceguard/ondevice_guard.kt", kt_dst)
 
 
 def assemble(
@@ -19,7 +50,11 @@ def assemble(
     check_checksum=False,
     include_core=False,
     qualification_profile="physical",
+    dry_run_pub=False,
+    restage_split=False,
 ):
+    if restage_split:
+        stage_split_inputs()
     prepare(
         online=online,
         pgp_public_key=pgp_public_key,
@@ -83,6 +118,8 @@ def assemble(
         manifest["producerRunAttempt"] = os.environ.get("GITHUB_RUN_ATTEMPT")
     (output / "publication-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     (ROOT / ".local/publication-readiness.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    if dry_run_pub:
+        dry_run_pub_inputs(output / f"ondevice_guard-{manifest['version']}-pub-inputs.zip")
     print("Self-contained SPM candidate prepared.")
 
 
@@ -92,6 +129,8 @@ if __name__ == "__main__":
     parser.add_argument("--pgp-public-key", type=pathlib.Path)
     parser.add_argument("--check-checksum", action="store_true")
     parser.add_argument("--include-core", action="store_true")
+    parser.add_argument("--dry-run-pub", action="store_true")
+    parser.add_argument("--restage-split", action="store_true")
     parser.add_argument(
         "--qualification-profile", choices=["physical", "hosted"], default="physical"
     )
@@ -102,4 +141,6 @@ if __name__ == "__main__":
         check_checksum=args.check_checksum,
         include_core=args.include_core,
         qualification_profile=args.qualification_profile,
+        dry_run_pub=args.dry_run_pub,
+        restage_split=args.restage_split,
     )

@@ -75,12 +75,14 @@ def prepare(sdk):
         subprocess.run(["git", "apply", str(patch)], cwd=sdk, check=True, timeout=30)
     require(sha256(source) == PATCHED_SOURCE_SHA256, "Patched Flutter simulator checksum differs")
     # Flutter's bootstrap stamp keys on HEAD/arguments, not Dart source mtimes.
+    # Only invalidate when transitioning from unpatched -> patched so already-patched clones keep their rebuilt snapshot.
     invalidated = []
-    for relative in CACHE_FILES:
-        cache = sdk / relative
-        if cache.exists():
-            cache.unlink()
-            invalidated.append(str(relative))
+    if original_digest == ORIGINAL_SOURCE_SHA256:
+        for relative in CACHE_FILES:
+            cache = sdk / relative
+            if cache.exists():
+                cache.unlink()
+                invalidated.append(str(relative))
     report = dict(
         schemaVersion=1,
         sdk=str(sdk.relative_to(ROOT)),

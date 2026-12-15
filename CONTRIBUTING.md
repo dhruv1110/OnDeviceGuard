@@ -103,11 +103,13 @@ The staging override must be an absolute path. These plugin tests differ from th
 lease tests** in `native/android/jvm-test/src/test/kotlin/OwnedEvaluationTest.kt`; the latter
 run with `:jvm-test:test` alongside the direct generated-Kotlin consumer suites.
 
-On `main` pushes and manual dispatch, the `native` CI job installs the pinned macOS/Android producer stack,
-collects dependency licenses, runs advisory checks, rebuilds bindings/binaries, checks native
-consumers and final APK packaging, and assembles inspectable distributions. Preserve this
-qualification when changing dependencies, generators or packaging. Changing an FFI backend or
-exported native types also requires the JNA first-use review described in
+On `main` pushes (touching SDK/tooling paths), pull requests modifying CI/release tooling,
+and manual dispatch, `ci.yml` runs the parallel hosted qualification lanes (`compliance`,
+`apple`, `android-build`, `android-runtime`, `core-sanitizers`, and `assemble`) to collect
+dependency licenses, run advisory checks, rebuild bindings/binaries, check native consumers
+and final APK packaging, and assemble inspectable distributions. Preserve this qualification
+when changing dependencies, generators or packaging. Changing an FFI backend or exported
+native types also requires the JNA first-use review described in
 [third-party provenance](docs/THIRD_PARTY.md).
 
 Prepared distribution inputs remain unpublished. Publication requires signing, reporting,

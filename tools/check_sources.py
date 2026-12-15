@@ -22,7 +22,7 @@ def tree_hashes(folder):
     }
 
 
-def check_sources(root=ROOT, *, artifacts=False):
+def check_sources(root=ROOT, *, artifacts=False, scope="all"):
     """Run read-only invariants; importing this module never runs subprocesses."""
     root = pathlib.Path(root)
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
@@ -66,17 +66,12 @@ def check_sources(root=ROOT, *, artifacts=False):
         "JNA direct-mapping assumption changed: repeat first-use FFI type safety review.",
     )
     if artifacts:
-        check_packaged_artifacts(root)
+        check_packaged_artifacts(root, scope=scope)
 
 
-def check_packaged_artifacts(root):
+def check_packaged_artifacts(root, *, scope="all"):
     """Require producer outputs and their copied consumer inputs to be identical."""
     package = root / "packages/ondevice_guard"
-    for name in [
-        "ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift",
-        "ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework/Info.plist",
-    ]:
-        require((package / name).exists(), "Missing Flutter native artifact: " + name)
     for relative in [
         "generated/ThirdPartyNotices.txt",
         "packages/ondevice_guard/THIRD_PARTY_NOTICES.txt",
@@ -87,24 +82,29 @@ def check_packaged_artifacts(root):
             == (root / "artifacts/compliance/THIRD_PARTY_NOTICES.txt").read_bytes(),
             "Packaged notices drifted: " + relative,
         )
-    require(
-        tree_hashes(root / "artifacts/apple/OnDeviceGuardFFI.xcframework")
-        == tree_hashes(package / "ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework"),
-        "Packaged XCFramework drifted or contains stale files.",
-    )
-    for source, destination in [
-        (
-            "generated/OnDeviceGuard.swift",
-            "packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift",
-        ),
-        (
-            "generated/io/github/dhruv1110/ondeviceguard/ondevice_guard.kt",
-            "native/android/guard/src/main/kotlin/ondevice_guard.kt",
-        ),
-    ]:
+    if scope in {"all", "apple"}:
+        for name in [
+            "ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift",
+            "ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework/Info.plist",
+        ]:
+            require((package / name).exists(), "Missing Flutter native artifact: " + name)
         require(
-            (root / source).read_bytes() == (root / destination).read_bytes(),
-            "Generated packaging drifted: " + destination,
+            tree_hashes(root / "artifacts/apple/OnDeviceGuardFFI.xcframework")
+            == tree_hashes(package / "ios/ondevice_guard/Frameworks/OnDeviceGuardFFI.xcframework"),
+            "Packaged XCFramework drifted or contains stale files.",
+        )
+        require(
+            (root / "generated/OnDeviceGuard.swift").read_bytes()
+            == (
+                package / "ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift"
+            ).read_bytes(),
+            "Generated packaging drifted: packages/ondevice_guard/ios/ondevice_guard/Sources/ondevice_guard/OnDeviceGuard.g.swift",
+        )
+    if scope in {"all", "android"}:
+        require(
+            (root / "generated/io/github/dhruv1110/ondeviceguard/ondevice_guard.kt").read_bytes()
+            == (root / "native/android/guard/src/main/kotlin/ondevice_guard.kt").read_bytes(),
+            "Generated packaging drifted: native/android/guard/src/main/kotlin/ondevice_guard.kt",
         )
 
 
@@ -113,8 +113,14 @@ def main():
     parser.add_argument(
         "--artifacts", action="store_true", help="Also verify built/copied native SDKs"
     )
+    parser.add_argument(
+        "--scope",
+        choices=["all", "apple", "android"],
+        default="all",
+        help="Artifact scope to check when --artifacts is set",
+    )
     args = parser.parse_args()
-    check_sources(artifacts=args.artifacts)
+    check_sources(artifacts=args.artifacts, scope=args.scope)
     print("Source invariants passed.")
 
 

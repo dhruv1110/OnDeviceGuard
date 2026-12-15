@@ -274,9 +274,10 @@ def packet_count(text):
     return counts[0]
 
 
-def android(adb, serial, apk, manifest):
+def android(adb, serial, apk, manifest, smoke_output=None):
     OUT.mkdir(parents=True, exist_ok=True)
     output = OUT / "android.json"
+    smoke = smoke_output or (ROOT / ".local/qualification/android-runtime.json")
     report = report_start("emulator")
     write_json(output, report)
     target = Android(adb, serial)
@@ -333,7 +334,6 @@ def android(adb, serial, apk, manifest):
                 require(count > before, "Network protocol positive control failed")
             target.run("shell", tool, "-w", "-Z", chain)
         report["positiveControlPassed"] = True
-        smoke = OUT / "android-smoke.json"
         require(run_smoke(adb, serial, apk, smoke, manifest), "Observed host smoke failed")
         counts = [
             packet_count(target.run("shell", tool, "-w", "-L", chain, "-n", "-v", "-x"))
@@ -400,6 +400,11 @@ if __name__ == "__main__":
         type=pathlib.Path,
         default=ROOT / "artifacts/distribution/publication-manifest.json",
     )
+    parser.add_argument(
+        "--smoke-output",
+        type=pathlib.Path,
+        default=ROOT / ".local/qualification/android-runtime.json",
+    )
     args = parser.parse_args()
     if args.platform == "android":
         require(args.device, "Explicit emulator selection required")
@@ -408,7 +413,7 @@ if __name__ == "__main__":
         if (
             ios(args.flutter)
             if args.platform == "ios"
-            else android(args.adb, args.device, args.apk, args.manifest)
+            else android(args.adb, args.device, args.apk, args.manifest, args.smoke_output)
         )
         else 1
     )

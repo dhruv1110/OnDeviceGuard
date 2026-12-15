@@ -1,11 +1,33 @@
 name: Pinned qualification Flutter
-description: Install Flutter 3.44.6 with the reviewed simulator-tool patch
+description: Install Flutter 3.44.6 (with macOS simulator-tool patch on macOS only)
+inputs:
+  cache:
+    description: Enable mutable Flutter/pub caching (PR lanes only; never release builds)
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Restore Flutter cache (PR only)
+      if: inputs.cache == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: |
+          .tools/flutter
+          ~/.pub-cache
+        key: pr-flutter-3.44.6-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/patches/flutter-simulator-log-readiness.patch', 'packages/ondevice_guard/pubspec.lock', 'packages/ondevice_guard/example/pubspec.lock') }}
+        restore-keys: |
+          pr-flutter-3.44.6-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/patches/flutter-simulator-log-readiness.patch') }}-
+    - name: Clone pinned Flutter 3.44.6
+      shell: bash
       run: |
-        git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+        if [ ! -d .tools/flutter/.git ]; then
+          rm -rf .tools/flutter
+          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
+        fi
         test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
-        python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
         echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
+    - name: Apply reviewed iOS simulator patch on macOS
+      if: runner.os == 'macOS'
+      shell: bash
+      run: python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter

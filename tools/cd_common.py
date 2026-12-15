@@ -20,13 +20,21 @@ from release_validation import require
 
 REPOSITORY = "dhruv1110/OnDeviceGuard"
 MAX_ARCHIVE = 512 * 1024 * 1024
+LOCK_BRANCH = "release/lock"
+
+
+def lock_branch_for(owner, *, dry_run=False):
+    return f"release/dry-run-lock-{owner}" if dry_run else LOCK_BRANCH
 
 
 def command(args, *, cwd=ROOT, env=None, data=None, timeout=180):
     result = subprocess.run(
         [str(x) for x in args], cwd=cwd, env=env, input=data, capture_output=True, timeout=timeout
     )
-    require(result.returncode == 0, "Command failed: " + pathlib.Path(args[0]).name)
+    require(
+        result.returncode == 0,
+        f"Command failed (exit {result.returncode}): {pathlib.Path(args[0]).name}",
+    )
     return result.stdout
 
 
@@ -195,6 +203,86 @@ def output(name, value):
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
             stream.write(f"{name}={value}\n")
+
+
+def step_summary(markdown):
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
+            stream.write(markdown.rstrip() + "\n")
+
+
+def read_lock(branch=LOCK_BRANCH):
+    reference = gh_optional("git/ref/heads/" + branch)
+    if reference is None:
+        return None, None
+    sha = reference["object"]["sha"]
+    commit = gh("git/commits/" + sha)
+    return sha, json.loads(commit["message"])
+
+
+def acquire_lock(owner, state, *, base_sha=None, branch=LOCK_BRANCH):
+    sha, existing = read_lock(branch)
+    if existing is not None:
+        require(
+            existing.get("preparationRunId") == str(owner),
+            "Another release owns the publication lock; resume or explicitly abandon that release",
+        )
+        return sha, existing
+    base = gh("git/commits/" + (base_sha or os.environ["GITHUB_SHA"]))
+    payload = {**state, "preparationRunId": str(owner)}
+    commit = gh(
+        "git/commits",
+        method="POST",
+        payload={
+            "message": json.dumps(payload),
+            "tree": base["tree"]["sha"],
+            "parents": [base["sha"]],
+        },
+    )
+    gh(
+        "git/refs",
+        method="POST",
+        payload={"ref": "refs/heads/" + branch, "sha": commit["sha"]},
+    )
+    return commit["sha"], payload
+
+
+def update_lock(owner, updates, *, branch=LOCK_BRANCH):
+    sha, existing = read_lock(branch)
+    require(existing is not None, "Release serialization lock is missing")
+    require(
+        existing.get("preparationRunId") == str(owner),
+        "Another release owns the publication lock; resume or explicitly abandon that release",
+    )
+    current_commit = gh("git/commits/" + sha)
+    merged = {**existing, **updates, "preparationRunId": str(owner)}
+    commit = gh(
+        "git/commits",
+        method="POST",
+        payload={
+            "message": json.dumps(merged),
+            "tree": current_commit["tree"]["sha"],
+            "parents": [sha],
+        },
+    )
+    # Non-force ref update provides atomic compare-and-swap on the lock head.
+    gh(
+        "git/refs/heads/" + branch,
+        method="PATCH",
+        payload={"sha": commit["sha"], "force": False},
+    )
+    return commit["sha"], merged
+
+
+def delete_lock(owner, *, branch=LOCK_BRANCH):
+    _, existing = read_lock(branch)
+    if existing is None:
+        return
+    require(
+        existing.get("preparationRunId") == str(owner),
+        "Another release owns the publication lock; resume or explicitly abandon that release",
+    )
+    gh("git/refs/heads/" + branch, method="DELETE")
 
 
 def maven_payloads(files, version):
