@@ -410,22 +410,22 @@ public protocol GuardTextSessionProtocol: Actor {
 public extension Limits {
     /// Convenience initializer supplying core defaults for omitted fields.
     init(
-        maxInputBytes: UInt32 = 262_144,
-        maxNormalizedBytes: UInt32 = 1_048_576,
-        maxFindings: UInt32 = 4_096,
-        maxSnapshots: UInt32 = 8,
-        maxRetainedBytes: UInt32 = 1_048_576,
-        maxQueuedJobs: UInt32 = 4,
-        deadlineMs: UInt32 = 1_000
+        maxInputBytes: UInt32? = nil,
+        maxNormalizedBytes: UInt32? = nil,
+        maxFindings: UInt32? = nil,
+        maxSnapshots: UInt32? = nil,
+        maxRetainedBytes: UInt32? = nil,
+        maxQueuedJobs: UInt32? = nil,
+        deadlineMs: UInt32? = nil
     ) {
         self.init(
-            maxInputBytes: maxInputBytes,
-            maxNormalizedBytes: maxNormalizedBytes,
-            maxFindings: maxFindings,
-            maxSnapshots: maxSnapshots,
-            maxRetainedBytes: maxRetainedBytes,
-            maxQueuedJobs: maxQueuedJobs,
-            deadlineMs: deadlineMs
+            maxInputBytes: maxInputBytes ?? 262_144,
+            maxNormalizedBytes: maxNormalizedBytes ?? 1_048_576,
+            maxFindings: maxFindings ?? 4_096,
+            maxSnapshots: maxSnapshots ?? 8,
+            maxRetainedBytes: maxRetainedBytes ?? 1_048_576,
+            maxQueuedJobs: maxQueuedJobs ?? 4,
+            deadlineMs: deadlineMs ?? 1_000
         )
     }
 }

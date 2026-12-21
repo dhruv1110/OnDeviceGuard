@@ -222,6 +222,7 @@ jobs:
           python3 tools/rustsec_audit.py
           cp .local/security/osv-report.json artifacts/receipts/osv-report.json
           cp .local/security/rustsec-evidence.json artifacts/receipts/rustsec-evidence.json
+          cp native/android/build/reports/guard-runtime.json artifacts/receipts/guard-runtime.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: compliance-bundle
@@ -232,6 +233,7 @@ jobs:
             artifacts/compliance-manifest.json
             artifacts/receipts/osv-report.json
             artifacts/receipts/rustsec-evidence.json
+            artifacts/receipts/guard-runtime.json
 
   apple:
     needs: [changes, compliance]
@@ -255,6 +257,8 @@ jobs:
         env:
           RELEASE_CANDIDATE: ${{ inputs.release_candidate || false }}
         run: |
+          mkdir -p native/android/build/reports
+          cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
           python3 tools/third_party.py --verify-manifest
           python3 tools/build_native.py apple
           if [ "$RELEASE_CANDIDATE" = true ]; then
@@ -325,6 +329,8 @@ jobs:
         env:
           GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
+          mkdir -p native/android/build/reports
+          cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
           python3 tools/third_party.py --verify-manifest
           python3 tools/build_native.py android
           python3 tools/check_sources.py --artifacts --scope android
@@ -442,6 +448,8 @@ jobs:
         env:
           RELEASE_CANDIDATE: ${{ inputs.release_candidate || false }}
         run: |
+          mkdir -p native/android/build/reports
+          cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
           python3 tools/third_party.py --verify-manifest
           mkdir -p .local/security/privacy .local/qualification/ios-simulator .local/qualification/host-privacy
           cp artifacts/receipts/osv-report.json .local/security/osv-report.json
