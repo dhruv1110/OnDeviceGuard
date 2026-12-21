@@ -15,11 +15,15 @@ from release_common import archive_zip, sha256
 
 
 def dry_run_pub_inputs(archive_path):
-    """Validate the staged pub-inputs ZIP outside Git with the pinned lockfile."""
+    """Validate the staged pub-inputs ZIP outside Git with the pinned lockfiles."""
     with tempfile.TemporaryDirectory(prefix="ondeviceguard-pub-dry-run-") as temporary:
         stage = pathlib.Path(temporary) / "package"
         extract_zip(archive_path, stage)
-        shutil.copyfile(ROOT / "packages/ondevice_guard/pubspec.lock", stage / "pubspec.lock")
+        for rel in ("pubspec.lock", "example/pubspec.lock"):
+            src = ROOT / "packages/ondevice_guard" / rel
+            dst = stage / rel
+            if src.is_file() and dst.parent.is_dir():
+                shutil.copyfile(src, dst)
         subprocess.run(["flutter", "pub", "get", "--enforce-lockfile"], cwd=stage, check=True)
         subprocess.run(["flutter", "pub", "publish", "--dry-run"], cwd=stage, check=True)
 

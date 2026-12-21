@@ -805,9 +805,11 @@ def pub():
     with tempfile.TemporaryDirectory(prefix="ondeviceguard-pub-") as temporary:
         stage = pathlib.Path(temporary) / "package"
         extract_zip(archive, stage)
-        lockfile = ROOT / "packages/ondevice_guard/pubspec.lock"
-        if lockfile.is_file():
-            shutil.copyfile(lockfile, stage / "pubspec.lock")
+        for rel in ("pubspec.lock", "example/pubspec.lock"):
+            lockfile = ROOT / "packages/ondevice_guard" / rel
+            target = stage / rel
+            if lockfile.is_file() and target.parent.is_dir():
+                shutil.copyfile(lockfile, target)
         clean_env = stripped_env()
         command(
             ["flutter", "pub", "get", "--enforce-lockfile"],
