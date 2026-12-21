@@ -83,6 +83,7 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           cmdline-tools-version: '14742923'
+      - uses: ./.github/actions/gradle-mirror
       - uses: ./.github/actions/flutter
       - name: Install Linux compliance prerequisites
         run: |

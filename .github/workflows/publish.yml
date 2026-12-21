@@ -142,6 +142,7 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           cmdline-tools-version: '14742923'
+      - uses: ./.github/actions/gradle-mirror
       - name: Install Linux consumer build prerequisites
         run: |
           rustup toolchain install 1.100.1 --profile minimal
@@ -149,6 +150,7 @@ jobs:
       - name: Exercise fresh crates.io consumer and build live Maven-backed Android APK
         env:
           GH_TOKEN: ${{ github.token }}
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=3 -Dorg.gradle.internal.repository.initial.backoff=1000
         run: python3 tools/verify_published_consumers.py --mode rust-android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

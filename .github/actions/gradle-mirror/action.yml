@@ -1,0 +1,66 @@
+name: Configure Gradle Maven Central mirror
+description: Install a Gradle init.d mirror script for third-party Maven Central artifacts (excluding io.github.dhruv1110)
+runs:
+  using: composite
+  steps:
+    - name: Write Gradle Maven Central mirror init script
+      shell: bash
+      run: |
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cat > "$init_dir/maven-central-mirror.gradle" <<'EOF'
+        import org.gradle.api.initialization.resolve.RepositoriesMode
+
+        final String CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
+
+        def prependMirror = { repos ->
+            def mirror = repos.maven {
+                name = "GoogleMavenCentralMirror"
+                url = CENTRAL_MIRROR
+                content {
+                    excludeGroup("io.github.dhruv1110")
+                }
+            }
+            repos.remove(mirror)
+            repos.addFirst(mirror)
+        }
+
+        beforeSettings { settings ->
+            settings.pluginManagement.repositories {
+                google()
+                maven {
+                    name = "GoogleMavenCentralMirror"
+                    url = CENTRAL_MIRROR
+                    content {
+                        excludeGroup("io.github.dhruv1110")
+                    }
+                }
+                gradlePluginPortal()
+            }
+            settings.gradle.settingsEvaluated { evaluated ->
+                if (!evaluated.dependencyResolutionManagement.repositories.isEmpty()) {
+                    prependMirror(evaluated.dependencyResolutionManagement.repositories)
+                }
+                def mode = evaluated.dependencyResolutionManagement.repositoriesMode.get()
+                def allowProjectRepos = (mode != RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+                evaluated.gradle.allprojects { project ->
+                    project.buildscript.repositories {
+                        maven {
+                            name = "GoogleMavenCentralMirror"
+                            url = CENTRAL_MIRROR
+                            content {
+                                excludeGroup("io.github.dhruv1110")
+                            }
+                        }
+                    }
+                    if (allowProjectRepos) {
+                        project.afterEvaluate {
+                            if (!project.repositories.isEmpty()) {
+                                prependMirror(project.repositories)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        EOF
