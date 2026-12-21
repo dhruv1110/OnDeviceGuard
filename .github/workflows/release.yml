@@ -90,7 +90,7 @@ jobs:
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Collect deterministic compliance notices for the candidate version
         env:
-          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=3 -Dorg.gradle.internal.repository.initial.backoff=1000
         run: |
           python3 tools/cd_release.py prepare-sources --selection artifacts/release-selection/cd-selection.json
           mkdir -p artifacts
@@ -99,7 +99,7 @@ jobs:
           flutter pub deps --json > ../../artifacts/pub-dependencies.json
           cd ../..
           for attempt in 1 2 3; do
-            native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon && break
+            timeout 600 native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon --console=plain && break
             test "$attempt" -lt 3
             sleep $((attempt * 15))
           done

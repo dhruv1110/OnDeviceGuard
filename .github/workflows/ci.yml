@@ -201,13 +201,13 @@ jobs:
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Verify UniFFI bindings, JVM consumer, compliance evidence and security audits
         env:
-          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=3 -Dorg.gradle.internal.repository.initial.backoff=1000
         run: |
           mkdir -p artifacts/receipts
           python3 tools/build_native.py bindings
           git diff --exit-code -- generated
           for attempt in 1 2 3; do
-            native/android/gradlew -p native/android :jvm-test:test :guard:exportRuntimeInventory --no-daemon && break
+            timeout 600 native/android/gradlew -p native/android :jvm-test:test :guard:exportRuntimeInventory --no-daemon --console=plain && break
             test "$attempt" -lt 3
             sleep $((attempt * 15))
           done
@@ -327,7 +327,7 @@ jobs:
           sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build Android libraries and stage Maven Central bundle
         env:
-          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=3 -Dorg.gradle.internal.repository.initial.backoff=1000
         run: |
           mkdir -p native/android/build/reports
           cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
@@ -335,7 +335,7 @@ jobs:
           python3 tools/build_native.py android
           python3 tools/check_sources.py --artifacts --scope android
           for attempt in 1 2 3; do
-            python3 tools/stage_maven.py && break
+            timeout 600 python3 tools/stage_maven.py && break
             test "$attempt" -lt 3
             sleep $((attempt * 15))
           done
@@ -343,7 +343,7 @@ jobs:
       - name: Build single candidate release APK from the staged Central bundle
         env:
           ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/artifacts/maven
-          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=3 -Dorg.gradle.internal.repository.initial.backoff=1000
         run: |
           python3 - <<'PY'
           import pathlib, sys

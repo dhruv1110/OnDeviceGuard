@@ -2,6 +2,10 @@ allprojects {
     repositories {
         System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY")?.let { maven { url = uri(it) } }
         google()
+        maven {
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+            content { excludeGroup("io.github.dhruv1110") }
+        }
         mavenCentral()
     }
 }
