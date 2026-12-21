@@ -478,29 +478,34 @@ fn tentative_tail_matches_do_not_falsify_boundaries_allowlists_or_placeholders()
 
 #[test]
 fn streaming_pem_60kb_runs_in_linear_time_without_leakage() {
+    let under_sanitizer =
+        std::env::var_os("TSAN_OPTIONS").is_some() || std::env::var_os("ASAN_OPTIONS").is_some();
     let engine = GuardEngine::new(Limits::default()).unwrap();
     let plan = engine
         .validate_policy(Policy::default())
         .unwrap()
         .execution_plan();
+    let mut cfg = StreamConfig::default_for_plan(&plan);
+    if under_sanitizer {
+        cfg.per_push_deadline_ms = 60_000;
+    }
     let body = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5+/==\n".repeat(1_100); // ~58 KiB
     let input =
         format!("prefix\n-----BEGIN PRIVATE KEY-----\n{body}-----END PRIVATE KEY-----\nsuffix");
     let started = Instant::now();
-    let (emitted, fin) = stream_bytes(
-        &engine,
-        plan.clone(),
-        StreamConfig::default_for_plan(&plan),
-        &input,
-        16,
-    );
+    let (emitted, fin) = stream_bytes(&engine, plan.clone(), cfg, &input, 16);
     let elapsed = started.elapsed();
     assert!(!fin.held);
     assert_eq!(fin.report.status, Status::Complete);
     assert_eq!(fin.report.action, Action::Redact);
     assert_eq!(emitted, "prefix\n[REDACTED_PRIVATE_KEY]\nsuffix");
+    let max_duration = if under_sanitizer {
+        Duration::from_secs(30)
+    } else {
+        Duration::from_secs(2)
+    };
     assert!(
-        elapsed < Duration::from_secs(2),
+        elapsed < max_duration,
         "60 KiB streamed PEM took too long: {elapsed:?}"
     );
     wait(engine.close());

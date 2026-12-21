@@ -19,7 +19,16 @@ from release_common import ROOT, sha256, source_fingerprint
 from release_validation import require, require_recent_report
 from release_version import check
 
-JOBS = ("core", "flutter-source", "native", "core-sanitizers", "android-runtime")
+JOBS = (
+    "core",
+    "flutter-source",
+    "compliance",
+    "apple",
+    "android-build",
+    "android-runtime",
+    "core-sanitizers",
+    "assemble",
+)
 RECEIPTS = ("native", "sanitizers", "android")
 FIELDS = {
     "passed",
@@ -338,6 +347,52 @@ def download(run_id, folder, *, root=ROOT):
         )
 
 
+def write_android_meta(apk_path, central_zip_path, output_path, *, root=ROOT):
+    """Record a cross-job integrity manifest for the candidate APK and Central bundle."""
+    require(apk_path.is_file() and not apk_path.is_symlink(), "Missing candidate APK")
+    require(
+        central_zip_path.is_file() and not central_zip_path.is_symlink(),
+        "Missing unsigned Central bundle",
+    )
+    commit = command(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+    meta = dict(
+        schemaVersion=1,
+        sourceCommit=commit,
+        sourceFingerprint=source_fingerprint(root),
+        sourceTreeFingerprint=source_fingerprint(root, include_inventory=False),
+        apkSha256=sha256(apk_path),
+        centralZipSha256=sha256(central_zip_path),
+        androidNativeHashes={
+            abi: sha256(root / f"native/android/guard/src/main/jniLibs/{abi}/libondevice_guard.so")
+            for abi in ("arm64-v8a", "x86_64")
+        },
+        runId=os.environ.get("GITHUB_RUN_ID"),
+        runAttempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+    )
+    write_json(output_path, meta)
+    return meta
+
+
+def verify_android_meta(meta_path, apk_path, *, root=ROOT):
+    """Verify the candidate APK passed from android-build matches this commit and attempt."""
+    meta = read(meta_path)
+    require(apk_path.is_file() and not apk_path.is_symlink(), "Missing candidate APK")
+    commit = command(["git", "rev-parse", "HEAD"], cwd=root).decode().strip()
+    require(meta.get("sourceCommit") == commit, "Android build metadata commit mismatch")
+    require(
+        meta.get("sourceTreeFingerprint") == source_fingerprint(root, include_inventory=False),
+        "Android build metadata source tree mismatch",
+    )
+    if os.environ.get("GITHUB_RUN_ID"):
+        require(
+            str(meta.get("runId")) == str(os.environ.get("GITHUB_RUN_ID"))
+            and str(meta.get("runAttempt")) == str(os.environ.get("GITHUB_RUN_ATTEMPT")),
+            "Android candidate APK belongs to a different CI run or attempt",
+        )
+    require(meta.get("apkSha256") == sha256(apk_path), "Candidate APK digest mismatch")
+    return meta
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -346,9 +401,26 @@ if __name__ == "__main__":
     validate.add_argument("--run-id", required=True, type=int)
     validate.add_argument("--folder", type=pathlib.Path, default=ROOT / "artifacts/candidate")
     validate.add_argument("--download", action="store_true")
+    android_meta = sub.add_parser("android-meta")
+    android_meta.add_argument("--mode", choices=["write", "verify"], required=True)
+    android_meta.add_argument(
+        "--apk", type=pathlib.Path, default=ROOT / "artifacts/qualification/app-release.apk"
+    )
+    android_meta.add_argument("--central-zip", type=pathlib.Path)
+    android_meta.add_argument(
+        "--output", type=pathlib.Path, default=ROOT / "artifacts/android-build-meta.json"
+    )
     args = parser.parse_args()
     if args.action == "export":
         export(args.lane)
+    elif args.action == "android-meta":
+        if args.mode == "write":
+            require(args.central_zip is not None, "Provide --central-zip when writing android-meta")
+            write_android_meta(args.apk, args.central_zip, args.output)
+            print("Android build metadata written.")
+        else:
+            verify_android_meta(args.output, args.apk)
+            print("Android build metadata and APK digest verified.")
     else:
         if args.download:
             download(args.run_id, args.folder)

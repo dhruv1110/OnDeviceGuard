@@ -33,7 +33,7 @@ class OwnedEvaluationTest {
 
     private fun canceledResult() = EvaluationResult(
         "job", "snapshot", "policy", "1", Status.CANCELED, Action.NEEDS_REVIEW,
-        emptyList(), emptyList(), emptyList(), 0u,
+        emptyList(), emptyList(), emptyList(), 0u, 0u,
     )
 
     @Test fun releaseBeforeNativeEntryKeepsWrapperAlive() = runBlocking {

@@ -1,0 +1,37 @@
+name: Abandon Release Lock
+on:
+  workflow_dispatch:
+    inputs:
+      preparation_run_id:
+        description: Exact preparationRunId owning refs/heads/release/lock
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sdk-release-launcher
+  cancel-in-progress: false
+jobs:
+  abandon:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Mint lock cleanup token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-actions: read
+      - name: Verify inactive release and abandon lock safely
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PREPARATION_RUN_ID: ${{ inputs.preparation_run_id }}
+        run: python3 tools/cd_release.py abandon --preparation-run-id "$PREPARATION_RUN_ID"

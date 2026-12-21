@@ -24,8 +24,6 @@ VERSION_FILES = (
     "packages/ondevice_guard/ios/ondevice_guard.podspec",
     "native/android/guard/build.gradle.kts",
     "packages/ondevice_guard/android/build.gradle.kts",
-    "README.md",
-    "packages/ondevice_guard/README.md",
 )
 MAVEN_VERSION = r"io\.github\.dhruv1110:ondevice-guard:([^`\s\"')]+)"
 VERSION_SLOTS = {
@@ -38,15 +36,6 @@ VERSION_SLOTS = {
     "packages/ondevice_guard/ios/ondevice_guard.podspec": (r"s\.version\s*=\s*'([^']+)'",),
     "native/android/guard/build.gradle.kts": (r'(?m)^version = "([^"\r\n]+)"$',),
     "packages/ondevice_guard/android/build.gradle.kts": (MAVEN_VERSION,),
-    "README.md": (
-        r"SDK version: \*\*([^*\r\n]+)\*\*",
-        r"\*\*Published SDK: \[([^\]\r\n]+)\]",
-        r"github\.com/dhruv1110/OnDeviceGuard/releases/tag/v([^)\s]+)",
-        r"(?m)^flutter pub add ondevice_guard:([^\s]+)$",
-        r'exact: "([^"\r\n]+)"',
-        MAVEN_VERSION,
-    ),
-    "packages/ondevice_guard/README.md": (MAVEN_VERSION,),
 }
 
 
@@ -158,6 +147,18 @@ def synchronize(version: str, root: pathlib.Path = ROOT, *, notes=None):
         + "\n\n"
         + changelog.read_text()
     )
+
+
+def changelog_notes(version: str, root=ROOT) -> str:
+    """Extract the authored changelog section for a single release version."""
+    Version.parse(version)
+    text = (root / "packages/ondevice_guard/CHANGELOG.md").read_text()
+    match = re.search(
+        rf"(?ms)^## {re.escape(version)}\n\n(.*?)(?=\n## |\Z)",
+        text,
+    )
+    require(match and match[1].strip(), f"Changelog section missing for {version}")
+    return match[1].strip()
 
 
 def check(version: str, root=ROOT):

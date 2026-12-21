@@ -14,8 +14,11 @@ public extension GuardEngine {
             guard let bytes else { throw GuardError.InputTooLarge }
             return try captureUtf8(input: bytes)
         }
-        guard text.utf8.count <= limit else { throw GuardError.InputTooLarge }
-        return try captureUtf16(input: Array(text.utf16))
+        let ns = text as NSString
+        guard ns.length <= limit else { throw GuardError.InputTooLarge }
+        var units = [UInt16](repeating: 0, count: ns.length)
+        ns.getCharacters(&units, range: NSRange(location: 0, length: ns.length))
+        return try captureUtf16(input: units)
     }
 }
 

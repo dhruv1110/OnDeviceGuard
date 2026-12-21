@@ -11,7 +11,14 @@ import urllib.request
 
 REPOSITORY = "dhruv1110/OnDeviceGuard"
 API = "https://api.github.com/repos/" + REPOSITORY
-NATIVE_JOBS = ("native", "android-runtime", "core-sanitizers")
+NATIVE_JOBS = (
+    "compliance",
+    "apple",
+    "android-build",
+    "android-runtime",
+    "core-sanitizers",
+    "assemble",
+)
 
 
 def get_json(path):

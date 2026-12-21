@@ -1,7 +1,9 @@
 name: SDK validation
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_candidate:
@@ -27,8 +29,62 @@ run-name: SDK validation ${{ inputs.release_id || github.sha }}
 permissions:
   contents: read
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      run_full: ${{ steps.filter.outputs.run_full }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Determine whether full native qualification is required
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FULL_INPUT: ${{ inputs.full_qualification || inputs.release_candidate || false }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess
+
+          event = os.environ["EVENT_NAME"]
+          if event in {"workflow_dispatch", "workflow_call"}:
+              run_full = event == "workflow_dispatch" or os.environ["FULL_INPUT"] == "true"
+          else:
+              base = os.environ["BASE_SHA"]
+              head = os.environ["HEAD_SHA"]
+              if not base or set(base) == {"0"}:
+                  files = ["Cargo.toml"]
+              else:
+                  files = subprocess.check_output(
+                      ["git", "diff", "--name-only", f"{base}...{head}" if event == "pull_request" else f"{base}..{head}"],
+                      text=True,
+                  ).splitlines()
+              if event == "pull_request":
+                  cd_prefixes = (".github/", "tools/", "release/", "third_party/")
+                  cd_exact = {"packages/ondevice_guard/example/android/app/src/main/AndroidManifest.xml"}
+                  run_full = any(f.startswith(cd_prefixes) or f in cd_exact for f in files)
+              else:
+                  doc_prefixes = ("docs/", "site/", "artifacts/site/")
+                  doc_exact = {
+                      "README.md",
+                      "CONTRIBUTING.md",
+                      "SECURITY.md",
+                      "AGENTS.md",
+                      "llms.txt",
+                      "packages/ondevice_guard/README.md",
+                      "packages/ondevice_guard/CHANGELOG.md",
+                  }
+                  run_full = any(not (f.startswith(doc_prefixes) or f in doc_exact) for f in files)
+          with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
+              out.write(f"run_full={'true' if run_full else 'false'}\n")
+          print(f"event={event} run_full={run_full}")
+          PY
+
   core:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,10 +92,31 @@ jobs:
           fetch-depth: 0
       - name: Set pinned Rust toolchain
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - name: Restore Cargo cache (PR only)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: pr-core-cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: |
+            pr-core-cargo-${{ runner.os }}-
+      - name: Restore Python quality tools cache (PR only)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .tools/python-quality
+            .tools/actionlint
+          key: pr-python-quality-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/check_workflows.py') }}
       - name: Install pinned Python contributor checks
         run: |
-          python3 -m venv .tools/python-quality
-          .tools/python-quality/bin/python -m pip install -r requirements-dev.txt
+          if [ ! -x .tools/python-quality/bin/ruff ]; then
+            python3 -m venv .tools/python-quality
+            .tools/python-quality/bin/python -m pip install -r requirements-dev.txt
+          fi
       - name: Verify source, formatting, contracts and warnings
         run: |
           .tools/python-quality/bin/python -m ruff check tools
@@ -53,13 +130,16 @@ jobs:
           tools/cargo.sh test --workspace --locked
           RUSTDOCFLAGS="-D warnings" tools/cargo.sh doc --workspace --no-deps --locked
           python3 -m unittest discover -s tools -p 'test_*.py'
+
   flutter-source:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - uses: ./.github/actions/flutter
+        with:
+          cache: ${{ github.event_name == 'pull_request' }}
       - name: Verify Flutter source and Pigeon reproducibility
         run: |
           python3 tools/prepare_flutter_source_tests.py
@@ -76,90 +156,11 @@ jobs:
           dart format --output=none --set-exit-if-changed lib test integration_test
           flutter analyze
           flutter test
-  native:
-    if: inputs.full_qualification || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: macos-15
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/producer
-      - name: Generate and build shared artifacts
-        run: python3 tools/build_native.py all
-      - name: Verify native consumers and stage Maven
-        run: |
-          swift test
-          native/android/gradlew -p native/android :jvm-test:test --no-daemon
-          python3 tools/stage_maven.py
-      - name: Verify Flutter and generator reproducibility
-        run: |
-          cd packages/ondevice_guard
-          flutter pub get
-          dart run pigeon --input pigeons/guard.dart
-          dart format lib/src/guard.g.dart
-          flutter analyze
-          flutter test
-          git diff --exit-code -- lib/src/guard.g.dart android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/Guard.g.kt ios/ondevice_guard/Sources/ondevice_guard/Guard.g.swift
-          cd ../..
-          python3 tools/check_sources.py --artifacts
-          git diff --exit-code -- generated
-      - name: Probe privacy and release generated compiler caches
-        run: |
-          python3 tools/run_privacy_probe.py
-          python3 - <<'PYCODE'
-          import pathlib, shutil
-          root=pathlib.Path.cwd()
-          for path in [root/'target',root/'.build']:
-              if path.exists():
-                  assert not path.is_symlink()
-                  shutil.rmtree(path)
-          PYCODE
-      - name: Verify actual Flutter iOS transport on an owned simulator
-        run: python3 tools/ios_integration.py
-      - name: Observe standalone iOS host privacy
-        run: python3 tools/host_privacy.py ios
-      - name: Verify Android release packaging
-        env:
-          ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/native/android/build/maven
-        run: |
-          cd packages/ondevice_guard/example
-          flutter build apk --release --target-platform android-arm64,android-x64
-          cd ../../..
-          python3 tools/check_native.py packages/ondevice_guard/example/build/app/outputs/flutter-apk/app-release.apk
-          cd packages/ondevice_guard/example/android
-          ./gradlew :ondevice_guard:testDebugUnitTest --no-daemon
-      - name: Assemble reviewable distributions
-        env:
-          RELEASE_CANDIDATE: ${{ inputs.release_candidate || false }}
-        run: |
-          if [ "$RELEASE_CANDIDATE" = true ]; then
-            python3 tools/assemble_distribution.py --online --include-core --qualification-profile hosted --check-checksum
-            git diff --exit-code
-          else
-            python3 tools/assemble_distribution.py --online --include-core --qualification-profile hosted
-          fi
-          python3 tools/cd_candidate.py export native
-          cd packages/ondevice_guard
-          dart pub publish --dry-run
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: sdk-local-distributions
-          overwrite: true
-          if-no-files-found: error
-          path: |
-            artifacts/distribution/*.zip
-            artifacts/distribution/*.crate
-            artifacts/distribution/publication-manifest.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: sdk-native-qualification
-          overwrite: true
-          if-no-files-found: error
-          path: artifacts/qualification/native.json
+
   core-sanitizers:
-    if: inputs.full_qualification || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -176,14 +177,12 @@ jobs:
           overwrite: true
           if-no-files-found: error
           path: artifacts/qualification/sanitizers.json
-  android-runtime:
-    if: inputs.full_qualification || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    needs: native
-    runs-on: ubuntu-latest
+
+  compliance:
+    needs: changes
+    if: needs.changes.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      ANDROID_AVD_HOME: ${{ github.workspace }}/.tools/android-avd
-      ANDROID_USER_HOME: ${{ github.workspace }}/.tools/android-user
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -192,61 +191,224 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Set up Android command-line tools
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           cmdline-tools-version: '14742923'
+      - uses: ./.github/actions/flutter
+      - name: Install Linux compliance and UniFFI prerequisites
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rust-docs
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify UniFFI bindings, JVM consumer, compliance evidence and security audits
+        env:
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: |
+          mkdir -p artifacts/receipts
+          python3 tools/build_native.py bindings
+          git diff --exit-code -- generated
+          for attempt in 1 2 3; do
+            native/android/gradlew -p native/android :jvm-test:test :guard:exportRuntimeInventory --no-daemon && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
+          cd packages/ondevice_guard
+          flutter pub get --enforce-lockfile
+          flutter pub deps --json > ../../artifacts/pub-dependencies.json
+          cd ../..
+          python3 tools/third_party.py --write-manifest
+          git diff --exit-code -- generated
+          python3 tools/security_scan.py
+          tools/cargo.sh install cargo-audit --version 0.23.0 --locked --root .tools/security
+          python3 tools/rustsec_audit.py
+          cp .local/security/osv-report.json artifacts/receipts/osv-report.json
+          cp .local/security/rustsec-evidence.json artifacts/receipts/rustsec-evidence.json
+          cp native/android/build/reports/guard-runtime.json artifacts/receipts/guard-runtime.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: compliance-bundle
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/compliance
+            artifacts/compliance-manifest.json
+            artifacts/receipts/osv-report.json
+            artifacts/receipts/rustsec-evidence.json
+            artifacts/receipts/guard-runtime.json
+
+  apple:
+    needs: [changes, compliance]
+    if: needs.changes.outputs.run_full == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: sdk-local-distributions
-          path: artifacts/distribution
-      - name: Resolve the attested native producer output
+          name: compliance-bundle
+          path: artifacts
+      - uses: ./.github/actions/flutter
+      - name: Install Apple Rust targets
         run: |
-          python3 - <<'PY'
-          import hashlib, json, pathlib, zipfile
-          root=pathlib.Path('artifacts/distribution')
-          manifest=json.loads((root/'publication-manifest.json').read_text())
-          artifact=next(item for item in manifest['artifacts'] if item['name'].startswith('OnDeviceGuard-Central-'))
-          path=root/artifact['name']
-          assert hashlib.sha256(path.read_bytes()).hexdigest()==artifact['sha256']
-          with zipfile.ZipFile(path) as archive:
-              for name in archive.namelist():
-                  parsed=pathlib.PurePosixPath(name)
-                  assert not parsed.is_absolute() and '..' not in parsed.parts
-              archive.extractall('artifacts/maven')
-          PY
-          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git .tools/flutter
-          test "$(git -C .tools/flutter rev-parse HEAD)" = ee80f08bbf97172ec030b8751ceab557177a34a6
-          python3 tools/prepare_flutter_qualification.py --sdk .tools/flutter
-          echo "$GITHUB_WORKSPACE/.tools/flutter/bin" >> "$GITHUB_PATH"
-      - name: Build the release consumer and prepare the 16 KB runtime
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup target add --toolchain 1.100.1 aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - name: Verify compliance bundle and build Apple XCFramework
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate || false }}
+        run: |
+          mkdir -p native/android/build/reports
+          cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
+          python3 tools/third_party.py --verify-manifest
+          python3 tools/build_native.py apple
+          if [ "$RELEASE_CANDIDATE" = true ]; then
+            python3 tools/prepare_release.py --check-apple-only
+          fi
+          git diff --exit-code -- generated
+          python3 tools/check_sources.py --artifacts --scope apple
+      - name: Verify Swift consumer, core privacy probe and release compiler caches
+        run: |
+          swift test
+          python3 tools/run_privacy_probe.py
+          python3 - <<'PYCODE'
+          import pathlib, shutil
+          root = pathlib.Path.cwd()
+          for path in [root / "target", root / ".build"]:
+              if path.exists():
+                  assert not path.is_symlink()
+                  shutil.rmtree(path)
+          PYCODE
+      - name: Verify actual Flutter iOS transport on an owned simulator
+        run: |
+          (cd packages/ondevice_guard/example && flutter pub get --enforce-lockfile)
+          python3 tools/ios_integration.py
+      - name: Observe standalone iOS host privacy and stage receipts
+        run: |
+          python3 tools/host_privacy.py ios
+          mkdir -p artifacts/apple-receipts
+          cp .local/security/privacy/report.json artifacts/apple-receipts/core-privacy.json
+          cp .local/qualification/ios-simulator/report.json artifacts/apple-receipts/ios-simulator.json
+          cp .local/qualification/host-privacy/ios.json artifacts/apple-receipts/ios-host-privacy.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apple-bundle
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/apple/OnDeviceGuardFFI.xcframework
+            artifacts/apple-build.json
+            artifacts/apple-receipts
+
+  android-build:
+    needs: [changes, compliance]
+    if: needs.changes.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: compliance-bundle
+          path: artifacts
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '14742923'
+      - uses: ./.github/actions/flutter
+      - name: Install Android Rust targets and NDK
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup target add --toolchain 1.100.1 aarch64-linux-android x86_64-linux-android
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build Android libraries and stage Maven Central bundle
+        env:
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: |
+          mkdir -p native/android/build/reports
+          cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
+          python3 tools/third_party.py --verify-manifest
+          python3 tools/build_native.py android
+          python3 tools/check_sources.py --artifacts --scope android
+          for attempt in 1 2 3; do
+            python3 tools/stage_maven.py && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
+          python3 tools/prepare_release.py --maven-bundle-only
+      - name: Build single candidate release APK from the staged Central bundle
         env:
           ONDEVICE_GUARD_MAVEN_REPOSITORY: ${{ github.workspace }}/artifacts/maven
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
         run: |
-          python3 tools/prepare_flutter_source_tests.py
+          python3 - <<'PY'
+          import pathlib, sys
+          sys.path.insert(0, "tools")
+          from cd_common import extract_zip
+          zips = list(pathlib.Path("artifacts/distribution").glob("OnDeviceGuard-Central-*-unsigned.zip"))
+          assert len(zips) == 1
+          extract_zip(zips[0], pathlib.Path("artifacts/maven"))
+          PY
           cd packages/ondevice_guard/example
           flutter pub get --enforce-lockfile
-          flutter build apk --release --target-platform android-arm64,android-x64
+          for attempt in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64,android-x64 && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
           cd android
+          ./gradlew :ondevice_guard:testDebugUnitTest --no-daemon
           ./gradlew --stop
-          cd ..
-          cd ../../..
+          cd ../../../..
           mkdir -p artifacts/qualification
           cp packages/ondevice_guard/example/build/app/outputs/flutter-apk/app-release.apk artifacts/qualification/app-release.apk
-          python3 - <<'PY'
-          import pathlib, shutil
-          root=pathlib.Path.cwd()
-          for path in [root/'.tools/flutter/bin/cache',root/'packages/ondevice_guard/example/build']:
-              assert not path.is_symlink() and path.resolve().is_relative_to(root)
-              shutil.rmtree(path)
-          PY
-          df -h . "$ANDROID_HOME"
+          python3 tools/check_native.py artifacts/qualification/app-release.apk
+          python3 tools/cd_candidate.py android-meta --mode write --apk artifacts/qualification/app-release.apk --central-zip "$(ls artifacts/distribution/OnDeviceGuard-Central-*-unsigned.zip)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-apk-bundle
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/qualification/app-release.apk
+            artifacts/android-build-meta.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-maven-bundle
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/android-build.json
+            artifacts/maven-build.json
+            native/android/guard/src/main/jniLibs
+            native/android/build/maven
+
+  android-runtime:
+    needs: [changes, android-build]
+    if: needs.changes.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.tools/android-avd
+      ANDROID_USER_HOME: ${{ github.workspace }}/.tools/android-user
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: android-apk-bundle
+          path: artifacts
+      - name: Verify attested candidate APK before booting emulator
+        run: python3 tools/cd_candidate.py android-meta --mode verify --apk artifacts/qualification/app-release.apk --output artifacts/android-build-meta.json
       - uses: ./.github/actions/android-emulator
-      - name: Exercise the actual release bridge on 16 KB pages
-        run: python3 tools/android_runtime.py --device emulator-5584 --apk artifacts/qualification/app-release.apk
-      - name: Observe the release host under UID-scoped network counters
+      - name: Exercise release APK and UID-scoped network counters in one pass
         run: |
-          python3 tools/host_privacy.py android --device emulator-5584
+          python3 tools/host_privacy.py android --device emulator-5584 --apk artifacts/qualification/app-release.apk --manifest artifacts/android-build-meta.json --smoke-output .local/qualification/android-runtime.json
           python3 tools/cd_candidate.py export android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -257,3 +419,63 @@ jobs:
       - name: Stop this job's emulator
         if: always()
         run: timeout 15 adb -s emulator-5584 emu kill || true
+
+  assemble:
+    needs: [changes, compliance, apple, android-build]
+    if: needs.changes.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: compliance-bundle
+          path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: apple-bundle
+          path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: android-maven-bundle
+          path: .
+      - uses: ./.github/actions/flutter
+      - name: Install pinned Rust for core crate packaging
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Assemble four-SDK distributions and validate outside-Git pub inputs
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate || false }}
+        run: |
+          mkdir -p native/android/build/reports
+          cp artifacts/receipts/guard-runtime.json native/android/build/reports/guard-runtime.json
+          python3 tools/third_party.py --verify-manifest
+          mkdir -p .local/security/privacy .local/qualification/ios-simulator .local/qualification/host-privacy
+          cp artifacts/receipts/osv-report.json .local/security/osv-report.json
+          cp artifacts/receipts/rustsec-evidence.json .local/security/rustsec-evidence.json
+          cp artifacts/apple-receipts/core-privacy.json .local/security/privacy/report.json
+          cp artifacts/apple-receipts/ios-simulator.json .local/qualification/ios-simulator/report.json
+          cp artifacts/apple-receipts/ios-host-privacy.json .local/qualification/host-privacy/ios.json
+          if [ "$RELEASE_CANDIDATE" = true ]; then
+            python3 tools/assemble_distribution.py --include-core --qualification-profile hosted --restage-split --dry-run-pub --check-checksum
+            git diff --exit-code
+          else
+            python3 tools/assemble_distribution.py --include-core --qualification-profile hosted --restage-split --dry-run-pub
+          fi
+          python3 tools/cd_candidate.py export native
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-local-distributions
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/distribution/*.zip
+            artifacts/distribution/*.crate
+            artifacts/distribution/publication-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdk-native-qualification
+          overwrite: true
+          if-no-files-found: error
+          path: artifacts/qualification/native.json

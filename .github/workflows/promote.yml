@@ -1,0 +1,57 @@
+name: Promote Qualified SDK
+on:
+  workflow_run:
+    workflows: ['SDK validation']
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sdk-release-promote
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    steps:
+      - name: Check out trusted main scripts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check out qualified candidate commit (read-only verification input)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: .local/candidate-source
+          persist-credentials: false
+      - name: Mint tag and metadata PR token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-actions: read
+      - name: Verify exact candidate against lock and promote or clean up dry run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          QUALIFICATION_RUN: ${{ github.event.workflow_run.id }}
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+          CANDIDATE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          DISPLAY_TITLE: ${{ github.event.workflow_run.display_title }}
+        run: |
+          python3 tools/cd_release.py promote-from-run \
+            --run-id "$QUALIFICATION_RUN" \
+            --head-sha "$CANDIDATE_SHA" \
+            --head-branch "$CANDIDATE_BRANCH" \
+            --display-title "$DISPLAY_TITLE" \
+            --candidate-source .local/candidate-source \
+            --folder artifacts/candidate

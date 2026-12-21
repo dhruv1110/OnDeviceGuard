@@ -81,14 +81,15 @@ class FlutterQualificationPreparationTests(unittest.TestCase):
         self.assertTrue(all(not path.exists() for path in self.cache_paths))
         self.assertEqual({path: path.read_bytes() for path in self.untouched}, before)
 
-    def test_reapplication_preserves_source_and_invalidates_rebuilt_tool_cache(self):
+    def test_reapplication_preserves_source_and_rebuilt_tool_cache(self):
         qualification.prepare(self.sdk)
         for path in self.cache_paths:
             path.write_bytes(b"rebuilt cache")
         report = qualification.prepare(self.sdk)
         self.assertTrue(report["alreadyApplied"])
+        self.assertEqual(report["invalidatedCacheFiles"], [])
         self.assertEqual(self.source.read_bytes(), self.after)
-        self.assertTrue(all(not path.exists() for path in self.cache_paths))
+        self.assertTrue(all(path.exists() for path in self.cache_paths))
 
     def test_wrong_revision_is_rejected_without_mutation(self):
         self.revision.return_value = "wrong-revision\n"

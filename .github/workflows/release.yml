@@ -13,9 +13,9 @@ on:
         type: string
         default: ''
       dry_run:
-        description: Create and qualify a candidate branch without tagging or publishing
+        description: Qualify a candidate without tagging or publishing (uncheck for a live release)
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
   actions: read
@@ -23,15 +23,15 @@ concurrency:
   group: sdk-release-launcher
   cancel-in-progress: false
 jobs:
-  prepare:
+  select:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment: release
     outputs:
-      candidate: ${{ steps.commit.outputs.candidate }}
-      branch: ${{ steps.commit.outputs.branch }}
-      version: ${{ steps.commit.outputs.version }}
+      version: ${{ steps.choose.outputs.version }}
+      branch: ${{ steps.choose.outputs.branch }}
+      base_commit: ${{ steps.choose.outputs.base_commit }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -46,6 +46,7 @@ jobs:
           permission-contents: write
           permission-actions: read
       - name: Select or resume the frozen version
+        id: choose
         env:
           GH_TOKEN: ${{ steps.select-token.outputs.token }}
           RELEASE_TYPE: ${{ inputs.release_type }}
@@ -61,84 +62,120 @@ jobs:
           path: artifacts/release-selection/cd-selection.json
           overwrite: true
           if-no-files-found: error
-      - uses: ./.github/actions/producer
-      - name: Build and pin the candidate Apple checksum
+
+  prepare-compliance:
+    needs: select
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.select.outputs.base_commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-selection
+          path: artifacts/release-selection
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '14742923'
+      - uses: ./.github/actions/flutter
+      - name: Install Linux compliance prerequisites
         run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rust-docs
+          sdkmanager 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Collect deterministic compliance notices for the candidate version
+        env:
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+        run: |
+          python3 tools/cd_release.py prepare-sources --selection artifacts/release-selection/cd-selection.json
+          mkdir -p artifacts
+          cd packages/ondevice_guard
+          flutter pub get --enforce-lockfile
+          flutter pub deps --json > ../../artifacts/pub-dependencies.json
+          cd ../..
+          for attempt in 1 2 3; do
+            native/android/gradlew -p native/android :guard:exportRuntimeInventory --no-daemon && break
+            test "$attempt" -lt 3
+            sleep $((attempt * 15))
+          done
+          python3 tools/third_party.py --write-manifest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: prepared-compliance
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            artifacts/compliance
+            artifacts/compliance-manifest.json
+
+  apple-checksum:
+    needs: [select, prepare-compliance]
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      release_checksum: ${{ steps.hash.outputs.release_checksum }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.select.outputs.base_commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-selection
+          path: artifacts/release-selection
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: prepared-compliance
+          path: artifacts
+      - name: Install Apple Rust targets only (zero secrets, zero Android/Java)
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup target add --toolchain 1.100.1 aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - name: Build Apple XCFramework and compute candidate releaseChecksum
+        id: hash
+        run: |
+          python3 tools/cd_release.py prepare-sources --selection artifacts/release-selection/cd-selection.json
+          python3 tools/third_party.py --verify-manifest
           python3 tools/build_native.py bindings
           python3 tools/build_native.py apple
           python3 tools/cd_release.py checksum
-      - name: Mint fresh candidate commit token
+
+  commit-and-dispatch:
+    needs: [select, apple-checksum]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    outputs:
+      candidate: ${{ steps.dispatch.outputs.candidate }}
+      branch: ${{ steps.dispatch.outputs.branch }}
+      version: ${{ steps.dispatch.outputs.version }}
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.select.outputs.base_commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-selection
+          path: artifacts/release-selection
+      - name: Mint candidate commit and dispatch token
         id: commit-token
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
-      - name: Commit candidate on its release branch
-        id: commit
-        env:
-          GH_TOKEN: ${{ steps.commit-token.outputs.token }}
-        run: python3 tools/cd_release.py commit
-  qualify:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 145
-    environment: release
-    outputs:
-      run_id: ${{ steps.dispatch.outputs.run_id }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.prepare.outputs.candidate }}
-          persist-credentials: false
-      - name: Mint qualification dispatch token
-        id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-actions: write
-          permission-contents: read
-      - name: Dispatch or resume full SDK validation
+      - name: Commit verified candidate and dispatch full qualification (zero-polling)
         id: dispatch
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          CANDIDATE_BRANCH: ${{ needs.prepare.outputs.branch }}
-          CANDIDATE_COMMIT: ${{ needs.prepare.outputs.candidate }}
-        run: python3 tools/cd_release.py dispatch --branch "$CANDIDATE_BRANCH" --commit "$CANDIDATE_COMMIT" --release-id "$GITHUB_RUN_ID"
-      - name: Wait for every qualification job
-        env:
-          GH_TOKEN: ${{ github.token }}
-          QUALIFICATION_RUN: ${{ steps.dispatch.outputs.run_id }}
-          CANDIDATE_COMMIT: ${{ needs.prepare.outputs.candidate }}
-        run: python3 tools/cd_release.py wait --run-id "$QUALIFICATION_RUN" --commit "$CANDIDATE_COMMIT"
-  promote:
-    needs: [prepare, qualify]
-    runs-on: ubuntu-24.04
-    environment: release
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.prepare.outputs.candidate }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Download and verify the exact candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          QUALIFICATION_RUN: ${{ needs.qualify.outputs.run_id }}
-        run: python3 tools/cd_candidate.py verify --download --run-id "$QUALIFICATION_RUN"
-      - name: Mint tag and metadata PR token
-        id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-actions: read
-      - name: Promote or finish the dry run
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          QUALIFICATION_RUN: ${{ needs.qualify.outputs.run_id }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: python3 tools/cd_release.py promote --run-id "$QUALIFICATION_RUN" --folder artifacts/candidate --dry-run "$DRY_RUN"
+          GH_TOKEN: ${{ steps.commit-token.outputs.token }}
+          RELEASE_CHECKSUM: ${{ needs.apple-checksum.outputs.release_checksum }}
+        run: |
+          python3 tools/cd_release.py commit-and-dispatch --selection artifacts/release-selection/cd-selection.json --checksum "$RELEASE_CHECKSUM"

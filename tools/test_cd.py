@@ -97,11 +97,8 @@ class VersionTests(unittest.TestCase):
                 with self.subTest(version=version):
                     release_version.synchronize(version, root)
                     release_version.check(version, root)
-                    readme = (root / "README.md").read_text()
-                    self.assertNotIn(initial_version, readme)
-                    self.assertIn(f"flutter pub add ondevice_guard:{version}", readme)
-                    self.assertIn(f'exact: "{version}"', readme)
-                    self.assertIn(f"releases/tag/v{version}", readme)
+                    self.assertNotIn("README.md", release_version.VERSION_FILES)
+                    self.assertIn(version, release_version.changelog_notes(version, root))
                     self.assertEqual(
                         tomllib.loads(manifest.read_text())["workspace"]["dependencies"][
                             "unrelated"
@@ -439,8 +436,7 @@ class RecoveryTests(unittest.TestCase):
                     mock.patch.object(cd_release, "find_release", return_value=None),
                     mock.patch.object(cd_release, "http", return_value=None),
                     mock.patch.object(cd_release, "command", side_effect=git),
-                    mock.patch.object(cd_release, "release_lock"),
-                    mock.patch.object(cd_release, "synchronize"),
+                    mock.patch.object(cd_release, "release_lock") as lock,
                     mock.patch.dict(
                         os.environ,
                         {
@@ -451,12 +447,14 @@ class RecoveryTests(unittest.TestCase):
                     ),
                 ):
                     cd_release.choose("next-beta", "", dry_run)
+                lock.assert_called_once()
+                self.assertEqual(lock.call_args.kwargs["dry_run"], dry_run)
                 state = json.loads((root / "selection.json").read_text())
                 self.assertEqual(state["version"], "0.1.0-beta.2")
                 self.assertIn("Implement CD", state["releaseNotes"])
                 branches.append(state["branch"])
         self.assertNotEqual(*branches)
-        self.assertEqual(branches[1], "codex/release/0.1.0-beta.2")
+        self.assertEqual(branches[1], "release/0.1.0-beta.2")
 
     def test_pending_draft_conflict_fails_before_lock_or_source_mutation(self):
         with (
@@ -507,35 +505,50 @@ class RecoveryTests(unittest.TestCase):
                 bundle.writestr("LICENSE", "Synthetic test license")
             commands = []
 
-            def flutter(args, *, cwd, timeout):
+            def flutter(args, *, cwd, env, timeout):
                 self.assertFalse(pathlib.Path(cwd).resolve().is_relative_to(ROOT.resolve()))
                 self.assertEqual((cwd / "pubspec.yaml").read_bytes(), specification)
-                commands.append(args)
+                commands.append((args, env))
                 return b""
 
             with (
                 mock.patch.object(publish_release, "WORK", work),
                 mock.patch.object(
-                    publish_release, "published", return_value=("v1.0.0", {"version": "1.0.0"})
+                    publish_release,
+                    "published",
+                    return_value=("v1.0.0", {"version": "1.0.0"}, {"preparationRunId": "55"}),
                 ),
                 mock.patch.object(publish_release, "pub_expected", return_value=(archive, {})),
                 mock.patch.object(publish_release, "pub_available", side_effect=[False, True]),
                 mock.patch.object(
                     publish_release,
                     "http",
-                    side_effect=[b"{}", b'{"publisherId":"dhruv.dev"}'],
+                    return_value=b'{"publisherId":"dhruv.dev"}',
                 ),
                 mock.patch.object(publish_release, "command", side_effect=flutter),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "GH_TOKEN": "synthetic",
+                        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "oidc-token",
+                        "ACTIONS_ID_TOKEN_REQUEST_URL": "https://oidc.invalid",
+                    },
+                ),
             ):
                 publish_release.pub()
             self.assertEqual(
-                commands,
+                [args for args, _ in commands],
                 [
-                    ["flutter", "pub", "get"],
+                    ["flutter", "pub", "get", "--enforce-lockfile"],
                     ["flutter", "pub", "publish", "--dry-run"],
                     ["flutter", "pub", "publish", "--force"],
                 ],
             )
+            for _, env in commands[:2]:
+                self.assertNotIn("GH_TOKEN", env)
+                self.assertNotIn("ACTIONS_ID_TOKEN_REQUEST_TOKEN", env)
+            self.assertNotIn("GH_TOKEN", commands[2][1])
+            self.assertEqual(commands[2][1]["ACTIONS_ID_TOKEN_REQUEST_TOKEN"], "oidc-token")
 
     def test_pub_existing_contents_must_match_before_skipping_publication(self):
         stream = io.BytesIO()
@@ -558,9 +571,9 @@ class RecoveryTests(unittest.TestCase):
 
     def test_another_release_cannot_take_or_delete_the_lock(self):
         with (
-            mock.patch.object(cd_release, "gh_optional", return_value={"object": {"sha": "lock"}}),
+            mock.patch.object(cd_common, "gh_optional", return_value={"object": {"sha": "lock"}}),
             mock.patch.object(
-                cd_release,
+                cd_common,
                 "gh",
                 return_value={"message": json.dumps({"preparationRunId": "owner"})},
             ) as remote,
@@ -592,18 +605,24 @@ class RecoveryTests(unittest.TestCase):
 
     def test_partial_central_upload_reuses_saved_deployment_without_reupload(self):
         manifest = {"version": "1.0.0"}
+        handoff = {"preparationRunId": "55"}
         with tempfile.TemporaryDirectory() as temporary:
             bundle = pathlib.Path(temporary) / "bundle.zip"
             bundle.write_bytes(b"synthetic")
             name = "OnDeviceGuard 1.0.0 " + sha256(bundle)
-            saved = json.dumps(
-                dict(bundleSha256=sha256(bundle), deploymentName=name, deploymentId="id")
-            ).encode()
+            lock_state = {
+                "preparationRunId": "55",
+                "centralDeployment": dict(
+                    bundleSha256=sha256(bundle), deploymentName=name, deploymentId="id"
+                ),
+            }
             with (
-                mock.patch.object(publish_release, "published", return_value=("v1.0.0", manifest)),
+                mock.patch.object(
+                    publish_release, "published", return_value=("v1.0.0", manifest, handoff)
+                ),
                 mock.patch.object(publish_release, "maven_files", return_value=({}, bundle)),
                 mock.patch.object(publish_release, "maven_available", side_effect=[False, True]),
-                mock.patch.object(publish_release, "release_asset", return_value=saved),
+                mock.patch.object(publish_release, "read_lock", return_value=("sha", lock_state)),
                 mock.patch.object(
                     publish_release,
                     "central_request",
@@ -619,17 +638,19 @@ class RecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = pathlib.Path(temporary) / "bundle.zip"
             bundle.write_bytes(b"synthetic")
+            lock_state = {
+                "preparationRunId": "55",
+                "centralIntent": dict(bundleSha256=sha256(bundle)),
+            }
             with (
                 mock.patch.object(
-                    publish_release, "published", return_value=("v1.0.0", {"version": "1.0.0"})
+                    publish_release,
+                    "published",
+                    return_value=("v1.0.0", {"version": "1.0.0"}, {"preparationRunId": "55"}),
                 ),
                 mock.patch.object(publish_release, "maven_files", return_value=({}, bundle)),
                 mock.patch.object(publish_release, "maven_available", return_value=False),
-                mock.patch.object(
-                    publish_release,
-                    "release_asset",
-                    side_effect=[None, json.dumps(dict(bundleSha256=sha256(bundle))).encode()],
-                ),
+                mock.patch.object(publish_release, "read_lock", return_value=("sha", lock_state)),
                 mock.patch.object(publish_release, "central_request") as request,
                 mock.patch.dict(os.environ, {"CENTRAL_RECOVERY_DEPLOYMENT_ID": ""}),
             ):
@@ -651,7 +672,11 @@ class RecoveryTests(unittest.TestCase):
     def test_rust_package_verification_does_not_receive_publish_credentials(self):
         manifest = {"version": "1.0.0", "artifacts": [{"name": "core.crate", "sha256": "digest"}]}
         with (
-            mock.patch.object(publish_release, "published", return_value=("v1.0.0", manifest)),
+            mock.patch.object(
+                publish_release,
+                "published",
+                return_value=("v1.0.0", manifest, {"preparationRunId": "55"}),
+            ),
             mock.patch.object(publish_release, "crate_available", side_effect=[False, True]),
             mock.patch.object(publish_release, "sha256", return_value="digest"),
             mock.patch.object(publish_release, "command") as command,
@@ -668,7 +693,76 @@ class RecoveryTests(unittest.TestCase):
             verifier_env = command.call_args_list[0].kwargs["env"]
             for name in ("CARGO_REGISTRY_TOKEN", "GH_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
                 self.assertNotIn(name, verifier_env)
+            self.assertIn("--no-verify", command.call_args_list[0].args[0])
             self.assertIn("--no-verify", command.call_args_list[1].args[0])
+            publish_env = command.call_args_list[1].kwargs["env"]
+            self.assertEqual(publish_env["CARGO_REGISTRY_TOKEN"], "synthetic")
+            self.assertNotIn("GH_TOKEN", publish_env)
+
+    def test_abandon_blocks_active_publish_and_preserves_existing_tags(self):
+        lock = {
+            "preparationRunId": "55",
+            "version": "0.1.0-beta.4",
+            "branch": "release/0.1.0-beta.4",
+        }
+        with (
+            mock.patch.object(cd_release, "runner_only"),
+            mock.patch.object(cd_release, "read_lock", return_value=("sha", lock)),
+            mock.patch.object(
+                cd_release,
+                "gh",
+                return_value={"workflow_runs": [{"status": "in_progress"}]},
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "Publish SDK run is active"):
+                cd_release.abandon("55")
+        with (
+            mock.patch.object(cd_release, "runner_only"),
+            mock.patch.object(cd_release, "read_lock", return_value=("sha", lock)),
+            mock.patch.object(cd_release, "gh", return_value={"workflow_runs": []}) as api,
+            mock.patch.object(cd_release, "gh_optional", side_effect=[{"object": {}}, None]),
+            mock.patch.object(cd_release, "delete_lock") as unlock,
+        ):
+            cd_release.abandon("55")
+            unlock.assert_called_once_with("55", branch=cd_common.LOCK_BRANCH)
+            self.assertFalse(
+                any(call.kwargs.get("method") == "DELETE" for call in api.call_args_list)
+            )
+
+    def test_resolve_lock_for_branch_rejects_mismatched_title_or_dry_run_id(self):
+        with self.assertRaises(ValueError):
+            cd_release.resolve_lock_for_branch("release/0.1.0-beta.4", "SDK validation abc")
+        with self.assertRaises(ValueError):
+            cd_release.resolve_lock_for_branch(
+                "release/0.1.0-beta.4-dry-run-99", "SDK validation release-55"
+            )
+
+    def test_android_meta_rejects_tampered_apk_and_mixed_attempts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            for abi in ("arm64-v8a", "x86_64"):
+                path = root / f"native/android/guard/src/main/jniLibs/{abi}/libondevice_guard.so"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"so-" + abi.encode())
+            apk = root / "app-release.apk"
+            apk.write_bytes(b"apk-bytes")
+            central = root / "central.zip"
+            central.write_bytes(b"central-bytes")
+            meta_path = root / "android-build-meta.json"
+            with (
+                mock.patch.object(cd_candidate, "command", return_value=b"commit\n"),
+                mock.patch.object(cd_candidate, "source_fingerprint", return_value="fp"),
+                mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "10", "GITHUB_RUN_ATTEMPT": "1"}),
+            ):
+                cd_candidate.write_android_meta(apk, central, meta_path, root=root)
+                cd_candidate.verify_android_meta(meta_path, apk, root=root)
+                apk.write_bytes(b"tampered")
+                with self.assertRaisesRegex(ValueError, "APK digest mismatch"):
+                    cd_candidate.verify_android_meta(meta_path, apk, root=root)
+                apk.write_bytes(b"apk-bytes")
+                with mock.patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "2"}):
+                    with self.assertRaisesRegex(ValueError, "different CI run or attempt"):
+                        cd_candidate.verify_android_meta(meta_path, apk, root=root)
 
 
 class DraftReleaseTests(unittest.TestCase):
