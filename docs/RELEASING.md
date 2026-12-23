@@ -22,7 +22,7 @@ One launch coordinates four focused, zero-polling workflows:
    - `select` (`ubuntu-24.04`, `environment: release`, zero builds) acquires `release/lock`
      (or an isolated `release/dry-run-lock-<run-id>` for dry runs) and freezes the next
      version across tags and registries.
-   - `prepare-compliance` (`ubuntu-24.04`, zero secrets) and `apple-checksum` (`macos-15`,
+   - `prepare-compliance` (`ubuntu-24.04`, zero secrets) and `apple-checksum` (`macos-26`,
      zero secrets, Rust/Xcode only) compute the candidate Apple XCFramework SHA-256 without
      ever exposing release credentials to third-party builds.
    - `commit-and-dispatch` (`ubuntu-24.04`, `environment: release`, zero builds) writes the
@@ -36,7 +36,7 @@ One launch coordinates four focused, zero-polling workflows:
    `core-sanitizers`, and `assemble`.
    - Compliance, UniFFI generation, JVM consumer tests, OSV/RustSec audits, Android NDK
      builds, Maven staging, and the single candidate release APK build run on `ubuntu-24.04`.
-   - `apple` (`macos-15`) runs an Apple-only clean rebuild, fails fast on `--check-checksum`
+   - `apple` (`macos-26`) runs an Apple-only clean rebuild, fails fast on `--check-checksum`
      to prove cross-VM determinism, and runs `swift test`, core privacy probe, iOS simulator
      integration, and iOS host privacy observation.
    - `android-runtime` (`ubuntu-24.04`) runs in parallel with `apple` and `assemble`,
@@ -67,7 +67,7 @@ One launch coordinates four focused, zero-polling workflows:
      `publish-pub` (OIDC only; runs `flutter pub get --enforce-lockfile` and `--dry-run` with
      all credentials stripped before passing OIDC-only env to `flutter pub publish --force`).
 5. **Exercise fresh public consumers in parallel.**
-   - `verify-apple-consumers` (`macos-15`, Apple-only) resolves SwiftPM and Flutter iOS
+   - `verify-apple-consumers` (`macos-26`, Apple-only) resolves SwiftPM and Flutter iOS
      consumers directly from GitHub and pub.dev.
    - `verify-rust-and-android-build` (`ubuntu-24.04`) resolves the live `crates.io` crate and
      builds a fresh Maven Central + pub.dev Android release APK, followed by

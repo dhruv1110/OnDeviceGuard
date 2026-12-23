@@ -116,7 +116,7 @@ jobs:
 
   apple-checksum:
     needs: [select, prepare-compliance]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     outputs:
       release_checksum: ${{ steps.hash.outputs.release_checksum }}

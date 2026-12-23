@@ -12,7 +12,7 @@ lanes:
 
 - `compliance`: pinned Linux UniFFI generation, JVM consumer tests, cross-ecosystem license
   inventory (`third_party.py --write-manifest`), OSV and RustSec advisory audits.
-- `apple`: Apple-only `macos-15` build, Swift consumer tests, core privacy probe, iOS
+- `apple`: Apple-only `macos-26` build, Swift consumer tests, core privacy probe, iOS
   simulator integration corpus, and standalone iOS host privacy observation.
 - `android-build`: Linux NDK Android builds, Maven staging, single candidate release APK
   built from the staged Central bundle, ABI/16 KB alignment checks, and bridge unit tests.
