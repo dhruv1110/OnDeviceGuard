@@ -10,7 +10,9 @@ import platform
 import re
 import shutil
 import subprocess
+import time
 import tomllib
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -28,8 +30,11 @@ TARGETS = [
 OUT = ROOT / "artifacts/compliance"
 MANIFEST = ROOT / "artifacts/compliance-manifest.json"
 PINS = ROOT / "third_party/upstream-notices.json"
+MAVEN_CENTRAL = "https://repo.maven.apache.org/maven2/"
+MAVEN_CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
 APPROVED_HOSTS = {
     "repo.maven.apache.org",
+    "maven-central.storage-download.googleapis.com",
     "raw.githubusercontent.com",
     "downloads.gradle.org",
 }
@@ -112,15 +117,39 @@ class Collector:
         if cache.exists():
             data = cache.read_bytes()
         else:
-            request = urllib.request.Request(
-                url, headers={"User-Agent": "OnDeviceGuard-license-audit"}
+            candidates = (
+                [MAVEN_CENTRAL_MIRROR + url.removeprefix(MAVEN_CENTRAL), url]
+                if url.startswith(MAVEN_CENTRAL)
+                else [url]
             )
             opener = urllib.request.build_opener(_ApprovedRedirect())
-            with opener.open(request, timeout=40) as response:
-                final = urllib.parse.urlsplit(response.geturl())
-                if final.scheme != "https" or final.hostname not in APPROVED_HOSTS:
-                    raise ValueError("Unapproved notice/provenance redirect")
-                data = response.read(16_777_217)
+            data = None
+            last_error = None
+            for index, candidate in enumerate(candidates):
+                for attempt in range(3):
+                    try:
+                        request = urllib.request.Request(
+                            candidate, headers={"User-Agent": "OnDeviceGuard-license-audit"}
+                        )
+                        with opener.open(request, timeout=40) as response:
+                            final = urllib.parse.urlsplit(response.geturl())
+                            if final.scheme != "https" or final.hostname not in APPROVED_HOSTS:
+                                raise ValueError("Unapproved notice/provenance redirect")
+                            data = response.read(16_777_217)
+                        break
+                    except urllib.error.HTTPError as error:
+                        last_error = error
+                        if error.code not in {429, 500, 502, 503, 504}:
+                            break
+                        if index + 1 < len(candidates) and attempt == 0:
+                            break
+                        if attempt < 2:
+                            time.sleep(2 * (attempt + 1))
+                if data is not None:
+                    break
+            if data is None:
+                assert last_error is not None
+                raise last_error
             if len(data) > 16_777_216:
                 raise ValueError("Notice download exceeded its bound")
             cache.parent.mkdir(parents=True, exist_ok=True)
