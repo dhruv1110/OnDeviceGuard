@@ -351,6 +351,9 @@ pub struct EvaluationResult<D = Detector> {
     /// Microseconds spent waiting in the bounded queue before worker execution; zero for streaming or immediate cancellation/failure.
     #[serde(default)]
     pub queue_wait_micros: u64,
+    /// Microseconds spent awaiting an external local LLM semantic escalation; zero when no escalation ran.
+    #[serde(default)]
+    pub escalation_micros: u64,
 }
 
 /// Atomic v2 redaction outcome. `redacted_text` is `Some` strictly when
@@ -505,6 +508,7 @@ impl EvaluationResult<String> {
             warnings: self.warnings,
             elapsed_micros: self.elapsed_micros,
             queue_wait_micros: self.queue_wait_micros,
+            escalation_micros: self.escalation_micros,
             findings: self
                 .findings
                 .into_iter()

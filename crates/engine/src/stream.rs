@@ -294,6 +294,7 @@ impl StreamState {
             warnings: self.warnings.clone(),
             elapsed_micros: self.elapsed_micros,
             queue_wait_micros: 0,
+            escalation_micros: 0,
         }
     }
 }

@@ -1,13 +1,18 @@
 use crate::detectors::{IBAN_LENGTHS, ScanFailure};
+use crate::escalation::{
+    AdapterFailureReason, AdapterProfile, DEFAULT_MAX_PENDING_ESCALATIONS, EscalationCancelToken,
+    EscalationRequest, EscalationVerdict, MAX_PENDING_ESCALATIONS_LIMIT, SemanticEscalationRule,
+    SubmitAck, parse_verdict_json, unavailable_to_action, validate_verdict,
+};
 use crate::normalize::{OriginalSpans, TextView};
 use crate::*;
 use serde::Serialize;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::task::{Context, Poll, Waker};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -94,6 +99,22 @@ fn wake_waiters(waiters: Vec<Weak<Waiter>>) {
     }
 }
 
+struct PendingEscalation {
+    request_nonce: String,
+    input_text: Option<Zeroizing<String>>,
+    partial_result: EvaluationResult<String>,
+    precomputed_artifact: Option<Zeroizing<String>>,
+    deadline: Instant,
+    started: Instant,
+    pulled: bool,
+}
+
+#[derive(Default)]
+struct EscalationSlot {
+    pending: Option<PendingEscalation>,
+    waiters: Vec<Weak<Waiter>>,
+}
+
 #[derive(Default)]
 struct Completion {
     value: Option<Completed>,
@@ -106,8 +127,9 @@ struct JobData {
     policy: Arc<ExecutionPlan>,
     text: Mutex<Option<Arc<Allocation>>>,
     created: Instant,
-    canceled: AtomicBool,
+    canceled: Arc<AtomicBool>,
     released: AtomicBool,
+    escalation: Mutex<EscalationSlot>,
     completion: Mutex<Completion>,
 }
 
@@ -118,6 +140,37 @@ impl JobData {
         action: Action,
         reason: &str,
     ) -> EvaluationResult<String> {
+        let mut coverage: Vec<Coverage<String>> = self
+            .policy
+            .rules
+            .iter()
+            .map(|r| Coverage {
+                rule_id: r.rule.id.clone(),
+                detector: r.rule.detector.clone(),
+                required: r.rule.required,
+                state: if status == Status::Canceled {
+                    CoverageState::Canceled
+                } else {
+                    CoverageState::Failed
+                },
+                processed_utf8_bytes: 0,
+                reason: Some(reason.into()),
+            })
+            .collect();
+        if let Some(sem) = &self.policy.semantic_escalation {
+            coverage.push(Coverage {
+                rule_id: sem.id.clone(),
+                detector: "semanticEscalation@v1".into(),
+                required: sem.required,
+                state: if status == Status::Canceled {
+                    CoverageState::Canceled
+                } else {
+                    CoverageState::Failed
+                },
+                processed_utf8_bytes: 0,
+                reason: Some(reason.into()),
+            });
+        }
         EvaluationResult {
             evaluation_id: self.id.clone(),
             snapshot_id: self.snapshot_id.clone(),
@@ -126,38 +179,29 @@ impl JobData {
             status,
             action,
             findings: vec![],
-            coverage: self
-                .policy
-                .rules
-                .iter()
-                .map(|r| Coverage {
-                    rule_id: r.rule.id.clone(),
-                    detector: r.rule.detector.clone(),
-                    required: r.rule.required,
-                    state: if status == Status::Canceled {
-                        CoverageState::Canceled
-                    } else {
-                        CoverageState::Failed
-                    },
-                    processed_utf8_bytes: 0,
-                    reason: Some(reason.into()),
-                })
-                .collect(),
+            coverage,
             warnings: vec![reason.into()],
             elapsed_micros: 0,
             queue_wait_micros: 0,
+            escalation_micros: 0,
         }
     }
     fn publish(&self, completed: Completed) -> bool {
-        let waiters = {
+        let (waiters, esc_waiters) = {
             let mut c = lock(&self.completion);
             if c.value.is_some() || self.released.load(Ordering::Acquire) {
                 return false;
             }
             c.value = Some(completed);
-            std::mem::take(&mut c.waiters)
+            let w = std::mem::take(&mut c.waiters);
+            drop(c);
+            let mut esc = lock(&self.escalation);
+            esc.pending = None;
+            let ew = std::mem::take(&mut esc.waiters);
+            (w, ew)
         };
         wake_waiters(waiters);
+        wake_waiters(esc_waiters);
         true
     }
     fn cancel(&self) -> CancelAck {
@@ -169,7 +213,8 @@ impl JobData {
     // Callers holding engine locks must defer waking until all guards are gone:
     // a valid executor's Waker can synchronously reenter public engine methods.
     fn cancel_deferred(&self) -> (CancelAck, Vec<Weak<Waiter>>) {
-        let waiters = {
+        let mut all_waiters = Vec::new();
+        {
             let mut c = lock(&self.completion);
             if c.value.is_some() {
                 return (CancelAck::AlreadyTerminal, Vec::new());
@@ -179,13 +224,69 @@ impl JobData {
                 result: self.base_result(Status::Canceled, Action::NeedsReview, "canceled"),
                 artifact: None,
             });
-            std::mem::take(&mut c.waiters)
-        };
-        (CancelAck::Requested, waiters)
+            all_waiters.extend(std::mem::take(&mut c.waiters));
+        }
+        {
+            let mut esc = lock(&self.escalation);
+            esc.pending = None;
+            all_waiters.extend(std::mem::take(&mut esc.waiters));
+        }
+        (CancelAck::Requested, all_waiters)
     }
     fn interrupted(&self, limits: &Limits) -> bool {
         self.canceled.load(Ordering::Acquire)
             || self.created.elapsed().as_millis() >= limits.deadline_ms as u128
+    }
+
+    fn resolve_escalation_with<F>(&self, apply: F) -> SubmitAck
+    where
+        F: FnOnce(&SemanticEscalationRule, &mut PendingEscalation),
+    {
+        let Some(sem) = self.policy.semantic_escalation.as_ref() else {
+            return SubmitAck::AlreadyTerminal;
+        };
+        let waiters = {
+            let mut esc = lock(&self.escalation);
+            let mut c = lock(&self.completion);
+            if c.value.is_some() || self.released.load(Ordering::Acquire) {
+                esc.pending = None;
+                return SubmitAck::AlreadyTerminal;
+            }
+            let Some(mut pending) = esc.pending.take() else {
+                return SubmitAck::AlreadyTerminal;
+            };
+            pending.input_text = None;
+            apply(sem, &mut pending);
+            pending.partial_result.escalation_micros =
+                pending.started.elapsed().as_micros().min(u64::MAX as u128) as u64;
+            if pending.partial_result.status != Status::Complete {
+                pending.partial_result.action =
+                    pending.partial_result.action.combine(Action::NeedsReview);
+            }
+            let artifact = if pending.partial_result.status == Status::Complete
+                && pending.partial_result.action == Action::Redact
+            {
+                pending.precomputed_artifact.take()
+            } else {
+                None
+            };
+            if let Some(owner) = self.owner.upgrade() {
+                if pending.partial_result.status == Status::Incomplete {
+                    owner.incomplete.fetch_add(1, Ordering::Relaxed);
+                } else if pending.partial_result.status == Status::Canceled {
+                    owner.canceled.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            c.value = Some(Completed {
+                result: pending.partial_result,
+                artifact,
+            });
+            let mut w = std::mem::take(&mut c.waiters);
+            w.extend(std::mem::take(&mut esc.waiters));
+            w
+        };
+        wake_waiters(waiters);
+        SubmitAck::Accepted
     }
 }
 
@@ -215,7 +316,146 @@ impl EvaluationHandle {
         self.data.released.store(true, Ordering::Release);
         self.data.cancel();
         lock(&self.data.completion).value.take();
+        lock(&self.data.escalation).pending = None;
         lock(&self.data.text).take();
+    }
+
+    /// Awaits a Phase-2 semantic escalation request for this job.
+    ///
+    /// Enforces `adapter_profile` **on pull** before releasing `input_text`:
+    /// if the policy requires `StrictLocal` and `adapter_profile` is `ManagedServices`,
+    /// the semantic rule fails closed immediately (`adapterPolicyMismatch`) without
+    /// releasing input text, returning `Ok(None)`.
+    ///
+    /// Returns `Ok(None)` when Phase 1 already completed terminally (no escalation needed).
+    pub fn await_escalation(&self, adapter_profile: AdapterProfile) -> EscalationFuture {
+        EscalationFuture {
+            data: self.data.clone(),
+            adapter_profile,
+            waiter: Arc::new(Waiter::default()),
+        }
+    }
+
+    /// Submits a structured semantic verdict for a pending Phase-2 escalation.
+    ///
+    /// Strictly validates IDs, nonce, category coverage, and finite scores in `[0.0, 1.0]`.
+    /// Any validation violation fails closed (`invalidEscalationVerdict`) and triggers the
+    /// rule's `on_unavailable` fallback without weakening mandatory Tier-0 findings.
+    pub fn submit_escalation_verdict(
+        &self,
+        verdict: EscalationVerdict,
+    ) -> Result<SubmitAck, Error> {
+        if self.data.released.load(Ordering::Acquire) {
+            return Err(Error::ReleasedReference);
+        }
+        let ack = self.data.resolve_escalation_with(|sem, pending| {
+            match validate_verdict(
+                &verdict,
+                &self.data.id,
+                &self.data.snapshot_id,
+                &pending.request_nonce,
+                sem,
+            ) {
+                Ok(flagged) => {
+                    let processed = pending
+                        .partial_result
+                        .coverage
+                        .first()
+                        .map(|c| c.processed_utf8_bytes)
+                        .unwrap_or(0);
+                    if !flagged.is_empty() {
+                        pending.partial_result.action =
+                            pending.partial_result.action.combine(sem.on_match);
+                        for cat in flagged {
+                            pending.partial_result.findings.push(Finding {
+                                start_utf8: 0,
+                                end_utf8: 0,
+                                start_utf16: 0,
+                                end_utf16: 0,
+                                detector: "semanticEscalation@v1".into(),
+                                rule_id: sem.id.clone(),
+                                category: cat.id().into(),
+                                evidence: "semanticEscalation".into(),
+                            });
+                        }
+                    }
+                    pending.partial_result.coverage.push(Coverage {
+                        rule_id: sem.id.clone(),
+                        detector: "semanticEscalation@v1".into(),
+                        required: sem.required,
+                        state: CoverageState::Completed,
+                        processed_utf8_bytes: processed,
+                        reason: None,
+                    });
+                }
+                Err(()) => {
+                    apply_semantic_failure(
+                        sem,
+                        &mut pending.partial_result,
+                        CoverageState::Failed,
+                        "invalidEscalationVerdict",
+                        unavailable_to_action(sem.on_unavailable),
+                    );
+                }
+            }
+        });
+        Ok(ack)
+    }
+
+    /// Parses (max 8 KiB, `deny_unknown_fields`) and submits a JSON semantic verdict.
+    /// Malformed or oversized JSON fails closed (`invalidEscalationVerdict`).
+    pub fn submit_escalation_verdict_json(&self, json: &str) -> Result<SubmitAck, Error> {
+        if self.data.released.load(Ordering::Acquire) {
+            return Err(Error::ReleasedReference);
+        }
+        match parse_verdict_json(json) {
+            Ok(verdict) => self.submit_escalation_verdict(verdict),
+            Err(()) => Ok(self.data.resolve_escalation_with(|sem, pending| {
+                apply_semantic_failure(
+                    sem,
+                    &mut pending.partial_result,
+                    CoverageState::Failed,
+                    "invalidEscalationVerdict",
+                    unavailable_to_action(sem.on_unavailable),
+                );
+            })),
+        }
+    }
+
+    /// Reports a content-free adapter failure for a pending Phase-2 escalation.
+    pub fn fail_escalation(
+        &self,
+        request_nonce: &str,
+        reason: AdapterFailureReason,
+    ) -> Result<SubmitAck, Error> {
+        if self.data.released.load(Ordering::Acquire) {
+            return Err(Error::ReleasedReference);
+        }
+        let ack = self.data.resolve_escalation_with(|sem, pending| {
+            if pending.request_nonce != request_nonce {
+                apply_semantic_failure(
+                    sem,
+                    &mut pending.partial_result,
+                    CoverageState::Failed,
+                    "invalidEscalationVerdict",
+                    unavailable_to_action(sem.on_unavailable),
+                );
+                return;
+            }
+            let action = if reason == AdapterFailureReason::AdapterSafetyRefusal {
+                sem.safety_refusal_action()
+            } else {
+                unavailable_to_action(sem.on_unavailable)
+            };
+            apply_semantic_failure(
+                sem,
+                &mut pending.partial_result,
+                reason.coverage_state(),
+                reason.token(),
+                action,
+            );
+        });
+        Ok(ack)
     }
     /// Creates a future for shared terminal metadata. Repeated reads return the
     /// same result until release; at most 64 live pending waits are registered.
@@ -363,6 +603,98 @@ impl ResultFuture {
     }
 }
 
+/// A caller-owned wait for a Phase-2 semantic escalation request.
+#[must_use = "poll or await escalation; dropping a wait does not cancel work"]
+pub struct EscalationFuture {
+    data: Arc<JobData>,
+    adapter_profile: AdapterProfile,
+    waiter: Arc<Waiter>,
+}
+
+impl Future for EscalationFuture {
+    type Output = Result<Option<EscalationRequest>, Error>;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        if self.data.released.load(Ordering::Acquire) {
+            return Poll::Ready(Err(Error::ReleasedReference));
+        }
+        let mut policy_mismatch = false;
+        let ready = {
+            let mut esc = lock(&self.data.escalation);
+            let c = lock(&self.data.completion);
+            if self.data.released.load(Ordering::Acquire) {
+                return Poll::Ready(Err(Error::ReleasedReference));
+            }
+            if c.value.is_some() {
+                return Poll::Ready(Ok(None));
+            }
+            if let Some(pending) = esc.pending.as_mut() {
+                if pending.pulled {
+                    return Poll::Ready(Ok(None));
+                }
+                pending.pulled = true;
+                let sem = self
+                    .data
+                    .policy
+                    .semantic_escalation
+                    .as_ref()
+                    .expect("pending escalation requires semantic rule");
+                // Pull-time privacy gate: reject BEFORE releasing input_text.
+                if sem.privacy_profile == AdapterProfile::StrictLocal
+                    && self.adapter_profile != AdapterProfile::StrictLocal
+                {
+                    pending.input_text = None;
+                    policy_mismatch = true;
+                    None
+                } else {
+                    let text = pending
+                        .input_text
+                        .take()
+                        .map(|z| z.to_string())
+                        .unwrap_or_default();
+                    let remaining = pending
+                        .deadline
+                        .saturating_duration_since(Instant::now())
+                        .as_millis()
+                        .min(u32::MAX as u128) as u32;
+                    Some(EscalationRequest {
+                        schema_version: 1,
+                        evaluation_id: self.data.id.clone(),
+                        snapshot_id: self.data.snapshot_id.clone(),
+                        request_nonce: pending.request_nonce.clone(),
+                        rule_id: sem.id.clone(),
+                        input_text: text,
+                        requested_categories: sem.categories.clone(),
+                        deadline_remaining_ms: remaining,
+                        required_privacy_profile: sem.privacy_profile,
+                        cancel_token: EscalationCancelToken {
+                            canceled: self.data.canceled.clone(),
+                        },
+                    })
+                }
+            } else {
+                drop(c);
+                if let Err(err) = register_waiter(&mut esc.waiters, &self.waiter, cx, Some(64)) {
+                    return Poll::Ready(Err(err));
+                }
+                return Poll::Pending;
+            }
+        };
+        if policy_mismatch {
+            let _ = self.data.resolve_escalation_with(|sem, pending| {
+                apply_semantic_failure(
+                    sem,
+                    &mut pending.partial_result,
+                    CoverageState::Failed,
+                    AdapterFailureReason::AdapterPolicyMismatch.token(),
+                    unavailable_to_action(sem.on_unavailable),
+                );
+            });
+            return Poll::Ready(Ok(None));
+        }
+        Poll::Ready(Ok(ready))
+    }
+}
+
 pub(crate) struct Shared {
     id: String,
     pub(crate) limits: Limits,
@@ -373,6 +705,8 @@ pub(crate) struct Shared {
     sender: Mutex<Option<mpsc::SyncSender<Arc<JobData>>>>,
     snapshots: Mutex<Vec<Weak<TextSnapshot>>>,
     jobs: Mutex<Vec<Weak<JobData>>>,
+    pending_escalations: Mutex<Vec<Weak<JobData>>>,
+    max_pending_escalations: AtomicUsize,
     pub(crate) streams: Mutex<Vec<Weak<crate::stream::StreamSession>>>,
     pub(crate) active_stream_ops: Mutex<usize>,
     pub(crate) stream_idle: std::sync::Condvar,
@@ -518,6 +852,8 @@ impl GuardEngine {
             sender: Mutex::new(Some(tx)),
             snapshots: Mutex::new(vec![]),
             jobs: Mutex::new(vec![]),
+            pending_escalations: Mutex::new(vec![]),
+            max_pending_escalations: AtomicUsize::new(DEFAULT_MAX_PENDING_ESCALATIONS as usize),
             streams: Mutex::new(vec![]),
             active_stream_ops: Mutex::new(0),
             stream_idle: std::sync::Condvar::new(),
@@ -534,7 +870,21 @@ impl GuardEngine {
         std::thread::Builder::new()
             .name("ondevice-guard".into())
             .spawn(move || {
-                for job in rx {
+                loop {
+                    sweep_expired_escalations(&weak);
+                    let wait_for = next_escalation_wait(&weak);
+                    let recv = match wait_for {
+                        Some(dur) => rx.recv_timeout(dur),
+                        None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+                    };
+                    let job = match recv {
+                        Ok(job) => job,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            sweep_expired_escalations(&weak);
+                            continue;
+                        }
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    };
                     if let Some(owner) = weak.upgrade() {
                         let _ =
                             owner
@@ -552,10 +902,11 @@ impl GuardEngine {
                                 .fetch_add(queue_wait_micros, Ordering::Relaxed);
                             let result =
                                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    evaluate(&job, &owner.limits, queue_wait_micros)
+                                    evaluate_phase1(&job, &owner, queue_wait_micros)
                                 }));
                             match result {
-                                Ok(Some(completed)) => {
+                                Ok(Phase1Outcome::Completed(completed)) => {
+                                    let completed = *completed;
                                     owner.total_micros.fetch_add(
                                         completed.result.elapsed_micros,
                                         Ordering::Relaxed,
@@ -567,7 +918,12 @@ impl GuardEngine {
                                     }
                                     job.publish(completed);
                                 }
-                                Ok(None) => {
+                                Ok(Phase1Outcome::AwaitingEscalation(elapsed_micros)) => {
+                                    owner
+                                        .total_micros
+                                        .fetch_add(elapsed_micros, Ordering::Relaxed);
+                                }
+                                Ok(Phase1Outcome::Canceled) => {
                                     owner.canceled.fetch_add(1, Ordering::Relaxed);
                                 }
                                 Err(_) => {
@@ -626,6 +982,17 @@ impl GuardEngine {
             images: false,
             streaming: false,
         }
+    }
+
+    /// Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+    pub fn set_max_pending_escalations(&self, max: u32) -> Result<(), Error> {
+        if max == 0 || max > MAX_PENDING_ESCALATIONS_LIMIT {
+            return Err(Error::InvalidConfiguration);
+        }
+        self.shared
+            .max_pending_escalations
+            .store(max as usize, Ordering::Release);
+        Ok(())
     }
 
     /// Returns the configured capture UTF-8 byte budget, including after close.
@@ -763,6 +1130,24 @@ impl GuardEngine {
             if jobs.len() >= 64 {
                 return Err(Error::ResourceLimit);
             }
+            if policy.has_semantic_escalation() {
+                let in_flight_escalations = jobs
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .filter(|j| {
+                        j.policy.has_semantic_escalation()
+                            && lock(&j.completion).value.is_none()
+                            && !j.canceled.load(Ordering::Acquire)
+                            && !j.released.load(Ordering::Acquire)
+                    })
+                    .count();
+                if in_flight_escalations
+                    >= self.shared.max_pending_escalations.load(Ordering::Acquire)
+                {
+                    self.shared.rejected_busy.fetch_add(1, Ordering::Relaxed);
+                    return Err(Error::Busy);
+                }
+            }
         }
         let text = lock(&snapshot.data)
             .clone()
@@ -774,8 +1159,9 @@ impl GuardEngine {
             policy,
             text: Mutex::new(Some(text)),
             created: Instant::now(),
-            canceled: AtomicBool::new(false),
+            canceled: Arc::new(AtomicBool::new(false)),
             released: AtomicBool::new(false),
+            escalation: Mutex::new(EscalationSlot::default()),
             completion: Mutex::new(Completion::default()),
         });
         let sender = lock(&self.shared.sender);
@@ -880,6 +1266,230 @@ impl Drop for GuardEngine {
     fn drop(&mut self) {
         drop(self.close());
     }
+}
+
+enum Phase1Outcome {
+    Completed(Box<Completed>),
+    AwaitingEscalation(u64),
+    Canceled,
+}
+
+fn apply_semantic_failure(
+    sem: &SemanticEscalationRule,
+    result: &mut EvaluationResult<String>,
+    state: CoverageState,
+    reason: &str,
+    action: Action,
+) {
+    result.coverage.push(Coverage {
+        rule_id: sem.id.clone(),
+        detector: "semanticEscalation@v1".into(),
+        required: sem.required,
+        state,
+        processed_utf8_bytes: 0,
+        reason: Some(reason.into()),
+    });
+    result.warnings.push(reason.into());
+    if sem.required {
+        result.status = Status::Incomplete;
+    }
+    result.action = result.action.combine(action);
+}
+
+fn sweep_expired_escalations(weak: &Weak<Shared>) {
+    let Some(owner) = weak.upgrade() else {
+        return;
+    };
+    let now = Instant::now();
+    let expired: Vec<Arc<JobData>> = {
+        let mut list = lock(&owner.pending_escalations);
+        list.retain(|w| {
+            w.upgrade()
+                .is_some_and(|j| lock(&j.escalation).pending.is_some())
+        });
+        list.iter()
+            .filter_map(Weak::upgrade)
+            .filter(|j| {
+                lock(&j.escalation)
+                    .pending
+                    .as_ref()
+                    .is_some_and(|p| p.deadline <= now)
+            })
+            .collect()
+    };
+    for job in expired {
+        job.canceled.store(true, Ordering::Release);
+        let _ = job.resolve_escalation_with(|sem, pending| {
+            apply_semantic_failure(
+                sem,
+                &mut pending.partial_result,
+                CoverageState::LimitExceeded,
+                "escalationTimeout",
+                unavailable_to_action(sem.on_unavailable),
+            );
+        });
+    }
+}
+
+fn next_escalation_wait(weak: &Weak<Shared>) -> Option<Duration> {
+    let owner = weak.upgrade()?;
+    let now = Instant::now();
+    let mut list = lock(&owner.pending_escalations);
+    let mut earliest: Option<Instant> = None;
+    list.retain(|w| {
+        if let Some(job) = w.upgrade()
+            && let Some(pending) = lock(&job.escalation).pending.as_ref()
+        {
+            earliest = Some(match earliest {
+                Some(cur) => cur.min(pending.deadline),
+                None => pending.deadline,
+            });
+            return true;
+        }
+        false
+    });
+    earliest.map(|d| d.saturating_duration_since(now))
+}
+
+fn evaluate_phase1(
+    job: &Arc<JobData>,
+    owner: &Arc<Shared>,
+    queue_wait_micros: u64,
+) -> Phase1Outcome {
+    let Some(mut completed) = evaluate(job, &owner.limits, queue_wait_micros) else {
+        return Phase1Outcome::Canceled;
+    };
+    let Some(sem) = job.policy.semantic_escalation.as_ref() else {
+        return Phase1Outcome::Completed(Box::new(completed));
+    };
+
+    // Case A: Tier 0 already short-circuited via Block -> skip escalation.
+    if completed.result.action == Action::Block {
+        completed.result.coverage.push(Coverage {
+            rule_id: sem.id.clone(),
+            detector: "semanticEscalation@v1".into(),
+            required: sem.required,
+            state: CoverageState::Skipped,
+            processed_utf8_bytes: 0,
+            reason: Some(ScanFailure::ShortCircuit.token().into()),
+        });
+        completed
+            .result
+            .warnings
+            .push(ScanFailure::ShortCircuit.token().into());
+        if sem.required {
+            completed.result.status = Status::Incomplete;
+        }
+        return Phase1Outcome::Completed(Box::new(completed));
+    }
+
+    // Case B: pre_redact_tier0 == true and any required Tier-0 rule was incomplete ->
+    // skip escalation so unredacted raw keys/secrets never enter the local LLM.
+    if sem.pre_redact_tier0 && completed.result.status != Status::Complete {
+        completed.result.coverage.push(Coverage {
+            rule_id: sem.id.clone(),
+            detector: "semanticEscalation@v1".into(),
+            required: sem.required,
+            state: CoverageState::Skipped,
+            processed_utf8_bytes: 0,
+            reason: Some("tier0Incomplete".into()),
+        });
+        completed.result.warnings.push("tier0Incomplete".into());
+        completed.artifact = None;
+        return Phase1Outcome::Completed(Box::new(completed));
+    }
+
+    // Case C: Build escalation input (scrubbing ALL Tier-0 findings, including Warn).
+    let text = match lock(&job.text).clone() {
+        Some(t) => t,
+        None => return Phase1Outcome::Canceled,
+    };
+    let escalation_input = if sem.pre_redact_tier0 && !completed.result.findings.is_empty() {
+        match redact_text(&text.text, completed.result.findings.clone()) {
+            Some(redacted) => Zeroizing::new(redacted),
+            None => {
+                apply_semantic_failure(
+                    sem,
+                    &mut completed.result,
+                    CoverageState::Failed,
+                    "invalidCandidate",
+                    unavailable_to_action(sem.on_unavailable),
+                );
+                completed.result.action = completed.result.action.combine(Action::NeedsReview);
+                completed.artifact = None;
+                return Phase1Outcome::Completed(Box::new(completed));
+            }
+        }
+    } else {
+        Zeroizing::new(text.text.to_string())
+    };
+    drop(text);
+
+    // Case D: Zero silent truncation -> fail closed if over max_input_bytes.
+    if escalation_input.len() > sem.max_input_bytes as usize {
+        apply_semantic_failure(
+            sem,
+            &mut completed.result,
+            CoverageState::LimitExceeded,
+            "semanticInputLimit",
+            unavailable_to_action(sem.on_unavailable),
+        );
+        if completed.result.status != Status::Complete {
+            completed.result.action = completed.result.action.combine(Action::NeedsReview);
+            completed.artifact = None;
+        }
+        return Phase1Outcome::Completed(Box::new(completed));
+    }
+
+    // Case E: Enter AwaitingEscalation, release JobData.text snapshot immediately,
+    // and wake pull waiters.
+    let nonce = match random_id() {
+        Ok(n) => n,
+        Err(_) => {
+            apply_semantic_failure(
+                sem,
+                &mut completed.result,
+                CoverageState::Failed,
+                "internalFailure",
+                unavailable_to_action(sem.on_unavailable),
+            );
+            completed.result.action = completed.result.action.combine(Action::NeedsReview);
+            completed.artifact = None;
+            return Phase1Outcome::Completed(Box::new(completed));
+        }
+    };
+    let elapsed_micros = completed.result.elapsed_micros;
+    let now = Instant::now();
+    let deadline = now + Duration::from_millis(sem.timeout_ms as u64);
+    let esc_waiters = {
+        let mut esc = lock(&job.escalation);
+        let c = lock(&job.completion);
+        if c.value.is_some()
+            || job.canceled.load(Ordering::Acquire)
+            || job.released.load(Ordering::Acquire)
+        {
+            return Phase1Outcome::Canceled;
+        }
+        esc.pending = Some(PendingEscalation {
+            request_nonce: nonce,
+            input_text: Some(escalation_input),
+            partial_result: completed.result,
+            precomputed_artifact: completed.artifact,
+            deadline,
+            started: now,
+            pulled: false,
+        });
+        std::mem::take(&mut esc.waiters)
+    };
+    // Release captured snapshot allocation immediately so slow/hung LLMs never exhaust max_snapshots.
+    lock(&job.text).take();
+    {
+        let mut list = lock(&owner.pending_escalations);
+        list.retain(|w| w.strong_count() > 0);
+        list.push(Arc::downgrade(job));
+    }
+    wake_waiters(esc_waiters);
+    Phase1Outcome::AwaitingEscalation(elapsed_micros)
 }
 
 fn evaluate(job: &JobData, limits: &Limits, queue_wait_micros: u64) -> Option<Completed> {
@@ -1103,8 +1713,9 @@ mod tests {
                 .execution_plan(),
             text: Mutex::new(None),
             created: Instant::now(),
-            canceled: AtomicBool::new(false),
+            canceled: Arc::new(AtomicBool::new(false)),
             released: AtomicBool::new(false),
+            escalation: Mutex::new(EscalationSlot::default()),
             completion: Mutex::new(Completion::default()),
         });
         lock(&engine.shared.jobs).push(Arc::downgrade(&data));
@@ -1178,8 +1789,9 @@ mod tests {
                 owner: Weak::new(),
             }))),
             created: Instant::now() - std::time::Duration::from_secs(5),
-            canceled: AtomicBool::new(false),
+            canceled: Arc::new(AtomicBool::new(false)),
             released: AtomicBool::new(false),
+            escalation: Mutex::new(EscalationSlot::default()),
             completion: Mutex::new(Completion::default()),
         };
         let result = evaluate(&job, &Limits::default(), 0).unwrap();
