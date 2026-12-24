@@ -22,6 +22,14 @@ class GuardConversionsTest {
         Status.entries.forEach { assertEquals(it.name, it.toFlutter().name) }
         CoverageState.entries.forEach { assertEquals(it.name, it.toFlutter().name) }
         CancelAck.entries.forEach { assertEquals(it.name, it.toFlutter().name) }
+        GuardStreamEmitMode.entries.forEach { assertEquals(it.name, it.toNative().name) }
+        GuardUnboundedCustomMode.entries.forEach { assertEquals(it.name, it.toNative().name) }
+        GuardAdapterProfile.entries.forEach {
+            assertEquals(it.name, it.toNative().name)
+            assertEquals(it, it.toNative().toFlutter())
+        }
+        GuardAdapterFailureReason.entries.forEach { assertEquals(it.name, it.toNative().name) }
+        SubmitAck.entries.forEach { assertEquals(it.name, it.toFlutter().name) }
     }
 
     @Test fun policyConversionPreservesRuleSemantics() {

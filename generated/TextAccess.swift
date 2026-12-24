@@ -33,6 +33,20 @@ public actor GuardTextSession: GuardTextSessionProtocol {
         plan = policy
     }
 
+    internal var underlyingEngine: GuardEngine { engine }
+
+    internal func requirePlan() throws -> ValidatedPolicy {
+        guard let plan else { throw GuardError.Closed }
+        return plan
+    }
+
+    internal func managedJob<T: Sendable>(
+        _ text: String,
+        read: @Sendable (EvaluationHandle) async throws -> T
+    ) async throws -> T {
+        try await managed(text, read: read)
+    }
+
     /// The caller owns the cancellable handle.
     public func start(_ text: String) throws -> EvaluationHandle {
         guard let plan else { throw GuardError.Closed }

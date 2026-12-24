@@ -79,6 +79,8 @@ def assemble(
         "generated/TextAccess.swift",
         "generated/PackAccess.swift",
         "generated/PackIds.swift",
+        "generated/StreamAccess.swift",
+        "generated/EscalatorAccess.swift",
         "generated/NoticeAccess.swift",
         "generated/PrivacyInfo.xcprivacy",
         "generated/ThirdPartyNotices.txt",

@@ -44,6 +44,7 @@ data class PackReport(
     val warnings: List<String>,
     val elapsedMicros: Long,
     val queueWaitMicros: Long = 0L,
+    val escalationMicros: Long = 0L,
 ) {
     /** Fixed SDK categories matched in this report (content-free, no caller rule IDs). */
     val matchedCategories: Set<String> get() = findings.mapTo(LinkedHashSet()) { it.category }
@@ -91,6 +92,7 @@ data class PackReport(
                 warnings = root.reqStringList("warnings"),
                 elapsedMicros = root.reqLong("elapsedMicros"),
                 queueWaitMicros = root.optLong("queueWaitMicros") ?: 0L,
+                escalationMicros = root.optLong("escalationMicros") ?: 0L,
             )
         } catch (e: GuardException) {
             throw e
@@ -207,10 +209,15 @@ class PackPolicyBuilder(
     private val definitions = mutableListOf<PackDefinitionSpec>()
     private val exclude = mutableListOf<String>()
     private val overrides = mutableListOf<PackOverrideSpec>()
+    private var semanticEscalation: SemanticEscalationRuleSpec? = null
 
     fun mandatory(vararg packIds: String) { mandatory.addAll(packIds) }
     fun pack(vararg packIds: String) { packs.addAll(packIds) }
     fun exclude(vararg detectorIds: String) { exclude.addAll(detectorIds) }
+
+    fun semanticEscalation(rule: SemanticEscalationRuleSpec) {
+        semanticEscalation = rule
+    }
 
     fun definePack(
         id: String,
@@ -230,7 +237,7 @@ class PackPolicyBuilder(
 
     fun buildJson(): String {
         val map = linkedMapOf<String, Any?>(
-            "schemaVersion" to 2,
+            "schemaVersion" to if (semanticEscalation != null) 3 else 2,
             "id" to id,
             "version" to version,
             "mandatory" to mandatory,
@@ -261,6 +268,7 @@ class PackPolicyBuilder(
                 }
             },
         )
+        semanticEscalation?.let { map["semanticEscalation"] = it.toJsonMap() }
         return GuardJson.encode(map)
     }
 }
@@ -318,7 +326,7 @@ suspend fun <T> GuardEngine.useSuspending(block: suspend (GuardEngine) -> T): T 
     }
 }
 
-private fun actionWire(action: Action): String = when (action) {
+internal fun actionWire(action: Action): String = when (action) {
     Action.ALLOW -> "allow"
     Action.WARN -> "warn"
     Action.REDACT -> "redact"
@@ -326,7 +334,7 @@ private fun actionWire(action: Action): String = when (action) {
     Action.BLOCK -> "block"
 }
 
-private fun unavailableWire(unavailable: Unavailable): String = when (unavailable) {
+internal fun unavailableWire(unavailable: Unavailable): String = when (unavailable) {
     Unavailable.RECORD_WARNING -> "recordWarning"
     Unavailable.NEEDS_REVIEW -> "needsReview"
     Unavailable.BLOCK -> "block"

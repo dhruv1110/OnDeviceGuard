@@ -80,6 +80,15 @@ class GuardTextSession internal constructor(
         }
     }
 
+    @Synchronized
+    internal fun openStreamSession(config: StreamConfig?): StreamSession {
+        if (closed) throw GuardException.Closed()
+        return engine.startStream(policy, config)
+    }
+
+    internal suspend fun <T> runManagedJob(text: String, read: suspend (EvaluationHandle) -> T): T =
+        managed(text, read)
+
     private suspend fun <T> managed(text: String, read: suspend (EvaluationHandle) -> T): T {
         currentCoroutineContext().ensureActive()
         val job = synchronized(this) { start(text).also { active.add(it) } }
