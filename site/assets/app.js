@@ -445,7 +445,8 @@
       "financial.all@v1": "GuardPacks.financial.all.v1",
       "contact.all@v1": "GuardPacks.contact.all.v1",
       "credentials.all@v1": "GuardPacks.credentials.all.v1",
-      "contextual.labeledSecrets@v1": "GuardPacks.contextual.labeledSecrets.v1"
+      "contextual.labeledSecrets@v1": "GuardPacks.contextual.labeledSecrets.v1",
+      "moderation.all@v1": "GuardPacks.moderation.all.v1"
     };
 
     function updatePolicy() {

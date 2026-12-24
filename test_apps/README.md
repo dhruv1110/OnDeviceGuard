@@ -11,8 +11,8 @@ All three apps share the same **2-tab hybrid layout**:
    regex & allowlists), and a structured result dashboard showing **verdict, exact scan time,
    queue wait, detection method/algorithm, evidence, view, UTF-16/UTF-8 spans, and rule coverage**.
 2. **Suites** — Extensible list of dedicated guided labs (Forms, Service, v1/Limits/Stress,
-   Catalog/Diff/Notices). Adding a future SDK feature (e.g., Streaming Holdback or Local LLM)
-   is a single new screen + one registry entry without changing navigation.
+   **Streaming Holdback**, **Lexicon & Local LLM Escalation**, and Catalog/Diff/Notices).
+   Adding a future SDK feature is a single new screen + one registry entry without changing navigation.
 
 All apps use **strictly synthetic inputs**, transmit nothing over the network, and never
 log user input, matches, policies, or native exceptions.

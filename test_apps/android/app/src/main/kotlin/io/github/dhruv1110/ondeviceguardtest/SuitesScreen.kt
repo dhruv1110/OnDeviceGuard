@@ -28,10 +28,24 @@ internal object SuitesScreen {
             buildView = { ctx, scope -> LimitsSuiteScreen.build(ctx, scope) },
         ),
         FeatureSuite(
+            id = "streaming",
+            group = "LLM & Moderation (0.2.0)",
+            title = "Streaming Holdback Lab",
+            subtitle = "Live Flow RedactInStream vs HoldOnMatch & upstream cancel",
+            buildView = { ctx, scope -> StreamingSuiteScreen.build(ctx, scope) },
+        ),
+        FeatureSuite(
+            id = "escalation",
+            group = "LLM & Moderation (0.2.0)",
+            title = "Lexicon & Local LLM Escalation",
+            subtitle = "Obfuscated wordlists, Tier-0 short-circuit, GuardEscalator & diagnostics",
+            buildView = { ctx, scope -> EscalationLexiconSuiteScreen.build(ctx, scope) },
+        ),
+        FeatureSuite(
             id = "catalog",
             group = "Metadata & Compliance",
             title = "Catalog, Plan & Notices",
-            subtitle = "Search 38 detectors + algorithms, describePlan, allowlist & notices",
+            subtitle = "Search 41 detectors + algorithms, describePlan, allowlist & notices",
             buildView = { ctx, scope -> CatalogSuiteScreen.build(ctx, scope) },
         ),
     )

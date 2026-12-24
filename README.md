@@ -31,6 +31,8 @@ qualification require separate evidence. See [qualification](docs/QUALIFICATION.
 | Using | Start here | What happens on a match |
 | --- | --- | --- |
 | Guarded forms and policy packs | [Guarded forms and policy packs](docs/PACKS.md) | Managed submit holds for user edits; managed `redact` returns a redacted copy only on `complete/redact`. |
+| Streaming LLM guardrails | [Coverage: Streaming holdback modes](docs/COVERAGE.md#streaming-holdback-modes) | Dynamic Rust holdback redacts inline (`RedactInStream`) or holds and cancels upstream streams (`HoldOnMatch`). |
+| Local LLM semantic escalation | [Local LLM harness recipes](docs/recipes/README.md) | Tier-0 blocks short-circuit; clean/pre-redacted text escalates fail-closed via `GuardEscalator` (0 KB bundled weights). |
 | Low-level snapshot & redaction API | [Install and check text](#adopt-the-sdk) | Explicit handle lifecycle returning a redacted copy on `complete/redact`. |
 | A coding agent | [Configuration questions and examples](docs/agents/INTEGRATION.md) | Confirm the integration requirements before coding. |
 
@@ -46,15 +48,11 @@ callback. [See a complete form](docs/PACKS.md#flutter-quick-start) or
 
 ## What it offers
 
-- **Local, deterministic checks.** Built-in candidate rules and bounded custom
-  Rust regex rules, with no model inference, analytics or runtime downloads.
-- **Decisions you can act on.** Policies choose match actions and what happens
-  when a rule cannot finish. The default policy redacts matches and requests
-  review when required coverage is unavailable.
-- **Coverage and original offsets.** Results report which rules ran, findings
-  and original UTF-8/UTF-16 spans for highlighting text in your UI.
-- **Explicit resource ownership.** Immutable input snapshots, bounded admission,
-  cancellation, releasable handles and shutdown that waits for the worker.
+- **Local, deterministic Tier-0 checks.** Built-in candidate rules, opt-in regional/credential/moderation packs (`moderation.promptInjection@v1`, `moderation.profanityEn@v1`), bounded multilingual Aho-Corasick lexicons (`termList@v1` with optional homoglyph/leetspeak folding), and bounded custom Rust regex rules—with zero bundled model weights, analytics, or runtime downloads.
+- **Real-time streaming holdback.** Wrap live LLM token streams (`guardStream` / `guardLlmCall`) with dynamic prefix-automaton holdback and automatic upstream cancellation.
+- **Fail-closed local LLM escalation (`schemaVersion: 3`).** Connect Apple Foundation Models, Android ML Kit GenAI / AICore, LiteRT-LM, or `llama.cpp` via the zero-dependency `GuardEscalator` callback and `fallback([...])` combinator, with pull-time `StrictLocal` privacy gating, `preRedactTier0` scrubbing, and Rust-enforced timeouts.
+- **Decisions, offsets & content-free diagnostics.** Results report per-rule coverage, original UTF-8/UTF-16 spans, safe log maps (`toSafeLogMap()`), and allowlisted diagnostics bundles (`exportDiagnosticsBundle()`).
+- **Explicit resource ownership.** Immutable input snapshots, bounded admission, cancellation, releasable handles, and shutdown that waits for the worker.
 
 The default policy checks five types of candidates.
 
@@ -66,8 +64,11 @@ The default policy checks five types of candidates.
 
 These checks identify candidates; they do not verify issuance or credential
 validity. **Names, email addresses, phone numbers, postal addresses, arbitrary
-passwords and medical facts are outside default coverage.** Models, OCR, images
-and streaming are outside the current SDK. Read the exact
+passwords and medical facts are outside default coverage** (opt-in packs add
+email, phone, regional IDs, 25+ credentials, prompt-injection markers, and
+custom multilingual wordlists; optional `GuardEscalator` hooks add semantic
+moderation via caller-supplied local LLMs). OCR and image inputs are outside the
+current SDK. Read the exact
 [coverage and limits](docs/COVERAGE.md) before choosing it for your use case.
 
 A `complete` result means the required rules finished, not that all sensitive

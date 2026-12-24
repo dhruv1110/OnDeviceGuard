@@ -26,6 +26,17 @@ void main() {
       expect(find.text('Guarded Forms & Triggers'), findsOneWidget);
       expect(find.text('GuardService Callbacks'), findsOneWidget);
       expect(find.text('v1 Low-Level, Limits & Stress'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Streaming Holdback Lab'), 200);
+      expect(find.text('Streaming Holdback Lab'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Lexicon & Local LLM Escalation'),
+        200,
+      );
+      expect(find.text('Lexicon & Local LLM Escalation'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Catalog, Diff & Notices'),
+        200,
+      );
       expect(find.text('Catalog, Diff & Notices'), findsOneWidget);
     },
   );
