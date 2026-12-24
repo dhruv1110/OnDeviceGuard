@@ -1,0 +1,2 @@
+#include "Generated.xcconfig"
+#include? "../../../ios_signing.local.xcconfig"

@@ -1,0 +1,21 @@
+name: ondevice_guard_test_app
+description: "Internal manual test harness covering all OnDeviceGuard Flutter SDK features."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ondevice_guard:
+    path: ../../packages/ondevice_guard
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
