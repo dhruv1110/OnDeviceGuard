@@ -32,6 +32,9 @@ object GuardPacks {
     const val CREDENTIALS_ALL_V1 = "credentials.all@v1"
     const val CONTEXTUAL_LABELED_SECRETS_V1 = "contextual.labeledSecrets@v1"
     const val PRIVACY_EXTENDED_V1 = "privacy.extended@v1"
+    const val MODERATION_PROMPT_INJECTION_V1 = "moderation.promptInjection@v1"
+    const val MODERATION_PROFANITY_EN_V1 = "moderation.profanityEn@v1"
+    const val MODERATION_ALL_V1 = "moderation.all@v1"
 }
 
 object GuardDetectors {
@@ -74,4 +77,7 @@ object GuardDetectors {
     const val AUTHORIZATION_V1 = "authorization@v1"
     const val JWT_V1 = "jwt@v1"
     const val LABELED_SECRET_V1 = "labeledSecret@v1"
+    const val TERM_LIST_V1 = "termList@v1"
+    const val PROMPT_INJECTION_MARKERS_V1 = "promptInjectionMarkers@v1"
+    const val PROFANITY_EN_V1 = "profanityEn@v1"
 }

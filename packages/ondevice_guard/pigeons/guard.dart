@@ -352,4 +352,8 @@ abstract class GuardHostApi {
     String requestNonce,
     GuardAdapterFailureReason reason,
   );
+  @async
+  String exportDiagnosticsBundle(String engineId);
+  @async
+  String normalizeLexiconTerm(String term, bool foldObfuscation);
 }

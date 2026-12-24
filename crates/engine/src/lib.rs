@@ -74,8 +74,11 @@ pub use escalation::{
     MAX_ESCALATION_VERDICT_BYTES, MAX_PENDING_ESCALATIONS_LIMIT, SafetyRefusalBehavior,
     SemanticCategory, SemanticEscalationRule, SubmitAck,
 };
-pub use normalize::normalize_allowlist_term;
-pub use packs::{ExecutionPlan, ValidatedPolicy};
+pub use normalize::{normalize_allowlist_term, normalize_lexicon_term};
+pub use packs::{
+    ExecutionPlan, LexiconMatchMode, MAX_LEXICON_TERM_BYTES, MAX_LEXICON_TERMS_PER_RULE,
+    MAX_POLICY_LEXICON_BYTES, ValidatedPolicy,
+};
 pub use stream::{
     StreamConfig, StreamEmitMode, StreamFinal, StreamSession, StreamStep, UnboundedCustomMode,
 };

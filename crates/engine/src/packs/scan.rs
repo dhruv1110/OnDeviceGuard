@@ -1,10 +1,22 @@
-use super::{Algorithm, InputView, compiler::CompiledRule, regional};
+use super::{
+    Algorithm, InputView, LexiconMatchMode,
+    compiler::CompiledRule,
+    lexicon::{has_unicode_word_boundary_after, has_unicode_word_boundary_before},
+    regional,
+};
 use crate::Finding;
 use crate::detectors::{
     CARD, IBAN_LENGTHS, IBAN_START, PRIVATE, SSN, SSN_CONTEXT, ScanFailure, iban_in, luhn,
     valid_ssn,
 };
 use crate::normalize::{OriginalSpans, TextView};
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ScanViews<'a> {
+    pub identifier: Option<&'a TextView>,
+    pub lexicon_folded: Option<&'a TextView>,
+    pub lexicon_plain: Option<&'a TextView>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StreamScanMode {
@@ -26,14 +38,14 @@ pub(crate) struct ScanOutput {
 /// All algorithms emit only candidate boundaries. This sink owns mapping, quotas and exclusions.
 pub(crate) fn scan(
     compiled: &CompiledRule,
-    view: Option<&TextView>,
+    views: ScanViews<'_>,
     original_spans: &mut OriginalSpans<'_>,
     max: usize,
     interrupted: impl FnMut() -> bool,
 ) -> Result<Vec<Finding<String>>, ScanFailure> {
     scan_with_mode(
         compiled,
-        view,
+        views,
         original_spans,
         max,
         StreamScanMode::Final,
@@ -47,7 +59,7 @@ pub(crate) fn scan(
 /// `pending_latch_start` instead of immediately failing.
 pub(crate) fn scan_with_mode(
     compiled: &CompiledRule,
-    view: Option<&TextView>,
+    views: ScanViews<'_>,
     original_spans: &mut OriginalSpans<'_>,
     max: usize,
     mode: StreamScanMode,
@@ -57,11 +69,24 @@ pub(crate) fn scan_with_mode(
     let detector = compiled.descriptor;
     let kind = detector.algorithm;
     let original = original_spans.input();
-    let normalized = detector.view == InputView::Identifier;
-    let input = if normalized {
-        &view.ok_or(ScanFailure::NormalizationLimit)?.text[..]
-    } else {
-        original
+    let active_view: Option<&TextView> = match detector.view {
+        InputView::Identifier => Some(views.identifier.ok_or(ScanFailure::NormalizationLimit)?),
+        InputView::Lexicon => {
+            let lex = compiled
+                .lexicon_matcher()
+                .ok_or(ScanFailure::InvalidCandidate)?;
+            let selected = if lex.fold_obfuscation {
+                views.lexicon_folded
+            } else {
+                views.lexicon_plain
+            };
+            Some(selected.ok_or(ScanFailure::NormalizationLimit)?)
+        }
+        InputView::Original => None,
+    };
+    let input = match active_view {
+        Some(v) => &v.text[..],
+        None => original,
     };
     let mut out = Vec::new();
     let mut full_starts = Vec::new();
@@ -81,8 +106,8 @@ pub(crate) fn scan_with_mode(
             if out.len() >= max {
                 return Err(ScanFailure::FindingLimit);
             }
-            let mut finding = if normalized {
-                view.and_then(|v| v.finding(start, end, detector, &compiled.rule.id))
+            let mut finding = if let Some(v) = active_view {
+                v.finding(start, end, detector, &compiled.rule.id)
                     .ok_or(ScanFailure::InvalidCandidate)?
             } else {
                 original_spans
@@ -90,9 +115,8 @@ pub(crate) fn scan_with_mode(
                     .ok_or(ScanFailure::Interrupted)?
             };
             finding.evidence = detector.evidence.clone();
-            let orig_full_start = if normalized {
-                view.map(|v| v.original_start_for_norm(full_start, original.len()))
-                    .unwrap_or(finding.start_utf8 as usize)
+            let orig_full_start = if let Some(v) = active_view {
+                v.original_start_for_norm(full_start, original.len())
                     .min(finding.start_utf8 as usize)
             } else {
                 full_start.min(finding.start_utf8 as usize)
@@ -216,6 +240,34 @@ pub(crate) fn scan_with_mode(
                 .ok_or(ScanFailure::InvalidCandidate)?
                 .find_iter(input)
             {
+                add_with_context(m.start(), m.start(), m.end())?;
+            }
+        }
+        Algorithm::Lexicon | Algorithm::PromptInjectionMarkers | Algorithm::ProfanityEn => {
+            let lex = compiled
+                .lexicon_matcher()
+                .ok_or(ScanFailure::InvalidCandidate)?;
+            let lex_view = active_view.ok_or(ScanFailure::NormalizationLimit)?;
+            for m in lex.matcher.find_iter(input) {
+                if lex.match_mode == LexiconMatchMode::WholeWord
+                    && (!has_unicode_word_boundary_before(input, m.start())
+                        || !has_unicode_word_boundary_after(input, m.end()))
+                {
+                    continue;
+                }
+                if lex.fold_obfuscation {
+                    // Prevent purely numeric/symbol tokens (e.g. "455", "$50") from
+                    // triggering folded leetspeak word matches.
+                    let orig_start = lex_view.original_start_for_norm(m.start(), original.len());
+                    let orig_end = lex_view
+                        .finding(m.start(), m.end(), detector, &compiled.rule.id)
+                        .map(|f| f.end_utf8 as usize)
+                        .unwrap_or(original.len());
+                    let orig_slice = original.get(orig_start..orig_end).unwrap_or("");
+                    if !orig_slice.chars().any(char::is_alphabetic) {
+                        continue;
+                    }
+                }
                 add_with_context(m.start(), m.start(), m.end())?;
             }
         }

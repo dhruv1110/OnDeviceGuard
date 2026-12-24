@@ -30,6 +30,9 @@ public enum GuardPacks {
     public static let credentialsAllV1 = "credentials.all@v1"
     public static let contextualLabeledSecretsV1 = "contextual.labeledSecrets@v1"
     public static let privacyExtendedV1 = "privacy.extended@v1"
+    public static let moderationPromptInjectionV1 = "moderation.promptInjection@v1"
+    public static let moderationProfanityEnV1 = "moderation.profanityEn@v1"
+    public static let moderationAllV1 = "moderation.all@v1"
 }
 
 public enum GuardDetectors {
@@ -72,4 +75,7 @@ public enum GuardDetectors {
     public static let authorizationV1 = "authorization@v1"
     public static let jwtV1 = "jwt@v1"
     public static let labeledSecretV1 = "labeledSecret@v1"
+    public static let termListV1 = "termList@v1"
+    public static let promptInjectionMarkersV1 = "promptInjectionMarkers@v1"
+    public static let profanityEnV1 = "profanityEn@v1"
 }

@@ -86,10 +86,11 @@ The [pack guide](PACKS.md) and [versioned inventory](agents/capabilities.json) d
 | Contacts | ASCII email, dotted domain, no quoted local part. Phones require a leading plus sign, 7–15 digits, balanced parentheses and a supported calling code. Length heuristics can reject valid numbers. No national-format guessing. |
 | Service credentials | Selected prefixed keys and identifiers, assigned cloud keys, supported database URI passwords, Basic and Bearer headers, JWT shapes, webhooks and the legacy PEM and PAT rules. AWS access key IDs and Twilio key IDs alone do not prove secret exposure. Keys without recognized structure or context can pass. |
 | Labeled secrets | Separate opt-in. Selected single-line assignment labels with colon or equals, quoted or unquoted values. Skips selected placeholders. Unterminated quoted values and oversized candidates hold required coverage. This is a heuristic, with no general parser for source code, shell or nested documents. |
+| Moderation & sensitive lexicons | Separate opt-in packs (`moderation.promptInjection@v1`, `moderation.profanityEn@v1`, `moderation.all@v1`) plus caller-defined multilingual `termList@v1` rules (up to 2,048 terms/rule, 256 B/term, 256 KiB total per policy). Uses a dedicated lexicon view (NFKC, invisible-char strip, Unicode lowercase, and optional curated Cyrillic/Greek homoglyph, combining-diacritic, inline `*`, and leetspeak folding) with whole-word Unicode boundaries by default and full streaming holdback support. Purely numeric/symbol tokens never trigger folded word matches. |
 
 Supported calling codes in this revision are 1, 7, 20, 27, 30, 31, 32, 33, 34, 36, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 51, 52, 54, 55, 56, 60, 61, 62, 63, 64, 65, 66, 81, 82, 84, 86, 90, 91, 92, 351, 353, 358, 380, 420, 852, 853, 880, 886, 966, 971, 972, 973 and 974. Local numbers, extension text, obfuscated digits and other regions may be missed.
 
-Regional and financial rules use the identifier view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No built-in neural weights, OCR or image analysis are bundled in the core binary.
+Regional and financial rules use the identifier view. Moderation and `termList@v1` rules use the dedicated lexicon view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No built-in neural weights, OCR or image analysis are bundled in the core binary.
 
 ## Streaming holdback modes
 

@@ -5,9 +5,12 @@
 
 use crate::detectors::{IBAN_LENGTHS, IBAN_START, PRIVATE, ScanFailure};
 use crate::engine::{Shared, lock, random_id, redact_text};
-use crate::normalize::{OriginalSpans, TextView, is_stripped_identifier_char};
+use crate::normalize::{
+    OriginalSpans, TextView, is_stripped_identifier_char, is_stripped_lexicon_char,
+};
 use crate::packs::{
-    self, Algorithm, ExecutionPlan, InputView, StreamScanMode, ValidatedPolicy, trailing_prefix_len,
+    self, Algorithm, ExecutionPlan, InputView, ScanViews, StreamScanMode, ValidatedPolicy,
+    trailing_prefix_len,
 };
 use crate::{
     Action, CancelAck, Coverage, CoverageState, Error, EvaluationResult, Finding, Status,
@@ -818,6 +821,37 @@ impl StreamSession {
             } else {
                 None
             };
+            let lex_folded = if self.plan.needs_lexicon_folded {
+                TextView::new_lexicon(
+                    buf,
+                    owner.limits.max_normalized_bytes as usize,
+                    true,
+                    Some(self.config.max_invisible_run_bytes as usize),
+                    Some(self.config.max_grapheme_bytes as usize),
+                    &mut interrupted,
+                )
+                .ok()
+            } else {
+                None
+            };
+            let lex_plain = if self.plan.needs_lexicon_plain {
+                TextView::new_lexicon(
+                    buf,
+                    owner.limits.max_normalized_bytes as usize,
+                    false,
+                    Some(self.config.max_invisible_run_bytes as usize),
+                    Some(self.config.max_grapheme_bytes as usize),
+                    &mut interrupted,
+                )
+                .ok()
+            } else {
+                None
+            };
+            let scan_views = ScanViews {
+                identifier: view.as_ref(),
+                lexicon_folded: lex_folded.as_ref(),
+                lexicon_plain: lex_plain.as_ref(),
+            };
 
             let mode = if is_final {
                 StreamScanMode::Final
@@ -844,7 +878,7 @@ impl StreamSession {
                 } else {
                     packs::scan_with_mode(
                         rule,
-                        view.as_ref(),
+                        scan_views,
                         &mut original_spans,
                         remaining_findings.saturating_add(1),
                         mode,
@@ -872,7 +906,7 @@ impl StreamSession {
                     let pin = dynamic_pin_for_rule(
                         rule,
                         buf,
-                        view.as_ref(),
+                        scan_views,
                         left_ctx_len,
                         self.buffer_until_finish,
                     );
@@ -925,7 +959,7 @@ impl StreamSession {
             };
 
             let keep_from = if !is_final && safe_cut > left_ctx_len {
-                choose_left_context_start(buf, view.as_ref(), safe_cut)
+                choose_left_context_start(buf, scan_views, safe_cut)
             } else {
                 0
             };
@@ -1218,11 +1252,11 @@ fn align_cut_for_streaming(buf: &str, left_ctx_len: usize, max_cut: usize) -> us
     chosen.max(left_ctx_len)
 }
 
-fn choose_left_context_start(buf: &str, view: Option<&TextView>, safe_cut: usize) -> usize {
+fn choose_left_context_start(buf: &str, views: ScanViews<'_>, safe_cut: usize) -> usize {
     if safe_cut == 0 {
         return 0;
     }
-    // Keep at least the last extended grapheme before safe_cut, and if identifier view
+    // Keep at least the last extended grapheme before safe_cut, and if a normalized view
     // is active, walk back to the last visible (non-stripped) grapheme so invisible
     // characters right before safe_cut cannot create a spurious \b boundary.
     let mut start = 0;
@@ -1230,7 +1264,10 @@ fn choose_left_context_start(buf: &str, view: Option<&TextView>, safe_cut: usize
         let _ = cluster;
         start = offset;
     }
-    if let Some(v) = view {
+    for v in [views.identifier, views.lexicon_folded, views.lexicon_plain]
+        .into_iter()
+        .flatten()
+    {
         start = start.min(v.last_visible_start_before(safe_cut));
     }
     start
@@ -1243,7 +1280,7 @@ fn choose_left_context_start(buf: &str, view: Option<&TextView>, safe_cut: usize
 fn dynamic_pin_for_rule(
     rule: &crate::packs::CompiledRule,
     buf: &str,
-    view: Option<&TextView>,
+    views: ScanViews<'_>,
     left_ctx_len: usize,
     buffer_until_finish: bool,
 ) -> usize {
@@ -1252,7 +1289,7 @@ fn dynamic_pin_for_rule(
     }
     let desc = rule.descriptor;
     if desc.view == InputView::Identifier {
-        let Some(v) = view else {
+        let Some(v) = views.identifier else {
             return left_ctx_len;
         };
         let norm_pin = identifier_norm_pin(desc.algorithm, &v.text);
@@ -1261,6 +1298,28 @@ fn dynamic_pin_for_rule(
         // hold from the last visible segment's end (or start if pinned earlier) so an
         // invisible run cannot detach from a following identifier character.
         if let Some(last_stripped_start) = trailing_stripped_start(buf) {
+            orig_pin = orig_pin.min(last_stripped_start);
+        }
+        return orig_pin.max(left_ctx_len);
+    }
+
+    if desc.view == InputView::Lexicon {
+        let Some(lex) = rule.lexicon_matcher() else {
+            return left_ctx_len;
+        };
+        let selected = if lex.fold_obfuscation {
+            views.lexicon_folded
+        } else {
+            views.lexicon_plain
+        };
+        let Some(v) = selected else {
+            return left_ctx_len;
+        };
+        let norm_pin = lex.pin_normalized_tail(&v.text);
+        let mut orig_pin = v.original_start_for_norm(norm_pin, buf.len());
+        if let Some(last_stripped_start) =
+            trailing_stripped_lexicon_start(buf, lex.fold_obfuscation)
+        {
             orig_pin = orig_pin.min(last_stripped_start);
         }
         return orig_pin.max(left_ctx_len);
@@ -1285,6 +1344,21 @@ fn trailing_stripped_start(buf: &str) -> Option<usize> {
     let mut start = None;
     for (offset, cluster) in buf.grapheme_indices(true).rev() {
         let all_stripped = cluster.chars().all(is_stripped_identifier_char);
+        if all_stripped {
+            start = Some(offset);
+        } else {
+            break;
+        }
+    }
+    start
+}
+
+fn trailing_stripped_lexicon_start(buf: &str, fold_obfuscation: bool) -> Option<usize> {
+    let mut start = None;
+    for (offset, cluster) in buf.grapheme_indices(true).rev() {
+        let all_stripped = cluster
+            .chars()
+            .all(|c| is_stripped_lexicon_char(c, fold_obfuscation));
         if all_stripped {
             start = Some(offset);
         } else {

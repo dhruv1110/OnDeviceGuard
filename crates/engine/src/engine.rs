@@ -1260,6 +1260,41 @@ impl GuardEngine {
             closing: !self.shared.open.load(Ordering::Acquire),
         }
     }
+
+    /// Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+    /// Contains only fixed schema/core identifiers, capabilities, and aggregate counters—
+    /// never user text, content hashes, policy/rule labels, paths, URLs, or exception text.
+    pub fn export_diagnostics_bundle_json(&self) -> Result<String, Error> {
+        let diag = self.diagnostics();
+        let caps = self.capabilities();
+        let bundle = serde_json::json!({
+            "schemaVersion": 1,
+            "coreVersion": diag.core_version,
+            "profile": diag.profile,
+            "capabilities": {
+                "schemaVersion": caps.schema_version,
+                "models": caps.models,
+                "ocr": caps.ocr,
+                "images": caps.images,
+                "streaming": caps.streaming,
+            },
+            "diagnostics": {
+                "schemaVersion": diag.schema_version,
+                "completedEvaluations": diag.completed_evaluations,
+                "totalExecutionMicros": diag.total_execution_micros,
+                "totalQueueWaitMicros": diag.total_queue_wait_micros,
+                "incompleteEvaluations": diag.incomplete_evaluations,
+                "canceledEvaluations": diag.canceled_evaluations,
+                "rejectedBusy": diag.rejected_busy,
+                "queuedJobs": diag.queued_jobs,
+                "unreleasedJobs": diag.unreleased_jobs,
+                "retainedInputBytes": diag.retained_input_bytes,
+                "retainedSnapshots": diag.retained_snapshots,
+                "closing": diag.closing,
+            }
+        });
+        serde_json::to_string(&bundle).map_err(|_| Error::InternalFailure)
+    }
 }
 
 impl Drop for GuardEngine {
@@ -1505,6 +1540,37 @@ fn evaluate(job: &JobData, limits: &Limits, queue_wait_micros: u64) -> Option<Co
     } else {
         None
     };
+    let lex_folded = if job.policy.needs_lexicon_folded {
+        TextView::new_lexicon(
+            original,
+            limits.max_normalized_bytes as usize,
+            true,
+            None,
+            None,
+            || job.interrupted(limits),
+        )
+        .ok()
+    } else {
+        None
+    };
+    let lex_plain = if job.policy.needs_lexicon_plain {
+        TextView::new_lexicon(
+            original,
+            limits.max_normalized_bytes as usize,
+            false,
+            None,
+            None,
+            || job.interrupted(limits),
+        )
+        .ok()
+    } else {
+        None
+    };
+    let scan_views = packs::ScanViews {
+        identifier: view.as_ref(),
+        lexicon_folded: lex_folded.as_ref(),
+        lexicon_plain: lex_plain.as_ref(),
+    };
     let candidates = job
         .policy
         .prefilter
@@ -1550,7 +1616,7 @@ fn evaluate(job: &JobData, limits: &Limits, queue_wait_micros: u64) -> Option<Co
         } else {
             packs::scan(
                 rule,
-                view.as_ref(),
+                scan_views,
                 &mut original_spans,
                 (limits.max_findings as usize).saturating_sub(result.findings.len()),
                 || job.interrupted(limits),

@@ -1,4 +1,7 @@
-use super::{Algorithm, Descriptor, InputView, catalog, lookup};
+use super::{
+    Algorithm, CompiledLexicon, Descriptor, InputView, LexiconMatchMode, PROFANITY_EN_LEXICON,
+    PROMPT_INJECTION_LEXICON, catalog, lookup,
+};
 use crate::escalation::SemanticEscalationRule;
 use crate::{Action, DetailedError, Error, Policy, Unavailable};
 use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
@@ -20,9 +23,18 @@ pub struct PackRule {
     pub on_match: Action,
     /// Required rules cannot record only a warning.
     pub on_unavailable: Unavailable,
-    /// Bounded Rust regex on the original text.
+    /// Bounded Rust regex on the original text (`customRegex@v1` only).
     #[serde(default)]
     pub pattern: Option<String>,
+    /// Bounded word/phrase list (`termList@v1` only; 1..=2,048 terms).
+    #[serde(default)]
+    pub terms: Vec<String>,
+    /// Boundary matching mode for `termList@v1` (`wholeWord` default, or `substring`).
+    #[serde(default)]
+    pub match_mode: Option<LexiconMatchMode>,
+    /// Whether to fold homoglyphs, diacritics, and leetspeak for `termList@v1` (default `true`).
+    #[serde(default)]
+    pub fold_obfuscation: Option<bool>,
     /// Exact detector-view exclusions, scoped to this rule.
     #[serde(default)]
     pub allowlist: Vec<String>,
@@ -87,9 +99,21 @@ pub(crate) struct CompiledRule {
     pub rule: PackRule,
     pub descriptor: &'static Descriptor,
     pub regex: Option<Regex>,
+    pub lexicon: Option<CompiledLexicon>,
     pub max_match_len: Option<usize>,
     pub reuse: Option<usize>,
     pub pattern_index: Option<usize>,
+}
+
+impl CompiledRule {
+    pub(crate) fn lexicon_matcher(&self) -> Option<&CompiledLexicon> {
+        match self.descriptor.algorithm {
+            Algorithm::Lexicon => self.lexicon.as_ref(),
+            Algorithm::PromptInjectionMarkers => Some(&PROMPT_INJECTION_LEXICON),
+            Algorithm::ProfanityEn => Some(&PROFANITY_EN_LEXICON),
+            _ => None,
+        }
+    }
 }
 
 /// Immutable plan shared by evaluations. No input or process-wide mutable policy registry.
@@ -99,6 +123,8 @@ pub struct ExecutionPlan {
     pub(crate) rules: Vec<CompiledRule>,
     pub(crate) semantic_escalation: Option<SemanticEscalationRule>,
     pub(crate) needs_view: bool,
+    pub(crate) needs_lexicon_folded: bool,
+    pub(crate) needs_lexicon_plain: bool,
     pub(crate) prefilter: Option<RegexSet>,
     pub(crate) legacy: bool,
     packs: Vec<String>,
@@ -128,6 +154,9 @@ impl ValidatedPolicy {
                 on_match: r.on_match,
                 on_unavailable: r.on_unavailable,
                 pattern: r.pattern.clone(),
+                terms: Vec::new(),
+                match_mode: None,
+                fold_obfuscation: None,
                 allowlist: r.allowlist.clone(),
             })
             .collect();
@@ -212,6 +241,9 @@ impl Resolver<'_> {
                     on_match: Action::Redact,
                     on_unavailable: Unavailable::NeedsReview,
                     pattern: None,
+                    terms: vec![],
+                    match_mode: None,
+                    fold_obfuscation: None,
                     allowlist: vec![],
                 })?;
             }
@@ -449,10 +481,12 @@ impl ExecutionPlan {
         }
         let mut ids = HashSet::new();
         let custom_count = rules.iter().filter(|r| r.pattern.is_some()).count().max(1);
-        let (mut pattern_bytes, mut allowlist_bytes) = (0, 0);
+        let (mut pattern_bytes, mut allowlist_bytes, mut lexicon_bytes) = (0, 0, 0);
         let mut compiled: Vec<CompiledRule> = vec![];
         let mut prefilter = vec![];
         let mut needs_view = false;
+        let mut needs_lexicon_folded = false;
+        let mut needs_lexicon_plain = false;
         for rule in rules {
             let descriptor =
                 lookup(&rule.detector).map_err(|e| e.with_reason("unknownPackOrDetectorId"))?;
@@ -483,7 +517,13 @@ impl ExecutionPlan {
             if allowlist_bytes > 262144 {
                 return Err(Error::InvalidPolicy.with_reason("allowlistBudgetExceeded"));
             }
-            let (regex, max_match_len) = if descriptor.algorithm == Algorithm::Custom {
+            let has_lexicon_fields = !rule.terms.is_empty()
+                || rule.match_mode.is_some()
+                || rule.fold_obfuscation.is_some();
+            if descriptor.algorithm != Algorithm::Lexicon && has_lexicon_fields {
+                return Err(Error::InvalidPolicy.with_reason("lexiconFieldsNotAllowedForDetector"));
+            }
+            let (regex, lexicon, max_match_len) = if descriptor.algorithm == Algorithm::Custom {
                 let pattern = rule
                     .pattern
                     .as_ref()
@@ -507,7 +547,38 @@ impl ExecutionPlan {
                     .dfa_size_limit(131072 / custom_count)
                     .build()
                     .map_err(|_| Error::InvalidRegex.with_reason("regexCompiledBudgetExceeded"))?;
-                (Some(compiled_re), max_len)
+                (Some(compiled_re), None, max_len)
+            } else if descriptor.algorithm == Algorithm::Lexicon {
+                if rule.pattern.is_some() {
+                    return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
+                }
+                let match_mode = rule.match_mode.unwrap_or_default();
+                let fold = rule.fold_obfuscation.unwrap_or(true);
+                let built =
+                    CompiledLexicon::build(&rule.terms, match_mode, fold, &mut lexicon_bytes)?;
+                if fold {
+                    needs_lexicon_folded = true;
+                } else {
+                    needs_lexicon_plain = true;
+                }
+                let max_len = Some(built.max_term_bytes);
+                (None, Some(built), max_len)
+            } else if matches!(
+                descriptor.algorithm,
+                Algorithm::PromptInjectionMarkers | Algorithm::ProfanityEn
+            ) {
+                if rule.pattern.is_some() {
+                    return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
+                }
+                needs_lexicon_folded = true;
+                let max_len = match descriptor.algorithm {
+                    Algorithm::PromptInjectionMarkers => {
+                        Some(PROMPT_INJECTION_LEXICON.max_term_bytes)
+                    }
+                    Algorithm::ProfanityEn => Some(PROFANITY_EN_LEXICON.max_term_bytes),
+                    _ => None,
+                };
+                (None, None, max_len)
             } else {
                 if rule.pattern.is_some() {
                     return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
@@ -519,11 +590,14 @@ impl ExecutionPlan {
                         .ok()
                         .and_then(|hir| hir.properties().maximum_len())
                 });
-                (None, max_len)
+                (None, None, max_len)
             };
             let reuse = compiled.iter().position(|old| {
                 old.rule.detector == rule.detector
                     && old.rule.pattern == rule.pattern
+                    && old.rule.terms == rule.terms
+                    && old.rule.match_mode == rule.match_mode
+                    && old.rule.fold_obfuscation == rule.fold_obfuscation
                     && old.rule.allowlist == rule.allowlist
             });
             let pattern_index = if matches!(
@@ -548,6 +622,7 @@ impl ExecutionPlan {
                 rule,
                 descriptor,
                 regex,
+                lexicon,
                 max_match_len,
                 reuse,
                 pattern_index,
@@ -574,6 +649,8 @@ impl ExecutionPlan {
             semantic_escalation,
             packs,
             needs_view,
+            needs_lexicon_folded,
+            needs_lexicon_plain,
             prefilter,
             legacy,
         })

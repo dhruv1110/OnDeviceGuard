@@ -49,6 +49,23 @@ data class PackReport(
     /** Fixed SDK categories matched in this report (content-free, no caller rule IDs). */
     val matchedCategories: Set<String> get() = findings.mapTo(LinkedHashSet()) { it.category }
 
+    /**
+     * Returns a strictly content-free map safe for structured host logging (PRD FR-2).
+     * Excludes matched text, caller policy/rule labels, and raw findings.
+     */
+    fun toSafeLogMap(): Map<String, Any> = linkedMapOf(
+        "evaluationId" to evaluationId,
+        "status" to status,
+        "action" to action,
+        "canSubmit" to canSubmit,
+        "findingCount" to findings.size,
+        "warningCount" to warnings.size,
+        "matchedCategories" to matchedCategories.sorted(),
+        "elapsedMicros" to elapsedMicros,
+        "queueWaitMicros" to queueWaitMicros,
+        "escalationMicros" to escalationMicros,
+    )
+
     override fun toString(): String =
         "PackReport(status=$status, action=$action, canSubmit=$canSubmit, findings=${findings.size})"
 
@@ -174,6 +191,12 @@ interface GuardTextSessionInterface : AutoCloseable, Closeable {
     suspend fun <T> submitReturning(text: String, onReady: suspend (String) -> T): T?
 }
 
+/** Boundary matching mode for `termList@v1` lexicon rules. */
+enum class PackLexiconMatchMode(val wireId: String) {
+    WHOLE_WORD("wholeWord"),
+    SUBSTRING("substring"),
+}
+
 /** Rule specification inside a local application pack. */
 data class PackRuleSpec(
     val id: String,
@@ -182,8 +205,35 @@ data class PackRuleSpec(
     val onMatch: Action = Action.REDACT,
     val onUnavailable: Unavailable = Unavailable.NEEDS_REVIEW,
     val pattern: String? = null,
+    val terms: List<String> = emptyList(),
+    val matchMode: PackLexiconMatchMode? = null,
+    val foldObfuscation: Boolean? = null,
     val allowlist: List<String> = emptyList(),
-)
+) {
+    companion object {
+        /** Declares a bounded multilingual Aho-Corasick lexicon rule (`termList@v1`). */
+        fun termList(
+            id: String,
+            terms: List<String>,
+            required: Boolean = true,
+            onMatch: Action = Action.REDACT,
+            onUnavailable: Unavailable = Unavailable.NEEDS_REVIEW,
+            matchMode: PackLexiconMatchMode = PackLexiconMatchMode.WHOLE_WORD,
+            foldObfuscation: Boolean = true,
+            allowlist: List<String> = emptyList(),
+        ): PackRuleSpec = PackRuleSpec(
+            id = id,
+            detector = GuardDetectors.TERM_LIST_V1,
+            required = required,
+            onMatch = onMatch,
+            onUnavailable = onUnavailable,
+            terms = terms,
+            matchMode = matchMode,
+            foldObfuscation = foldObfuscation,
+            allowlist = allowlist,
+        )
+    }
+}
 
 /** Local application pack definition (`com.example.name@v1`). */
 data class PackDefinitionSpec(
@@ -255,6 +305,9 @@ class PackPolicyBuilder(
                             put("onUnavailable", unavailableWire(rule.onUnavailable))
                             put("allowlist", rule.allowlist)
                             if (rule.pattern != null) put("pattern", rule.pattern)
+                            if (rule.terms.isNotEmpty()) put("terms", rule.terms)
+                            if (rule.matchMode != null) put("matchMode", rule.matchMode.wireId)
+                            if (rule.foldObfuscation != null) put("foldObfuscation", rule.foldObfuscation)
                         }
                     },
                 )

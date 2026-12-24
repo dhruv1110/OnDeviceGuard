@@ -27,6 +27,126 @@ pub(crate) fn is_stripped_identifier_char(c: char) -> bool {
     )
 }
 
+/// Returns true for characters stripped during obfuscation-folded lexicon normalization
+/// (zero-width/bidi characters, combining diacritical marks, and inline `*` obfuscators).
+pub(crate) fn is_stripped_lexicon_char(c: char, fold_obfuscation: bool) -> bool {
+    if is_stripped_identifier_char(c) {
+        return true;
+    }
+    if fold_obfuscation {
+        // Combining Diacritical Marks (U+0300..=U+036F) + inline asterisk obfuscation (e.g. f*u*c*k).
+        return matches!(c, '\u{0300}'..='\u{036F}' | '*');
+    }
+    false
+}
+
+/// Curated context-free homoglyph & leetspeak fold for obfuscated abusive/injection lexicons.
+/// Preserves non-Latin scripts (Devanagari, Arabic, CJK, etc.) untouched unless a specific
+/// Latin lookalike confusable is mapped.
+fn fold_lexicon_char(c: char) -> char {
+    match c {
+        // Common Cyrillic lookalikes (lowercase)
+        '\u{0430}' => 'a', // а
+        '\u{0435}' => 'e', // е
+        '\u{0454}' => 'e', // є
+        '\u{0456}' => 'i', // і
+        '\u{0457}' => 'i', // ї
+        '\u{0458}' => 'j', // ј
+        '\u{043A}' => 'k', // к
+        '\u{043C}' => 'm', // м
+        '\u{043E}' => 'o', // о
+        '\u{0440}' => 'p', // р
+        '\u{0441}' => 'c', // с
+        '\u{0455}' => 's', // ѕ
+        '\u{0442}' => 't', // т
+        '\u{0443}' => 'y', // у
+        '\u{0445}' => 'x', // х
+        '\u{04BB}' => 'h', // һ
+        '\u{0501}' => 'd', // ԁ
+        '\u{051B}' => 'q', // ԛ
+        '\u{051D}' => 'w', // ԝ
+        // Common Greek lookalikes (lowercase)
+        '\u{03B1}' => 'a', // α
+        '\u{03B5}' => 'e', // ε
+        '\u{03B9}' => 'i', // ι
+        '\u{03BA}' => 'k', // κ
+        '\u{03BD}' => 'v', // ν
+        '\u{03BF}' => 'o', // ο
+        '\u{03C1}' => 'p', // ρ
+        '\u{03C4}' => 't', // τ
+        '\u{03C5}' => 'u', // υ
+        '\u{03C7}' => 'x', // χ
+        // Common Armenian lookalikes
+        '\u{0578}' => 'n', // ո
+        '\u{0570}' => 'h', // հ
+        '\u{057D}' => 'u', // ս
+        // Leetspeak substitutions (keep sentence-ending punctuation like '!' as boundaries)
+        '0' => 'o',
+        '1' => 'i',
+        '3' => 'e',
+        '4' | '@' => 'a',
+        '5' | '$' => 's',
+        '7' => 't',
+        '8' => 'b',
+        other => other,
+    }
+}
+
+/// Normalizes a lexicon term or allowlist entry using the engine's exact lexicon pipeline:
+/// NFKC + zero-width/bidi stripping + Unicode lowercase, plus optional NFD diacritic strip,
+/// curated Cyrillic/Greek homoglyph folding, and leetspeak folding when `fold_obfuscation` is true.
+///
+/// Rejects empty inputs or terms exceeding `max_bytes` (before or after normalization)
+/// with [`Error::InvalidPolicy`].
+pub fn normalize_lexicon_term(term: &str, fold_obfuscation: bool) -> Result<String, Error> {
+    normalize_lexicon_term_bounded(term, fold_obfuscation, 4096)
+}
+
+pub(crate) fn normalize_lexicon_term_bounded(
+    term: &str,
+    fold_obfuscation: bool,
+    max_bytes: usize,
+) -> Result<String, Error> {
+    if term.is_empty() || term.len() > max_bytes {
+        return Err(Error::InvalidPolicy);
+    }
+    let mut out = String::with_capacity(term.len());
+    for cluster in term.graphemes(true) {
+        if fold_obfuscation {
+            for c in cluster.nfkc() {
+                for d in c.nfd() {
+                    if is_stripped_lexicon_char(d, true) {
+                        continue;
+                    }
+                    for lc in d.to_lowercase() {
+                        let mapped = fold_lexicon_char(lc);
+                        if out.len() + mapped.len_utf8() > max_bytes {
+                            return Err(Error::InvalidPolicy);
+                        }
+                        out.push(mapped);
+                    }
+                }
+            }
+        } else {
+            for c in cluster.nfkc() {
+                if is_stripped_lexicon_char(c, false) {
+                    continue;
+                }
+                for lc in c.to_lowercase() {
+                    if out.len() + lc.len_utf8() > max_bytes {
+                        return Err(Error::InvalidPolicy);
+                    }
+                    out.push(lc);
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err(Error::InvalidPolicy);
+    }
+    Ok(out)
+}
+
 /// Normalizes an identifier-view allowlist term using the engine's exact NFKC,
 /// ASCII uppercase, and invisible-character stripping pipeline.
 ///
@@ -57,6 +177,78 @@ pub fn normalize_allowlist_term(term: &str) -> Result<String, Error> {
 impl TextView {
     pub fn new(input: &str, max: usize, interrupted: impl FnMut() -> bool) -> Result<Self, Error> {
         Self::new_bounded(input, max, None, None, interrupted)
+    }
+
+    /// Builds a lossless normalized view for lexicon/sensitive-word detectors.
+    /// Completely isolated from `TextView::new` (identifier view) and original secret views.
+    pub fn new_lexicon(
+        input: &str,
+        max: usize,
+        fold_obfuscation: bool,
+        max_invisible_run_bytes: Option<usize>,
+        max_grapheme_bytes: Option<usize>,
+        mut interrupted: impl FnMut() -> bool,
+    ) -> Result<Self, Error> {
+        let mut text = Zeroizing::new(String::new());
+        let mut segments = Vec::new();
+        let mut utf16 = 0u32;
+        let mut invisible_run_bytes = 0usize;
+        for (start, cluster) in input.grapheme_indices(true) {
+            if interrupted() {
+                return Err(Error::ResourceLimit);
+            }
+            if max_grapheme_bytes.is_some_and(|cap| cluster.len() > cap) {
+                return Err(Error::ResourceLimit);
+            }
+            let ns = text.len();
+            if fold_obfuscation {
+                for c in cluster.nfkc() {
+                    for d in c.nfd() {
+                        if is_stripped_lexicon_char(d, true) {
+                            continue;
+                        }
+                        for lc in d.to_lowercase() {
+                            let mapped = fold_lexicon_char(lc);
+                            if text.len() + mapped.len_utf8() > max {
+                                return Err(Error::ResourceLimit);
+                            }
+                            text.push(mapped);
+                        }
+                    }
+                }
+            } else {
+                for c in cluster.nfkc() {
+                    if is_stripped_lexicon_char(c, false) {
+                        continue;
+                    }
+                    for lc in c.to_lowercase() {
+                        if text.len() + lc.len_utf8() > max {
+                            return Err(Error::ResourceLimit);
+                        }
+                        text.push(lc);
+                    }
+                }
+            }
+            let end16 = utf16 + cluster.encode_utf16().count() as u32;
+            if text.len() > ns {
+                invisible_run_bytes = 0;
+                segments.push(Segment {
+                    normalized_start: ns as u32,
+                    normalized_end: text.len() as u32,
+                    original_start_utf8: start as u32,
+                    original_end_utf8: (start + cluster.len()) as u32,
+                    original_start_utf16: utf16,
+                    original_end_utf16: end16,
+                });
+            } else {
+                invisible_run_bytes = invisible_run_bytes.saturating_add(cluster.len());
+                if max_invisible_run_bytes.is_some_and(|cap| invisible_run_bytes > cap) {
+                    return Err(Error::ResourceLimit);
+                }
+            }
+            utf16 = end16;
+        }
+        Ok(Self { text, segments })
     }
 
     pub fn new_bounded(

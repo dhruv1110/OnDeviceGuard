@@ -746,6 +746,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_checksum_func_normalize_allowlist_term(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_func_normalize_lexicon_term(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_func_take_developer_notice(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_await_escalation(
@@ -779,6 +781,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_ondevice_guard_checksum_method_guardengine_compile_plan(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_diagnostics(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_export_diagnostics_bundle(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes(
     ): Int
@@ -879,6 +883,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_diagnostics(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_guardengine_export_diagnostics_bundle(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_ondevice_guard_fn_method_guardengine_pack_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -930,6 +936,8 @@ internal object UniffiLib {
     external fun uniffi_ondevice_guard_fn_func_default_policy(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_func_normalize_allowlist_term(`term`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_func_normalize_lexicon_term(`term`: RustBuffer.ByValue,`foldObfuscation`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_func_take_developer_notice(`debugEnabled`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1061,6 +1069,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_ondevice_guard_checksum_func_normalize_allowlist_term() and 0xFFFF) != 20064) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_ondevice_guard_checksum_func_normalize_lexicon_term() and 0xFFFF) != 37025) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_func_take_developer_notice() and 0xFFFF) != 15570) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1110,6 +1121,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() and 0xFFFF) != 60859) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_export_diagnostics_bundle() and 0xFFFF) != 57514) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() and 0xFFFF) != 7358) {
@@ -2218,6 +2232,12 @@ public interface GuardEngineInterface {
     fun `diagnostics`(): Diagnostics
     
     /**
+     * Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+     * Excludes all user text, content hashes, policy/rule labels, paths, URLs, and exceptions.
+     */
+    fun `exportDiagnosticsBundle`(): kotlin.String
+    
+    /**
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */
     fun `maxInputBytes`(): kotlin.UInt
@@ -2473,6 +2493,24 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_diagnostics(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+     * Excludes all user text, content hashes, policy/rule labels, paths, URLs, and exceptions.
+     */
+    @Throws(GuardException::class)override fun `exportDiagnosticsBundle`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_export_diagnostics_bundle(
         it,
         _status)
 }
@@ -6009,6 +6047,23 @@ public object FfiConverterSequenceTypeDetector: FfiConverterRustBuffer<List<Dete
     
         
         FfiConverterString.lower(`term`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Normalizes a lexicon term or allowlist entry using the engine's exact lexicon pipeline:
+         * NFKC, invisible stripping, Unicode lowercase, and optional homoglyph/diacritic/leetspeak folding.
+         */
+    @Throws(GuardException::class) fun `normalizeLexiconTerm`(`term`: kotlin.String, `foldObfuscation`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_func_normalize_lexicon_term(
+    
+        
+        FfiConverterString.lower(`term`),
+        FfiConverterBoolean.lower(`foldObfuscation`),_status)
 }
     )
     }

@@ -42,6 +42,9 @@ extension GuardLimitsCopy on GuardLimits {
 
 GuardLimits? _cloneLimits(GuardLimits? limits) => limits?.copyWith();
 
+/// Boundary matching mode for `termList@v1` lexicon rules.
+enum GuardLexiconMatchMode { wholeWord, substring }
+
 /// A rule is only a declaration. Rust validates it and makes every decision.
 final class GuardPackRule {
   GuardPackRule({
@@ -52,6 +55,9 @@ final class GuardPackRule {
     GuardUnavailable onUnavailable = GuardUnavailable.needsReview,
     List<String> allowlist = const [],
     String? pattern,
+    List<String> terms = const [],
+    GuardLexiconMatchMode? matchMode,
+    bool? foldObfuscation,
   }) : _value = Map<String, Object>.unmodifiable({
          'id': id,
          'detector': detector,
@@ -60,6 +66,9 @@ final class GuardPackRule {
          'onUnavailable': onUnavailable.name,
          'allowlist': List<String>.unmodifiable(allowlist),
          'pattern': ?pattern,
+         if (terms.isNotEmpty) 'terms': List<String>.unmodifiable(terms),
+         if (matchMode != null) 'matchMode': matchMode.name,
+         'foldObfuscation': ?foldObfuscation,
        });
 
   GuardPackRule.customRegex({
@@ -75,6 +84,28 @@ final class GuardPackRule {
          allowlist: allowlist,
        );
 
+  /// Declares a bounded multilingual Aho-Corasick lexicon rule (`termList@v1`).
+  GuardPackRule.termList({
+    required String id,
+    required List<String> terms,
+    required GuardAction onMatch,
+    bool requiredCoverage = true,
+    GuardUnavailable onUnavailable = GuardUnavailable.needsReview,
+    GuardLexiconMatchMode matchMode = GuardLexiconMatchMode.wholeWord,
+    bool foldObfuscation = true,
+    List<String> allowlist = const [],
+  }) : this(
+         id: id,
+         detector: GuardDetectors.termListV1,
+         onMatch: onMatch,
+         requiredCoverage: requiredCoverage,
+         onUnavailable: onUnavailable,
+         terms: terms,
+         matchMode: matchMode,
+         foldObfuscation: foldObfuscation,
+         allowlist: allowlist,
+       );
+
   final Map<String, Object> _value;
 
   @override
@@ -87,6 +118,12 @@ final class GuardPackRule {
           _value['required'] == other._value['required'] &&
           _value['onUnavailable'] == other._value['onUnavailable'] &&
           _value['pattern'] == other._value['pattern'] &&
+          _value['matchMode'] == other._value['matchMode'] &&
+          _value['foldObfuscation'] == other._value['foldObfuscation'] &&
+          listEquals(
+            _value['terms'] as List<String>?,
+            other._value['terms'] as List<String>?,
+          ) &&
           listEquals(
             _value['allowlist'] as List<String>,
             other._value['allowlist'] as List<String>,
@@ -100,6 +137,11 @@ final class GuardPackRule {
     _value['required'],
     _value['onUnavailable'],
     _value['pattern'],
+    _value['matchMode'],
+    _value['foldObfuscation'],
+    _value['terms'] == null
+        ? null
+        : Object.hashAll(_value['terms'] as List<String>),
     Object.hashAll(_value['allowlist'] as List<String>),
   );
 }
@@ -573,6 +615,21 @@ final class GuardReport {
   /// Fixed SDK categories matched in this report (content-free, no caller rule IDs).
   Set<String> get matchedCategories =>
       Set<String>.unmodifiable({for (final f in findings) f.category});
+
+  /// Returns a strictly content-free map safe for structured host logging (PRD FR-2).
+  /// Excludes matched text, caller policy/rule labels, and raw findings.
+  Map<String, Object?> toSafeLogMap() => Map<String, Object?>.unmodifiable({
+    'evaluationId': evaluationId,
+    'status': status.name,
+    'action': action.name,
+    'canSubmit': canSubmit,
+    'findingCount': findings.length,
+    'warningCount': warnings.length,
+    'matchedCategories': (matchedCategories.toList()..sort()),
+    'elapsedMicros': elapsedMicros,
+    'queueWaitMicros': queueWaitMicros,
+    'escalationMicros': escalationMicros,
+  });
 
   GuardEvaluationMetrics _metrics() => GuardEvaluationMetrics(
     status: status,

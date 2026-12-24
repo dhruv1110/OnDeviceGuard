@@ -468,6 +468,14 @@ internal class GuardBridge(
         }
     }
 
+    override suspend fun exportDiagnosticsBundle(engineId: String): String = safe {
+        access(engineId) { it.engine.exportDiagnosticsBundle() }
+    }
+
+    override suspend fun normalizeLexiconTerm(term: String, foldObfuscation: Boolean): String = safe {
+        io.github.dhruv1110.ondeviceguard.normalizeLexiconTerm(term, foldObfuscation)
+    }
+
     fun detach(): Job = synchronized(detachMonitor) {
         detachTask ?: detachScope.launch {
             try {
