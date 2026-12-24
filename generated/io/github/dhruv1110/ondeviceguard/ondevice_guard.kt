@@ -748,9 +748,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_checksum_func_take_developer_notice(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_await_escalation(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_can_submit(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_fail_escalation(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_id(
     ): Int
@@ -763,6 +767,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_release(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_result(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_evaluationhandle_submit_escalation_verdict_json(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_capabilities(
     ): Int
@@ -778,11 +784,29 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_pack_catalog(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_set_max_pending_escalations(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_shutdown(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_start_stream(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_start_text(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_validate_policy(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_cancel(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_emit_mode(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_finish(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_id(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_push_text(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_push_utf8(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_streamsession_release(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_textsnapshot_id(
     ): Int
@@ -817,9 +841,13 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_ondevice_guard_fn_free_evaluationhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_ondevice_guard_fn_method_evaluationhandle_await_escalation(`ptr`: Long,`adapterProfile`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_can_submit(`ptr`: Long,
     ): Long
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_evaluationhandle_fail_escalation(`ptr`: Long,`requestNonce`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -833,6 +861,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_ondevice_guard_fn_method_evaluationhandle_result(`ptr`: Long,
     ): Long
+    external fun uniffi_ondevice_guard_fn_method_evaluationhandle_submit_escalation_verdict_json(`ptr`: Long,`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_clone_guardengine(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_ondevice_guard_fn_free_guardengine(`handle`: Long,uniffi_out_err: Pointer, 
@@ -853,12 +883,34 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_fn_method_guardengine_pack_catalog(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_guardengine_set_max_pending_escalations(`ptr`: Long,`max`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_ondevice_guard_fn_method_guardengine_shutdown(`ptr`: Long,
+    ): Long
+    external fun uniffi_ondevice_guard_fn_method_guardengine_start_stream(`ptr`: Long,`policy`: Long,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_start_text(`ptr`: Long,`snapshot`: Long,`policy`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_validate_policy(`ptr`: Long,`policy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_ondevice_guard_fn_clone_streamsession(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_ondevice_guard_fn_free_streamsession(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_ondevice_guard_fn_method_streamsession_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_streamsession_emit_mode(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_streamsession_finish(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_streamsession_id(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_streamsession_push_text(`ptr`: Long,`chunk`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_streamsession_push_utf8(`ptr`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_streamsession_release(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_ondevice_guard_fn_clone_textsnapshot(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_ondevice_guard_fn_free_textsnapshot(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1012,10 +1064,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_ondevice_guard_checksum_func_take_developer_notice() and 0xFFFF) != 15570) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_await_escalation() and 0xFFFF) != 22777) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_can_submit() and 0xFFFF) != 18929) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() and 0xFFFF) != 7233) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_fail_escalation() and 0xFFFF) != 2752) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_id() and 0xFFFF) != 7268) {
@@ -1034,6 +1092,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_result() and 0xFFFF) != 43984) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_evaluationhandle_submit_escalation_verdict_json() and 0xFFFF) != 43008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_capabilities() and 0xFFFF) != 8834) {
@@ -1057,13 +1118,40 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_pack_catalog() and 0xFFFF) != 8686) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_set_max_pending_escalations() and 0xFFFF) != 28551) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_shutdown() and 0xFFFF) != 23380) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_start_stream() and 0xFFFF) != 32527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_start_text() and 0xFFFF) != 9812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() and 0xFFFF) != 52571) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_cancel() and 0xFFFF) != 46369) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_emit_mode() and 0xFFFF) != 34981) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_finish() and 0xFFFF) != 11313) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_id() and 0xFFFF) != 11385) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_push_text() and 0xFFFF) != 28887) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_push_utf8() and 0xFFFF) != 45172) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_streamsession_release() and 0xFFFF) != 63046) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_textsnapshot_id() and 0xFFFF) != 12762) {
@@ -1554,6 +1642,12 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface EvaluationHandleInterface {
     
     /**
+     * Awaits a Phase-2 semantic escalation request, enforcing `adapter_profile` on pull
+     * before releasing `input_text`. Returns None if no escalation is needed or rejected.
+     */
+    suspend fun `awaitEscalation`(`adapterProfile`: AdapterProfile): EscalationRequest?
+    
+    /**
      * Correction-first handoff. Does not read or modify the artifact.
      */
     suspend fun `canSubmit`(): kotlin.Boolean
@@ -1563,6 +1657,11 @@ public interface EvaluationHandleInterface {
      * immediately; worker interruption is cooperative. Repeated calls are safe.
      */
     fun `cancel`(): CancelAck
+    
+    /**
+     * Reports a content-free adapter failure for a pending Phase-2 escalation.
+     */
+    fun `failEscalation`(`requestNonce`: kotlin.String, `reason`: AdapterFailureReason): SubmitAck
     
     /**
      * Random content-independent reference identifier.
@@ -1599,6 +1698,11 @@ public interface EvaluationHandleInterface {
      * Task disposal is not cancellation; explicit release yields ReleasedReference.
      */
     suspend fun `result`(): EvaluationResult
+    
+    /**
+     * Validates (max 8 KiB, strict schema) and submits a JSON semantic verdict.
+     */
+    fun `submitEscalationVerdictJson`(`json`: kotlin.String): SubmitAck
     
     companion object
 }
@@ -1715,6 +1819,32 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
 
     
     /**
+     * Awaits a Phase-2 semantic escalation request, enforcing `adapter_profile` on pull
+     * before releasing `input_text`. Returns None if no escalation is needed or rejected.
+     */
+    @Throws(GuardException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `awaitEscalation`(`adapterProfile`: AdapterProfile) : EscalationRequest? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_await_escalation(
+                uniffiHandle,
+                
+        FfiConverterTypeAdapterProfile.lower(`adapterProfile`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_ondevice_guard_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_ondevice_guard_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeEscalationRequest.lift(it) },
+        // Error FFI converter
+        GuardException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Correction-first handoff. Does not read or modify the artifact.
      */
     @Throws(GuardException::class)
@@ -1748,6 +1878,25 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
     UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_cancel(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Reports a content-free adapter failure for a pending Phase-2 escalation.
+     */
+    @Throws(GuardException::class)override fun `failEscalation`(`requestNonce`: kotlin.String, `reason`: AdapterFailureReason): SubmitAck {
+            return FfiConverterTypeSubmitAck.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_fail_escalation(
+        it,
+        
+        FfiConverterString.lower(`requestNonce`),
+        FfiConverterTypeAdapterFailureReason.lower(`reason`),_status)
 }
     }
     )
@@ -1879,6 +2028,24 @@ open class EvaluationHandle: Disposable, AutoCloseable, EvaluationHandleInterfac
         GuardException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * Validates (max 8 KiB, strict schema) and submits a JSON semantic verdict.
+     */
+    @Throws(GuardException::class)override fun `submitEscalationVerdictJson`(`json`: kotlin.String): SubmitAck {
+            return FfiConverterTypeSubmitAck.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_evaluationhandle_submit_escalation_verdict_json(
+        it,
+        
+        FfiConverterString.lower(`json`),_status)
+}
+    }
+    )
+    }
+    
 
     
 
@@ -2061,11 +2228,22 @@ public interface GuardEngineInterface {
     fun `packCatalog`(): kotlin.String
     
     /**
+     * Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+     */
+    fun `setMaxPendingEscalations`(`max`: kotlin.UInt)
+    
+    /**
      * Once polled, closes admission, cancels unfinished work, revokes artifact
      * reads, and awaits worker exit. Idempotent; existing completed metadata is
      * retained until job release. Host-owned copies are outside SDK control.
      */
     suspend fun `shutdown`()
+    
+    /**
+     * Starts a bounded streaming evaluation session for a validated policy or compiled plan.
+     * Passing `None` uses `StreamConfig::default_for_plan` (72 KiB holdback if PrivateKey is active).
+     */
+    fun `startStream`(`policy`: ValidatedPolicy, `config`: StreamConfig?): StreamSession
     
     /**
      * Admits a job before completion; deadline includes queue wait. Snapshots
@@ -2338,6 +2516,23 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
 
     
     /**
+     * Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+     */
+    @Throws(GuardException::class)override fun `setMaxPendingEscalations`(`max`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_set_max_pending_escalations(
+        it,
+        
+        FfiConverterUInt.lower(`max`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Once polled, closes admission, cancels unfinished work, revokes artifact
      * reads, and awaits worker exit. Idempotent; existing completed metadata is
      * retained until job release. Host-owned copies are outside SDK control.
@@ -2361,6 +2556,26 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
         UniffiNullRustCallStatusErrorHandler,
     )
     }
+
+    
+    /**
+     * Starts a bounded streaming evaluation session for a validated policy or compiled plan.
+     * Passing `None` uses `StreamConfig::default_for_plan` (72 KiB holdback if PrivateKey is active).
+     */
+    @Throws(GuardException::class)override fun `startStream`(`policy`: ValidatedPolicy, `config`: StreamConfig?): StreamSession {
+            return FfiConverterTypeStreamSession.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_start_stream(
+        it,
+        
+        FfiConverterTypeValidatedPolicy.lower(`policy`),
+        FfiConverterOptionalTypeStreamConfig.lower(`config`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -2438,6 +2653,410 @@ public object FfiConverterTypeGuardEngine: FfiConverter<GuardEngine, Long> {
     override fun allocationSize(value: GuardEngine) = 8UL
 
     override fun write(value: GuardEngine, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Bounded Rust-owned streaming evaluation session with dynamic prefix-automaton holdback.
+ */
+public interface StreamSessionInterface {
+    
+    /**
+     * Competes with terminal completion, latching a canceled hold and zeroizing buffers.
+     */
+    fun `cancel`(): CancelAck
+    
+    /**
+     * Configured emission trust model.
+     */
+    fun `emitMode`(): StreamEmitMode
+    
+    /**
+     * Finalizes the stream, flushing any remaining held tail and returning terminal metadata.
+     */
+    fun `finish`(): StreamFinalResult
+    
+    /**
+     * Random content-independent reference identifier.
+     */
+    fun `id`(): kotlin.String
+    
+    /**
+     * Pushes a valid UTF-8 text chunk.
+     */
+    fun `pushText`(`chunk`: kotlin.String): StreamStepResult
+    
+    /**
+     * Pushes arbitrary UTF-8 bytes, buffering 1–3 incomplete trailing UTF-8 sequence bytes
+     * across BPE token boundaries.
+     */
+    fun `pushUtf8`(`bytes`: kotlin.ByteArray): StreamStepResult
+    
+    /**
+     * Idempotently invalidates future operations and zeroizes retained buffers.
+     */
+    fun `release`()
+    
+    companion object
+}
+
+/**
+ * Bounded Rust-owned streaming evaluation session with dynamic prefix-automaton holdback.
+ */
+open class StreamSession: Disposable, AutoCloseable, StreamSessionInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_ondevice_guard_fn_free_streamsession(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_ondevice_guard_fn_clone_streamsession(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Competes with terminal completion, latching a canceled hold and zeroizing buffers.
+     */override fun `cancel`(): CancelAck {
+            return FfiConverterTypeCancelAck.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_cancel(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Configured emission trust model.
+     */override fun `emitMode`(): StreamEmitMode {
+            return FfiConverterTypeStreamEmitMode.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_emit_mode(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Finalizes the stream, flushing any remaining held tail and returning terminal metadata.
+     */
+    @Throws(GuardException::class)override fun `finish`(): StreamFinalResult {
+            return FfiConverterTypeStreamFinalResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_finish(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Random content-independent reference identifier.
+     */override fun `id`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Pushes a valid UTF-8 text chunk.
+     */
+    @Throws(GuardException::class)override fun `pushText`(`chunk`: kotlin.String): StreamStepResult {
+            return FfiConverterTypeStreamStepResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_push_text(
+        it,
+        
+        FfiConverterString.lower(`chunk`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Pushes arbitrary UTF-8 bytes, buffering 1–3 incomplete trailing UTF-8 sequence bytes
+     * across BPE token boundaries.
+     */
+    @Throws(GuardException::class)override fun `pushUtf8`(`bytes`: kotlin.ByteArray): StreamStepResult {
+            return FfiConverterTypeStreamStepResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_push_utf8(
+        it,
+        
+        FfiConverterByteArray.lower(`bytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Idempotently invalidates future operations and zeroizes retained buffers.
+     */override fun `release`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_streamsession_release(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamSession: FfiConverter<StreamSession, Long> {
+    override fun lower(value: StreamSession): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): StreamSession {
+        return StreamSession(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): StreamSession {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: StreamSession) = 8UL
+
+    override fun write(value: StreamSession, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -3044,7 +3663,7 @@ data class Capabilities (
     var `ibanCountries`: List<kotlin.String>
     , 
     /**
-     * Whether model-based detection is implemented (false).
+     * Whether local LLM semantic escalation is implemented (true).
      */
     var `models`: kotlin.Boolean
     , 
@@ -3059,7 +3678,7 @@ data class Capabilities (
     var `images`: kotlin.Boolean
     , 
     /**
-     * Whether streaming inputs are implemented (false).
+     * Whether streaming holdback evaluation is implemented (true).
      */
     var `streaming`: kotlin.Boolean
     
@@ -3335,6 +3954,110 @@ public object FfiConverterTypeDiagnostics: FfiConverterRustBuffer<Diagnostics> {
             FfiConverterULong.write(value.`retainedInputBytes`, buf)
             FfiConverterULong.write(value.`retainedSnapshots`, buf)
             FfiConverterBoolean.write(value.`closing`, buf)
+    }
+}
+
+
+
+/**
+ * Immutable, nonce-bound escalation request pulled by a host local LLM adapter.
+ * Treat `input_text` as private; never log it.
+ */
+data class EscalationRequest (
+    /**
+     * Escalation request schema version, currently 1.
+     */
+    var `schemaVersion`: kotlin.UInt
+    , 
+    /**
+     * Content-independent evaluation identifier.
+     */
+    var `evaluationId`: kotlin.String
+    , 
+    /**
+     * Content-independent snapshot identifier.
+     */
+    var `snapshotId`: kotlin.String
+    , 
+    /**
+     * Random 128-bit hex nonce binding the verdict to this escalation.
+     */
+    var `requestNonce`: kotlin.String
+    , 
+    /**
+     * Caller-configured semantic escalation rule identifier.
+     */
+    var `ruleId`: kotlin.String
+    , 
+    /**
+     * Bounded, optionally Tier-0 pre-redacted input text for local LLM evaluation.
+     */
+    var `inputText`: kotlin.String
+    , 
+    /**
+     * Closed camelCase list of semantic categories the verdict must judge.
+     */
+    var `requestedCategories`: List<kotlin.String>
+    , 
+    /**
+     * Remaining timeout budget in milliseconds when pulled.
+     */
+    var `deadlineRemainingMs`: kotlin.UInt
+    , 
+    /**
+     * Privacy profile required by the policy.
+     */
+    var `requiredPrivacyProfile`: AdapterProfile
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEscalationRequest: FfiConverterRustBuffer<EscalationRequest> {
+    override fun read(buf: ByteBuffer): EscalationRequest {
+        return EscalationRequest(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeAdapterProfile.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EscalationRequest) = (
+            FfiConverterUInt.allocationSize(value.`schemaVersion`) +
+            FfiConverterString.allocationSize(value.`evaluationId`) +
+            FfiConverterString.allocationSize(value.`snapshotId`) +
+            FfiConverterString.allocationSize(value.`requestNonce`) +
+            FfiConverterString.allocationSize(value.`ruleId`) +
+            FfiConverterString.allocationSize(value.`inputText`) +
+            FfiConverterSequenceString.allocationSize(value.`requestedCategories`) +
+            FfiConverterUInt.allocationSize(value.`deadlineRemainingMs`) +
+            FfiConverterTypeAdapterProfile.allocationSize(value.`requiredPrivacyProfile`)
+    )
+
+    override fun write(value: EscalationRequest, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`schemaVersion`, buf)
+            FfiConverterString.write(value.`evaluationId`, buf)
+            FfiConverterString.write(value.`snapshotId`, buf)
+            FfiConverterString.write(value.`requestNonce`, buf)
+            FfiConverterString.write(value.`ruleId`, buf)
+            FfiConverterString.write(value.`inputText`, buf)
+            FfiConverterSequenceString.write(value.`requestedCategories`, buf)
+            FfiConverterUInt.write(value.`deadlineRemainingMs`, buf)
+            FfiConverterTypeAdapterProfile.write(value.`requiredPrivacyProfile`, buf)
     }
 }
 
@@ -3836,6 +4559,244 @@ public object FfiConverterTypeRule: FfiConverterRustBuffer<Rule> {
 
 
 /**
+ * Configuration for a bounded streaming evaluation session.
+ */
+data class StreamConfig (
+    /**
+     * Emission trust model (`RedactInStream` or `HoldOnMatch`).
+     */
+    var `emitMode`: StreamEmitMode
+    , 
+    /**
+     * Per-push cooperative scan deadline in milliseconds (1..=60,000; default 1,000).
+     */
+    var `perPushDeadlineMs`: kotlin.UInt
+    , 
+    /**
+     * Maximum total UTF-8 bytes accepted across the stream.
+     */
+    var `maxSessionBytes`: kotlin.UInt
+    , 
+    /**
+     * Maximum retained unemitted holdback bytes.
+     */
+    var `maxHoldbackBytes`: kotlin.UInt
+    , 
+    /**
+     * Maximum consecutive stripped invisible/bidi bytes in identifier view.
+     */
+    var `maxInvisibleRunBytes`: kotlin.UInt
+    , 
+    /**
+     * Maximum UTF-8 bytes in a single extended grapheme cluster.
+     */
+    var `maxGraphemeBytes`: kotlin.UInt
+    , 
+    /**
+     * Admission behavior for custom regexes without a bounded match length.
+     */
+    var `unboundedCustomMode`: UnboundedCustomMode
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamConfig: FfiConverterRustBuffer<StreamConfig> {
+    override fun read(buf: ByteBuffer): StreamConfig {
+        return StreamConfig(
+            FfiConverterTypeStreamEmitMode.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeUnboundedCustomMode.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StreamConfig) = (
+            FfiConverterTypeStreamEmitMode.allocationSize(value.`emitMode`) +
+            FfiConverterUInt.allocationSize(value.`perPushDeadlineMs`) +
+            FfiConverterUInt.allocationSize(value.`maxSessionBytes`) +
+            FfiConverterUInt.allocationSize(value.`maxHoldbackBytes`) +
+            FfiConverterUInt.allocationSize(value.`maxInvisibleRunBytes`) +
+            FfiConverterUInt.allocationSize(value.`maxGraphemeBytes`) +
+            FfiConverterTypeUnboundedCustomMode.allocationSize(value.`unboundedCustomMode`)
+    )
+
+    override fun write(value: StreamConfig, buf: ByteBuffer) {
+            FfiConverterTypeStreamEmitMode.write(value.`emitMode`, buf)
+            FfiConverterUInt.write(value.`perPushDeadlineMs`, buf)
+            FfiConverterUInt.write(value.`maxSessionBytes`, buf)
+            FfiConverterUInt.write(value.`maxHoldbackBytes`, buf)
+            FfiConverterUInt.write(value.`maxInvisibleRunBytes`, buf)
+            FfiConverterUInt.write(value.`maxGraphemeBytes`, buf)
+            FfiConverterTypeUnboundedCustomMode.write(value.`unboundedCustomMode`, buf)
+    }
+}
+
+
+
+/**
+ * Terminal outcome returned by `StreamSession.finish`. Never log `emitted_text` or `report_json`.
+ */
+data class StreamFinalResult (
+    /**
+     * Final flushed prefix/tail text (empty if held or already finished).
+     */
+    var `emittedText`: kotlin.String
+    , 
+    /**
+     * Whether the session terminated in a held state.
+     */
+    var `held`: kotlin.Boolean
+    , 
+    /**
+     * True if any nonempty text was emitted prior to terminal completion or hold.
+     */
+    var `hadPartialOutput`: kotlin.Boolean
+    , 
+    /**
+     * Complete terminal local report JSON across the full logical stream.
+     */
+    var `reportJson`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamFinalResult: FfiConverterRustBuffer<StreamFinalResult> {
+    override fun read(buf: ByteBuffer): StreamFinalResult {
+        return StreamFinalResult(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StreamFinalResult) = (
+            FfiConverterString.allocationSize(value.`emittedText`) +
+            FfiConverterBoolean.allocationSize(value.`held`) +
+            FfiConverterBoolean.allocationSize(value.`hadPartialOutput`) +
+            FfiConverterString.allocationSize(value.`reportJson`)
+    )
+
+    override fun write(value: StreamFinalResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`emittedText`, buf)
+            FfiConverterBoolean.write(value.`held`, buf)
+            FfiConverterBoolean.write(value.`hadPartialOutput`, buf)
+            FfiConverterString.write(value.`reportJson`, buf)
+    }
+}
+
+
+
+/**
+ * Incremental outcome returned by `StreamSession.push_utf8` or `push_text`.
+ * Never log `text` or `report_json`.
+ */
+data class StreamStepResult (
+    /**
+     * True when the session latched a terminal hold; no further text will emit.
+     */
+    var `held`: kotlin.Boolean
+    , 
+    /**
+     * Newly confirmed safe or inline-redacted text prefix (empty when held).
+     */
+    var `text`: kotlin.String
+    , 
+    /**
+     * Unemitted bytes currently held back inside the session window.
+     */
+    var `withheldUtf8`: kotlin.UInt
+    , 
+    /**
+     * Cumulative original UTF-8 bytes accounted as emitted so far.
+     */
+    var `emittedUtf8`: kotlin.UInt
+    , 
+    /**
+     * Cumulative finalized findings recorded so far.
+     */
+    var `findingsCount`: kotlin.UInt
+    , 
+    /**
+     * True if any earlier step emitted nonempty prefix text before holding.
+     */
+    var `hadPartialOutput`: kotlin.Boolean
+    , 
+    /**
+     * Terminal local report JSON when `held == true`; None while streaming.
+     */
+    var `reportJson`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamStepResult: FfiConverterRustBuffer<StreamStepResult> {
+    override fun read(buf: ByteBuffer): StreamStepResult {
+        return StreamStepResult(
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StreamStepResult) = (
+            FfiConverterBoolean.allocationSize(value.`held`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterUInt.allocationSize(value.`withheldUtf8`) +
+            FfiConverterUInt.allocationSize(value.`emittedUtf8`) +
+            FfiConverterUInt.allocationSize(value.`findingsCount`) +
+            FfiConverterBoolean.allocationSize(value.`hadPartialOutput`) +
+            FfiConverterOptionalString.allocationSize(value.`reportJson`)
+    )
+
+    override fun write(value: StreamStepResult, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`held`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterUInt.write(value.`withheldUtf8`, buf)
+            FfiConverterUInt.write(value.`emittedUtf8`, buf)
+            FfiConverterUInt.write(value.`findingsCount`, buf)
+            FfiConverterBoolean.write(value.`hadPartialOutput`, buf)
+            FfiConverterOptionalString.write(value.`reportJson`, buf)
+    }
+}
+
+
+
+/**
  * A policy decision, combined by precedence: block, needsReview, redact, warn, allow.
  * A decision is not approval to transmit input; callers must handle status and coverage too.
  */
@@ -3883,6 +4844,116 @@ public object FfiConverterTypeAction: FfiConverterRustBuffer<Action> {
     override fun allocationSize(value: Action) = 4UL
 
     override fun write(value: Action, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Closed, content-free failure vocabulary reported by host local LLM adapters.
+ */
+
+enum class AdapterFailureReason {
+    
+    /**
+     * OS or local model runtime is unavailable on this device/OS version.
+     */
+    ADAPTER_UNAVAILABLE,
+    /**
+     * OS/local model triggered its own built-in safety refusal on the input.
+     */
+    ADAPTER_SAFETY_REFUSAL,
+    /**
+     * Host adapter exceeded its execution timeout.
+     */
+    ADAPTER_TIMEOUT,
+    /**
+     * Host adapter observed cancellation before producing a verdict.
+     */
+    ADAPTER_CANCELED,
+    /**
+     * Local LLM runtime is busy and rejected admission.
+     */
+    ADAPTER_BUSY,
+    /**
+     * Device memory ceiling prevented loading or running the local model.
+     */
+    ADAPTER_MEMORY_LIMIT,
+    /**
+     * Adapter privacy profile did not satisfy the policy privacyProfile.
+     */
+    ADAPTER_POLICY_MISMATCH,
+    /**
+     * Unspecified local runtime or parsing failure.
+     */
+    ADAPTER_ERROR;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAdapterFailureReason: FfiConverterRustBuffer<AdapterFailureReason> {
+    override fun read(buf: ByteBuffer) = try {
+        AdapterFailureReason.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AdapterFailureReason) = 4UL
+
+    override fun write(value: AdapterFailureReason, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Declared operational privacy profile of a host local LLM harness adapter.
+ */
+
+enum class AdapterProfile {
+    
+    /**
+     * Strictly local on-device harness with zero SDK/service network requests.
+     */
+    STRICT_LOCAL,
+    /**
+     * OS-managed local runtime (e.g. Android ML Kit GenAI / AICore).
+     */
+    MANAGED_SERVICES;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAdapterProfile: FfiConverterRustBuffer<AdapterProfile> {
+    override fun read(buf: ByteBuffer) = try {
+        AdapterProfile.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AdapterProfile) = 4UL
+
+    override fun write(value: AdapterProfile, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -4424,6 +5495,92 @@ public object FfiConverterTypeStatus: FfiConverterRustBuffer<Status> {
 
 
 /**
+ * Controls how confirmed matches affect streaming output emission.
+ */
+
+enum class StreamEmitMode {
+    
+    /**
+     * Optimistic prefix-finalized redaction; holds on Block/NeedsReview/Incomplete.
+     */
+    REDACT_IN_STREAM,
+    /**
+     * Strict atomic policy release; holds on first confirmed Redact/NeedsReview/Block.
+     */
+    HOLD_ON_MATCH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamEmitMode: FfiConverterRustBuffer<StreamEmitMode> {
+    override fun read(buf: ByteBuffer) = try {
+        StreamEmitMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: StreamEmitMode) = 4UL
+
+    override fun write(value: StreamEmitMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Outcome of submitting or failing a pending Phase-2 semantic escalation.
+ */
+
+enum class SubmitAck {
+    
+    /**
+     * Submission won the race and published the terminal evaluation result.
+     */
+    ACCEPTED,
+    /**
+     * A terminal result already won (timeout, cancel, shutdown, or duplicate submit).
+     */
+    ALREADY_TERMINAL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSubmitAck: FfiConverterRustBuffer<SubmitAck> {
+    override fun read(buf: ByteBuffer) = try {
+        SubmitAck.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SubmitAck) = 4UL
+
+    override fun write(value: SubmitAck, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Policy fallback when a rule cannot complete; required rules cannot record only a warning.
  */
 
@@ -4470,6 +5627,49 @@ public object FfiConverterTypeUnavailable: FfiConverterRustBuffer<Unavailable> {
 
 
 
+/**
+ * Controls streaming admission for unbounded customRegex@v1 rules.
+ */
+
+enum class UnboundedCustomMode {
+    
+    /**
+     * Reject unbounded custom regexes at start_stream with InvalidConfiguration.
+     */
+    REJECT,
+    /**
+     * Admit unbounded custom regexes by holding all output until finish().
+     */
+    BUFFER_UNTIL_FINISH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUnboundedCustomMode: FfiConverterRustBuffer<UnboundedCustomMode> {
+    override fun read(buf: ByteBuffer) = try {
+        UnboundedCustomMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UnboundedCustomMode) = 4UL
+
+    override fun write(value: UnboundedCustomMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -4506,6 +5706,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeEscalationRequest: FfiConverterRustBuffer<EscalationRequest?> {
+    override fun read(buf: ByteBuffer): EscalationRequest? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeEscalationRequest.read(buf)
+    }
+
+    override fun allocationSize(value: EscalationRequest?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeEscalationRequest.allocationSize(value)
+        }
+    }
+
+    override fun write(value: EscalationRequest?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeEscalationRequest.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeLimits: FfiConverterRustBuffer<Limits?> {
     override fun read(buf: ByteBuffer): Limits? {
         if (buf.get().toInt() == 0) {
@@ -4528,6 +5760,38 @@ public object FfiConverterOptionalTypeLimits: FfiConverterRustBuffer<Limits?> {
         } else {
             buf.put(1)
             FfiConverterTypeLimits.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeStreamConfig: FfiConverterRustBuffer<StreamConfig?> {
+    override fun read(buf: ByteBuffer): StreamConfig? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStreamConfig.read(buf)
+    }
+
+    override fun allocationSize(value: StreamConfig?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStreamConfig.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StreamConfig?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStreamConfig.write(value, buf)
         }
     }
 }

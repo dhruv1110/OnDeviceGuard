@@ -186,6 +186,99 @@ class GuardCreated {
   GuardCapabilities capabilities;
 }
 
+enum GuardStreamEmitMode { redactInStream, holdOnMatch }
+
+enum GuardUnboundedCustomMode { reject, bufferUntilFinish }
+
+enum GuardAdapterProfile { strictLocal, managedServices }
+
+enum GuardAdapterFailureReason {
+  adapterUnavailable,
+  adapterSafetyRefusal,
+  adapterTimeout,
+  adapterCanceled,
+  adapterBusy,
+  adapterMemoryLimit,
+  adapterPolicyMismatch,
+  adapterError,
+}
+
+enum GuardSubmitAck { accepted, alreadyTerminal }
+
+class GuardStreamConfig {
+  GuardStreamConfig({
+    required this.emitMode,
+    required this.perPushDeadlineMs,
+    required this.maxSessionBytes,
+    required this.maxHoldbackBytes,
+    required this.maxInvisibleRunBytes,
+    required this.maxGraphemeBytes,
+    required this.unboundedCustomMode,
+  });
+  GuardStreamEmitMode emitMode;
+  int perPushDeadlineMs;
+  int maxSessionBytes;
+  int maxHoldbackBytes;
+  int maxInvisibleRunBytes;
+  int maxGraphemeBytes;
+  GuardUnboundedCustomMode unboundedCustomMode;
+}
+
+class GuardStreamStep {
+  GuardStreamStep({
+    required this.held,
+    required this.text,
+    required this.withheldUtf8,
+    required this.emittedUtf8,
+    required this.findingsCount,
+    required this.hadPartialOutput,
+    this.reportJson,
+  });
+  bool held;
+  String text;
+  int withheldUtf8;
+  int emittedUtf8;
+  int findingsCount;
+  bool hadPartialOutput;
+  String? reportJson;
+}
+
+class GuardStreamFinal {
+  GuardStreamFinal({
+    required this.emittedText,
+    required this.held,
+    required this.hadPartialOutput,
+    required this.reportJson,
+  });
+  String emittedText;
+  bool held;
+  bool hadPartialOutput;
+  String reportJson;
+}
+
+class GuardEscalationRequest {
+  GuardEscalationRequest({
+    required this.schemaVersion,
+    required this.evaluationId,
+    required this.snapshotId,
+    required this.requestNonce,
+    required this.ruleId,
+    required this.inputText,
+    required this.requestedCategories,
+    required this.deadlineRemainingMs,
+    required this.requiredPrivacyProfile,
+  });
+  int schemaVersion;
+  String evaluationId;
+  String snapshotId;
+  String requestNonce;
+  String ruleId;
+  String inputText;
+  List<String> requestedCategories;
+  int deadlineRemainingMs;
+  GuardAdapterProfile requiredPrivacyProfile;
+}
+
 @HostApi()
 abstract class GuardHostApi {
   @async
@@ -220,4 +313,43 @@ abstract class GuardHostApi {
   GuardDiagnostics diagnostics(String engineId);
   @async
   void close(String engineId);
+  @async
+  String startStream(
+    String engineId,
+    String policyId,
+    GuardStreamConfig? config,
+  );
+  @async
+  GuardStreamStep pushStreamUtf8(
+    String engineId,
+    String streamId,
+    Uint8List bytes,
+  );
+  @async
+  GuardStreamFinal finishStream(String engineId, String streamId);
+  @async
+  GuardCancelAck cancelStream(String engineId, String streamId);
+  @async
+  void releaseStream(String engineId, String streamId);
+  @async
+  void setMaxPendingEscalations(String engineId, int maxPending);
+  @async
+  GuardEscalationRequest? awaitEscalation(
+    String engineId,
+    String jobId,
+    GuardAdapterProfile adapterProfile,
+  );
+  @async
+  GuardSubmitAck submitEscalationVerdictJson(
+    String engineId,
+    String jobId,
+    String verdictJson,
+  );
+  @async
+  GuardSubmitAck failEscalation(
+    String engineId,
+    String jobId,
+    String requestNonce,
+    GuardAdapterFailureReason reason,
+  );
 }

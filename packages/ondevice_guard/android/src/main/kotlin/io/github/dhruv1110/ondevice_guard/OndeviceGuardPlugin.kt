@@ -6,6 +6,7 @@ import io.github.dhruv1110.ondeviceguard.GuardEngine
 import io.github.dhruv1110.ondeviceguard.GuardException
 import io.github.dhruv1110.ondeviceguard.Limits
 import io.github.dhruv1110.ondeviceguard.OnDeviceGuardDeveloperNotice
+import io.github.dhruv1110.ondeviceguard.StreamSession
 import io.github.dhruv1110.ondeviceguard.TextSnapshot
 import io.github.dhruv1110.ondeviceguard.ValidatedPolicy
 import kotlinx.coroutines.CancellationException
@@ -44,6 +45,7 @@ private class Session(val engine: GuardEngine) {
     val snapshots = mutableMapOf<String, TextSnapshot>()
     val policies = mutableMapOf<String, ValidatedPolicy>()
     val jobs = mutableMapOf<String, OwnedEvaluation>()
+    val streams = mutableMapOf<String, StreamSession>()
     var closing: CompletableDeferred<Unit>? = null
 }
 
@@ -318,6 +320,11 @@ internal class GuardBridge(
                             if (failure == null) failure = exception else failure!!.addSuppressed(exception)
                         }
                     }
+                    session.mutex.withLock {
+                        session.streams.values.forEach { stream ->
+                            cleanup { stream.cancel() }
+                        }
+                    }
                     var shutdownCompleted = false
                     try {
                         session.engine.shutdown()
@@ -326,6 +333,10 @@ internal class GuardBridge(
                         failure = exception
                     }
                     session.mutex.withLock {
+                        session.streams.values.forEach { stream ->
+                            cleanup { stream.release() }
+                            cleanup { stream.destroy() }
+                        }
                         session.snapshots.values.forEach { snapshot ->
                             cleanup { snapshot.release() }
                             cleanup { snapshot.destroy() }
@@ -336,6 +347,7 @@ internal class GuardBridge(
                                 if (shutdownCompleted) job.disposeAfterShutdown() else job.release()
                             }
                         }
+                        session.streams.clear()
                         session.snapshots.clear()
                         session.policies.clear()
                         session.jobs.clear()
@@ -350,6 +362,109 @@ internal class GuardBridge(
                     sessions.remove(engineId, session)
                 }
             }
+        }
+    }
+
+    override suspend fun startStream(
+        engineId: String,
+        policyId: String,
+        config: GuardStreamConfig?,
+    ): String = safe {
+        access(engineId) { session ->
+            if (session.streams.size >= 8) error("ResourceLimit")
+            val policy = session.policies[policyId] ?: error("InvalidReference")
+            val stream = session.engine.startStream(policy, config?.toNative())
+            val id = stream.id()
+            session.streams[id] = stream
+            id
+        }
+    }
+
+    override suspend fun pushStreamUtf8(
+        engineId: String,
+        streamId: String,
+        bytes: ByteArray,
+    ): GuardStreamStep = safe {
+        access(engineId) { session ->
+            val stream = session.streams[streamId] ?: error("ReleasedReference")
+            stream.pushUtf8(bytes).toFlutter()
+        }
+    }
+
+    override suspend fun finishStream(engineId: String, streamId: String): GuardStreamFinal = safe {
+        access(engineId) { session ->
+            val stream = session.streams[streamId] ?: error("ReleasedReference")
+            stream.finish().toFlutter()
+        }
+    }
+
+    override suspend fun cancelStream(engineId: String, streamId: String): GuardCancelAck = safe {
+        access(engineId) { session ->
+            val stream = session.streams[streamId] ?: error("ReleasedReference")
+            stream.cancel().toFlutter()
+        }
+    }
+
+    override suspend fun releaseStream(engineId: String, streamId: String) {
+        safe {
+            access(engineId) { session ->
+                session.streams.remove(streamId)?.let { stream ->
+                    try {
+                        stream.release()
+                    } finally {
+                        stream.destroy()
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun setMaxPendingEscalations(engineId: String, maxPending: Long) {
+        safe {
+            if (maxPending < 0 || maxPending > UInt.MAX_VALUE.toLong()) {
+                error("InvalidConfiguration")
+            }
+            access(engineId) { session ->
+                session.engine.setMaxPendingEscalations(maxPending.toUInt())
+            }
+        }
+    }
+
+    override suspend fun awaitEscalation(
+        engineId: String,
+        jobId: String,
+        adapterProfile: GuardAdapterProfile,
+    ): GuardEscalationRequest? = safe {
+        val lease = access(engineId) { session ->
+            session.jobs[jobId]?.acquireResult() ?: error("ReleasedReference")
+        }
+        try {
+            lease.awaitEscalation(adapterProfile.toNative())?.toFlutter()
+        } finally {
+            lease.close()
+        }
+    }
+
+    override suspend fun submitEscalationVerdictJson(
+        engineId: String,
+        jobId: String,
+        verdictJson: String,
+    ): GuardSubmitAck = safe {
+        access(engineId) { session ->
+            val job = session.jobs[jobId] ?: error("ReleasedReference")
+            job.handle.submitEscalationVerdictJson(verdictJson).toFlutter()
+        }
+    }
+
+    override suspend fun failEscalation(
+        engineId: String,
+        jobId: String,
+        requestNonce: String,
+        reason: GuardAdapterFailureReason,
+    ): GuardSubmitAck = safe {
+        access(engineId) { session ->
+            val job = session.jobs[jobId] ?: error("ReleasedReference")
+            job.handle.failEscalation(requestNonce, reason.toNative()).toFlutter()
         }
     }
 

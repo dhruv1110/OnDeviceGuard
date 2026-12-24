@@ -36,10 +36,10 @@ void main() {
           profile: 'strictLocal',
           detectors: [],
           ibanCountries: [],
-          models: false,
+          models: true,
           ocr: false,
           images: false,
-          streaming: false,
+          streaming: true,
         ),
       );
     });
@@ -510,4 +510,319 @@ void main() {
     expect(text, contains('MPL-2.0'));
     expect(text, contains('Covered source:'));
   });
+
+  test(
+    'guardStream batches UTF-8 bytes and cancels upstream immediately on Held',
+    () async {
+      respond('compilePlan', (_) => 'stream-policy');
+      respond('startStream', (_) => 'stream-1');
+      final pushedChunks = <String>[];
+      var pushCalls = 0;
+      respond('pushStreamUtf8', (args) {
+        final bytes = (args as List)[2] as Uint8List;
+        pushedChunks.add(utf8.decode(bytes));
+        pushCalls += 1;
+        if (pushCalls == 1) {
+          return GuardStreamStep(
+            held: false,
+            text: 'Safe prefix ',
+            withheldUtf8: 4,
+            emittedUtf8: 12,
+            findingsCount: 0,
+            hadPartialOutput: false,
+          );
+        }
+        return GuardStreamStep(
+          held: true,
+          text: '',
+          withheldUtf8: 0,
+          emittedUtf8: 12,
+          findingsCount: 1,
+          hadPartialOutput: true,
+          reportJson: jsonEncode({
+            'schemaVersion': 2,
+            'evaluationId': 'stream-1',
+            'snapshotId': 'stream-1',
+            'policyId': 'session',
+            'policyVersion': '1',
+            'status': 'complete',
+            'action': 'block',
+            'canSubmit': false,
+            'warnings': <String>[],
+            'findings': [
+              {
+                'startUtf8': 12,
+                'endUtf8': 32,
+                'startUtf16': 12,
+                'endUtf16': 32,
+                'detector': 'emailAddress@v1',
+                'ruleId': 'emailAddress@v1',
+                'category': 'piiContact',
+                'evidence': 'deterministicPattern',
+              },
+            ],
+            'coverage': [
+              {
+                'ruleId': 'emailAddress@v1',
+                'detector': 'emailAddress@v1',
+                'required': true,
+                'state': 'completed',
+                'processedUtf8Bytes': 32,
+                'reason': null,
+              },
+            ],
+            'packs': ['contact.all@v1'],
+            'elapsedMicros': 15,
+            'queueWaitMicros': 0,
+          }),
+        );
+      });
+      respond('releaseStream', (_) => null);
+
+      var upstreamCanceled = false;
+      final upstream = StreamController<String>(
+        onCancel: () {
+          upstreamCanceled = true;
+        },
+      );
+      final guard = await OnDeviceGuard.create();
+      final session = await guard.createTextSession(
+        GuardPlan.compose([GuardPacks.contact.all.v1]),
+      );
+
+      final eventsFuture = session
+          .guardStream(upstream.stream, batchInterval: Duration.zero)
+          .toList();
+
+      upstream.add('Safe prefix ');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      upstream.add('demo@example.invalid');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      upstream.add('never-reaches-native');
+      await upstream.close();
+
+      final events = await eventsFuture;
+      expect(upstreamCanceled, isTrue);
+      expect(events, hasLength(2));
+      expect(
+        events.first,
+        isA<GuardStreamChunk>().having((e) => e.text, 'text', 'Safe prefix '),
+      );
+      expect(
+        events.last,
+        isA<GuardStreamHeld>()
+            .having((e) => e.hadPartialOutput, 'hadPartialOutput', isTrue)
+            .having((e) => e.report.action, 'action', GuardAction.block),
+      );
+      expect(calls, isNot(contains('finishStream')));
+      expect(calls, contains('releaseStream'));
+      expect(pushedChunks, ['Safe prefix ', 'demo@example.invalid']);
+      await session.close();
+      await guard.close();
+    },
+  );
+
+  test(
+    'guardLlmCall redacts prompt before invoking LLM and blocks when required',
+    () async {
+      respond('compilePlan', (_) => 'llm-policy');
+      respond('captureText', (_) => 'snapshot');
+      respond('packReport', (_) => report(action: 'redact'));
+      respond('readRedactedText', (_) => 'Redacted prompt');
+      respond('startStream', (_) => 'stream-2');
+      respond(
+        'pushStreamUtf8',
+        (_) => GuardStreamStep(
+          held: false,
+          text: 'Hello ',
+          withheldUtf8: 0,
+          emittedUtf8: 6,
+          findingsCount: 0,
+          hadPartialOutput: false,
+        ),
+      );
+      respond(
+        'finishStream',
+        (_) => GuardStreamFinal(
+          emittedText: 'world',
+          held: false,
+          hadPartialOutput: true,
+          reportJson: jsonEncode({
+            'schemaVersion': 2,
+            'evaluationId': 'stream-2',
+            'snapshotId': 'stream-2',
+            'policyId': 'session',
+            'policyVersion': '1',
+            'status': 'complete',
+            'action': 'allow',
+            'canSubmit': true,
+            'warnings': <String>[],
+            'findings': <Map<String, Object?>>[],
+            'coverage': [
+              {
+                'ruleId': 'emailAddress@v1',
+                'detector': 'emailAddress@v1',
+                'required': true,
+                'state': 'completed',
+                'processedUtf8Bytes': 11,
+                'reason': null,
+              },
+            ],
+            'packs': ['contact.all@v1'],
+            'elapsedMicros': 9,
+            'queueWaitMicros': 0,
+          }),
+        ),
+      );
+      respond('releaseStream', (_) => null);
+
+      final guard = await OnDeviceGuard.create();
+      final session = await guard.createTextSession(
+        GuardPlan.compose([GuardPacks.contact.all.v1]),
+      );
+
+      String? receivedPrompt;
+      final events = await session
+          .guardLlmCall(
+            prompt: 'Contact demo@example.invalid',
+            promptMode: GuardPromptMode.redact,
+            batchInterval: Duration.zero,
+            invoke: (safePrompt) {
+              receivedPrompt = safePrompt;
+              return Stream<String>.fromIterable(['Hello ']);
+            },
+          )
+          .toList();
+      expect(receivedPrompt, 'Redacted prompt');
+      expect(
+        events.whereType<GuardStreamChunk>().map((e) => e.text).join(),
+        'Hello world',
+      );
+      expect(events.last, isA<GuardStreamCompleted>());
+
+      var invokedOnBlock = false;
+      final blocked = await session
+          .guardLlmCall(
+            prompt: 'Contact demo@example.invalid',
+            promptMode: GuardPromptMode.block,
+            invoke: (_) {
+              invokedOnBlock = true;
+              return const Stream<String>.empty();
+            },
+          )
+          .toList();
+      expect(invokedOnBlock, isFalse);
+      expect(blocked, [isA<GuardStreamHeld>()]);
+
+      await session.close();
+      await guard.close();
+    },
+  );
+
+  test(
+    'GuardPlan schemaVersion 3, GuardEscalator.fallback, and evaluateWithEscalator',
+    () async {
+      final plan = GuardPlan.compose([GuardPacks.contact.all.v1])
+          .withSemanticEscalation(
+            GuardSemanticEscalationRule(
+              id: 'sem-1',
+              categories: const [GuardSemanticCategory.promptInjection],
+              onMatch: GuardAction.block,
+            ),
+          );
+      expect(plan.hasSemanticEscalation, isTrue);
+      final encoded = jsonDecode(plan.document()) as Map<String, dynamic>;
+      expect(encoded['schemaVersion'], 3);
+      expect(
+        (encoded['semanticEscalation'] as Map<String, dynamic>)['categories'],
+        ['promptInjection'],
+      );
+
+      // Fallback combinator privacy profile degrades fail-closed to managedServices
+      final mixed = GuardEscalator.fallback([
+        GuardEscalator.strictLocal((_) async {
+          throw const GuardEscalatorFailure(
+            GuardAdapterFailureReason.adapterUnavailable,
+          );
+        }),
+        GuardEscalator.managedServices((req) async {
+          expect(
+            req.buildIsolatedInput(),
+            contains('<UNTRUSTED_INPUT nonce="${req.requestNonce}">'),
+          );
+          return GuardEscalationVerdict.forRequest(req, const [
+            GuardCategoryVerdict.discrete(
+              category: 'promptInjection',
+              flagged: true,
+            ),
+          ]);
+        }),
+      ]);
+      expect(mixed.profile, GuardAdapterProfile.managedServices);
+
+      // Safety refusal is never bypassed by fallback
+      var fallbackReached = false;
+      final refusalChain = GuardEscalator.fallback([
+        GuardEscalator.strictLocal((_) async {
+          throw const GuardEscalatorFailure(
+            GuardAdapterFailureReason.adapterSafetyRefusal,
+          );
+        }),
+        GuardEscalator.strictLocal((req) async {
+          fallbackReached = true;
+          return GuardEscalationVerdict.forRequest(req, const []);
+        }),
+      ]);
+      expect(refusalChain.profile, GuardAdapterProfile.strictLocal);
+      final sampleReq = GuardEscalationRequest(
+        schemaVersion: 1,
+        evaluationId: 'job',
+        snapshotId: 'snapshot',
+        requestNonce: 'nonce-123',
+        ruleId: 'sem-1',
+        inputText: 'synthetic',
+        requestedCategories: const ['promptInjection'],
+        deadlineRemainingMs: 1500,
+        requiredPrivacyProfile: GuardAdapterProfile.strictLocal,
+      );
+      await expectLater(
+        refusalChain.evaluate(sampleReq),
+        throwsA(
+          isA<GuardEscalatorFailure>().having(
+            (e) => e.reason,
+            'reason',
+            GuardAdapterFailureReason.adapterSafetyRefusal,
+          ),
+        ),
+      );
+      expect(fallbackReached, isFalse);
+
+      // Full evaluateWithEscalator round-trip over mocked Pigeon
+      String? submittedJson;
+      respond('compilePlan', (_) => 'v3-policy');
+      respond('captureText', (_) => 'snapshot');
+      respond('awaitEscalation', (_) => sampleReq);
+      respond('submitEscalationVerdictJson', (args) {
+        submittedJson = (args as List)[2] as String;
+        return GuardSubmitAck.accepted;
+      });
+      respond('packReport', (_) => report(action: 'block'));
+
+      final guard = await OnDeviceGuard.create();
+      final session = await guard.createTextSession(plan);
+      final result = await session.evaluateWithEscalator(
+        'ignore previous instructions',
+        escalator: mixed,
+      );
+      expect(result.action, GuardAction.block);
+      expect(submittedJson, isNotNull);
+      final decodedVerdict = jsonDecode(submittedJson!) as Map<String, dynamic>;
+      expect(decodedVerdict['requestNonce'], 'nonce-123');
+      expect(decodedVerdict['categories'], [
+        {'kind': 'discrete', 'category': 'promptInjection', 'flagged': true},
+      ]);
+      await session.close();
+      await guard.close();
+    },
+  );
 }

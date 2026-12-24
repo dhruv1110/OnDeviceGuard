@@ -116,6 +116,25 @@ enum GuardCoverageState { completed, skipped, limitExceeded, failed, canceled }
 
 enum GuardCancelAck { requested, alreadyTerminal }
 
+enum GuardStreamEmitMode { redactInStream, holdOnMatch }
+
+enum GuardUnboundedCustomMode { reject, bufferUntilFinish }
+
+enum GuardAdapterProfile { strictLocal, managedServices }
+
+enum GuardAdapterFailureReason {
+  adapterUnavailable,
+  adapterSafetyRefusal,
+  adapterTimeout,
+  adapterCanceled,
+  adapterBusy,
+  adapterMemoryLimit,
+  adapterPolicyMismatch,
+  adapterError,
+}
+
+enum GuardSubmitAck { accepted, alreadyTerminal }
+
 class GuardLimits {
   GuardLimits({
     required this.maxInputBytes,
@@ -822,6 +841,323 @@ class GuardCreated {
   }
 }
 
+class GuardStreamConfig {
+  GuardStreamConfig({
+    required this.emitMode,
+    required this.perPushDeadlineMs,
+    required this.maxSessionBytes,
+    required this.maxHoldbackBytes,
+    required this.maxInvisibleRunBytes,
+    required this.maxGraphemeBytes,
+    required this.unboundedCustomMode,
+  });
+
+  GuardStreamEmitMode emitMode;
+
+  int perPushDeadlineMs;
+
+  int maxSessionBytes;
+
+  int maxHoldbackBytes;
+
+  int maxInvisibleRunBytes;
+
+  int maxGraphemeBytes;
+
+  GuardUnboundedCustomMode unboundedCustomMode;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      emitMode,
+      perPushDeadlineMs,
+      maxSessionBytes,
+      maxHoldbackBytes,
+      maxInvisibleRunBytes,
+      maxGraphemeBytes,
+      unboundedCustomMode,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static GuardStreamConfig decode(Object result) {
+    result as List<Object?>;
+    return GuardStreamConfig(
+      emitMode: result[0]! as GuardStreamEmitMode,
+      perPushDeadlineMs: result[1]! as int,
+      maxSessionBytes: result[2]! as int,
+      maxHoldbackBytes: result[3]! as int,
+      maxInvisibleRunBytes: result[4]! as int,
+      maxGraphemeBytes: result[5]! as int,
+      unboundedCustomMode: result[6]! as GuardUnboundedCustomMode,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! GuardStreamConfig || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(emitMode, other.emitMode) &&
+        _deepEquals(perPushDeadlineMs, other.perPushDeadlineMs) &&
+        _deepEquals(maxSessionBytes, other.maxSessionBytes) &&
+        _deepEquals(maxHoldbackBytes, other.maxHoldbackBytes) &&
+        _deepEquals(maxInvisibleRunBytes, other.maxInvisibleRunBytes) &&
+        _deepEquals(maxGraphemeBytes, other.maxGraphemeBytes) &&
+        _deepEquals(unboundedCustomMode, other.unboundedCustomMode);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'GuardStreamConfig(emitMode: $emitMode, perPushDeadlineMs: $perPushDeadlineMs, maxSessionBytes: $maxSessionBytes, maxHoldbackBytes: $maxHoldbackBytes, maxInvisibleRunBytes: $maxInvisibleRunBytes, maxGraphemeBytes: $maxGraphemeBytes, unboundedCustomMode: $unboundedCustomMode)';
+  }
+}
+
+class GuardStreamStep {
+  GuardStreamStep({
+    required this.held,
+    required this.text,
+    required this.withheldUtf8,
+    required this.emittedUtf8,
+    required this.findingsCount,
+    required this.hadPartialOutput,
+    this.reportJson,
+  });
+
+  bool held;
+
+  String text;
+
+  int withheldUtf8;
+
+  int emittedUtf8;
+
+  int findingsCount;
+
+  bool hadPartialOutput;
+
+  String? reportJson;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      held,
+      text,
+      withheldUtf8,
+      emittedUtf8,
+      findingsCount,
+      hadPartialOutput,
+      reportJson,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static GuardStreamStep decode(Object result) {
+    result as List<Object?>;
+    return GuardStreamStep(
+      held: result[0]! as bool,
+      text: result[1]! as String,
+      withheldUtf8: result[2]! as int,
+      emittedUtf8: result[3]! as int,
+      findingsCount: result[4]! as int,
+      hadPartialOutput: result[5]! as bool,
+      reportJson: result[6] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! GuardStreamStep || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(held, other.held) &&
+        _deepEquals(text, other.text) &&
+        _deepEquals(withheldUtf8, other.withheldUtf8) &&
+        _deepEquals(emittedUtf8, other.emittedUtf8) &&
+        _deepEquals(findingsCount, other.findingsCount) &&
+        _deepEquals(hadPartialOutput, other.hadPartialOutput) &&
+        _deepEquals(reportJson, other.reportJson);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'GuardStreamStep(held: $held, text: $text, withheldUtf8: $withheldUtf8, emittedUtf8: $emittedUtf8, findingsCount: $findingsCount, hadPartialOutput: $hadPartialOutput, reportJson: $reportJson)';
+  }
+}
+
+class GuardStreamFinal {
+  GuardStreamFinal({
+    required this.emittedText,
+    required this.held,
+    required this.hadPartialOutput,
+    required this.reportJson,
+  });
+
+  String emittedText;
+
+  bool held;
+
+  bool hadPartialOutput;
+
+  String reportJson;
+
+  List<Object?> _toList() {
+    return <Object?>[emittedText, held, hadPartialOutput, reportJson];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static GuardStreamFinal decode(Object result) {
+    result as List<Object?>;
+    return GuardStreamFinal(
+      emittedText: result[0]! as String,
+      held: result[1]! as bool,
+      hadPartialOutput: result[2]! as bool,
+      reportJson: result[3]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! GuardStreamFinal || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(emittedText, other.emittedText) &&
+        _deepEquals(held, other.held) &&
+        _deepEquals(hadPartialOutput, other.hadPartialOutput) &&
+        _deepEquals(reportJson, other.reportJson);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'GuardStreamFinal(emittedText: $emittedText, held: $held, hadPartialOutput: $hadPartialOutput, reportJson: $reportJson)';
+  }
+}
+
+class GuardEscalationRequest {
+  GuardEscalationRequest({
+    required this.schemaVersion,
+    required this.evaluationId,
+    required this.snapshotId,
+    required this.requestNonce,
+    required this.ruleId,
+    required this.inputText,
+    required this.requestedCategories,
+    required this.deadlineRemainingMs,
+    required this.requiredPrivacyProfile,
+  });
+
+  int schemaVersion;
+
+  String evaluationId;
+
+  String snapshotId;
+
+  String requestNonce;
+
+  String ruleId;
+
+  String inputText;
+
+  List<String> requestedCategories;
+
+  int deadlineRemainingMs;
+
+  GuardAdapterProfile requiredPrivacyProfile;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      schemaVersion,
+      evaluationId,
+      snapshotId,
+      requestNonce,
+      ruleId,
+      inputText,
+      requestedCategories,
+      deadlineRemainingMs,
+      requiredPrivacyProfile,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static GuardEscalationRequest decode(Object result) {
+    result as List<Object?>;
+    return GuardEscalationRequest(
+      schemaVersion: result[0]! as int,
+      evaluationId: result[1]! as String,
+      snapshotId: result[2]! as String,
+      requestNonce: result[3]! as String,
+      ruleId: result[4]! as String,
+      inputText: result[5]! as String,
+      requestedCategories: (result[6]! as List<Object?>).cast<String>(),
+      deadlineRemainingMs: result[7]! as int,
+      requiredPrivacyProfile: result[8]! as GuardAdapterProfile,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! GuardEscalationRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(schemaVersion, other.schemaVersion) &&
+        _deepEquals(evaluationId, other.evaluationId) &&
+        _deepEquals(snapshotId, other.snapshotId) &&
+        _deepEquals(requestNonce, other.requestNonce) &&
+        _deepEquals(ruleId, other.ruleId) &&
+        _deepEquals(inputText, other.inputText) &&
+        _deepEquals(requestedCategories, other.requestedCategories) &&
+        _deepEquals(deadlineRemainingMs, other.deadlineRemainingMs) &&
+        _deepEquals(requiredPrivacyProfile, other.requiredPrivacyProfile);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'GuardEscalationRequest(schemaVersion: $schemaVersion, evaluationId: $evaluationId, snapshotId: $snapshotId, requestNonce: $requestNonce, ruleId: $ruleId, inputText: $inputText, requestedCategories: $requestedCategories, deadlineRemainingMs: $deadlineRemainingMs, requiredPrivacyProfile: $requiredPrivacyProfile)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -847,32 +1183,59 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is GuardCancelAck) {
       buffer.putUint8(134);
       writeValue(buffer, value.index);
-    } else if (value is GuardLimits) {
+    } else if (value is GuardStreamEmitMode) {
       buffer.putUint8(135);
-      writeValue(buffer, value.encode());
-    } else if (value is GuardRule) {
+      writeValue(buffer, value.index);
+    } else if (value is GuardUnboundedCustomMode) {
       buffer.putUint8(136);
-      writeValue(buffer, value.encode());
-    } else if (value is GuardPolicy) {
+      writeValue(buffer, value.index);
+    } else if (value is GuardAdapterProfile) {
       buffer.putUint8(137);
-      writeValue(buffer, value.encode());
-    } else if (value is GuardFinding) {
+      writeValue(buffer, value.index);
+    } else if (value is GuardAdapterFailureReason) {
       buffer.putUint8(138);
-      writeValue(buffer, value.encode());
-    } else if (value is GuardCoverage) {
+      writeValue(buffer, value.index);
+    } else if (value is GuardSubmitAck) {
       buffer.putUint8(139);
-      writeValue(buffer, value.encode());
-    } else if (value is GuardResult) {
+      writeValue(buffer, value.index);
+    } else if (value is GuardLimits) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is GuardCapabilities) {
+    } else if (value is GuardRule) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    } else if (value is GuardDiagnostics) {
+    } else if (value is GuardPolicy) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    } else if (value is GuardCreated) {
+    } else if (value is GuardFinding) {
       buffer.putUint8(143);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardCoverage) {
+      buffer.putUint8(144);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardResult) {
+      buffer.putUint8(145);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardCapabilities) {
+      buffer.putUint8(146);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardDiagnostics) {
+      buffer.putUint8(147);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardCreated) {
+      buffer.putUint8(148);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardStreamConfig) {
+      buffer.putUint8(149);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardStreamStep) {
+      buffer.putUint8(150);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardStreamFinal) {
+      buffer.putUint8(151);
+      writeValue(buffer, value.encode());
+    } else if (value is GuardEscalationRequest) {
+      buffer.putUint8(152);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -901,23 +1264,46 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : GuardCancelAck.values[value];
       case 135:
-        return GuardLimits.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : GuardStreamEmitMode.values[value];
       case 136:
-        return GuardRule.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : GuardUnboundedCustomMode.values[value];
       case 137:
-        return GuardPolicy.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : GuardAdapterProfile.values[value];
       case 138:
-        return GuardFinding.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : GuardAdapterFailureReason.values[value];
       case 139:
-        return GuardCoverage.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : GuardSubmitAck.values[value];
       case 140:
-        return GuardResult.decode(readValue(buffer)!);
+        return GuardLimits.decode(readValue(buffer)!);
       case 141:
-        return GuardCapabilities.decode(readValue(buffer)!);
+        return GuardRule.decode(readValue(buffer)!);
       case 142:
-        return GuardDiagnostics.decode(readValue(buffer)!);
+        return GuardPolicy.decode(readValue(buffer)!);
       case 143:
+        return GuardFinding.decode(readValue(buffer)!);
+      case 144:
+        return GuardCoverage.decode(readValue(buffer)!);
+      case 145:
+        return GuardResult.decode(readValue(buffer)!);
+      case 146:
+        return GuardCapabilities.decode(readValue(buffer)!);
+      case 147:
+        return GuardDiagnostics.decode(readValue(buffer)!);
+      case 148:
         return GuardCreated.decode(readValue(buffer)!);
+      case 149:
+        return GuardStreamConfig.decode(readValue(buffer)!);
+      case 150:
+        return GuardStreamStep.decode(readValue(buffer)!);
+      case 151:
+        return GuardStreamFinal.decode(readValue(buffer)!);
+      case 152:
+        return GuardEscalationRequest.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1259,5 +1645,207 @@ class GuardHostApi {
       pigeonVar_channelName,
       isNullValid: true,
     );
+  }
+
+  Future<String> startStream(
+    String engineId,
+    String policyId,
+    GuardStreamConfig? config,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.startStream$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, policyId, config],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<GuardStreamStep> pushStreamUtf8(
+    String engineId,
+    String streamId,
+    Uint8List bytes,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.pushStreamUtf8$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, streamId, bytes],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as GuardStreamStep;
+  }
+
+  Future<GuardStreamFinal> finishStream(
+    String engineId,
+    String streamId,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.finishStream$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, streamId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as GuardStreamFinal;
+  }
+
+  Future<GuardCancelAck> cancelStream(String engineId, String streamId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.cancelStream$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, streamId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as GuardCancelAck;
+  }
+
+  Future<void> releaseStream(String engineId, String streamId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.releaseStream$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, streamId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<void> setMaxPendingEscalations(String engineId, int maxPending) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.setMaxPendingEscalations$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, maxPending],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<GuardEscalationRequest?> awaitEscalation(
+    String engineId,
+    String jobId,
+    GuardAdapterProfile adapterProfile,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.awaitEscalation$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, jobId, adapterProfile],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as GuardEscalationRequest?;
+  }
+
+  Future<GuardSubmitAck> submitEscalationVerdictJson(
+    String engineId,
+    String jobId,
+    String verdictJson,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.submitEscalationVerdictJson$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, jobId, verdictJson],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as GuardSubmitAck;
+  }
+
+  Future<GuardSubmitAck> failEscalation(
+    String engineId,
+    String jobId,
+    String requestNonce,
+    GuardAdapterFailureReason reason,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.failEscalation$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, jobId, requestNonce, reason],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as GuardSubmitAck;
   }
 }

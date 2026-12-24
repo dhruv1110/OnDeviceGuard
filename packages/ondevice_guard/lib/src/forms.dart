@@ -518,10 +518,24 @@ class _Entry {
       form._notify();
     }
     if (trigger == GuardTrigger.live && next.composing.isCollapsed) {
-      timer = Timer(
-        field.debounce ?? form._state.scope.config.debounce,
-        () => unawaited(form.check(name)),
-      );
+      var allowLive = true;
+      if (!field.exempt) {
+        try {
+          final resolvedPlan = form._state.scope.config._resolve(
+            field.profile ?? form._state.widget.defaultProfile,
+            field.add,
+          );
+          allowLive = !resolvedPlan.hasSemanticEscalation;
+        } catch (_) {
+          // Defer policy resolution errors to explicit check().
+        }
+      }
+      if (allowLive) {
+        timer = Timer(
+          field.debounce ?? form._state.scope.config.debounce,
+          () => unawaited(form.check(name)),
+        );
+      }
     }
   }
 

@@ -977,10 +977,10 @@ impl GuardEngine {
             profile: "strictLocal".into(),
             detectors: packs::LEGACY.to_vec(),
             iban_countries: IBAN_LENGTHS.iter().map(|(c, _)| c.to_string()).collect(),
-            models: false,
+            models: true,
             ocr: false,
             images: false,
-            streaming: false,
+            streaming: true,
         }
     }
 

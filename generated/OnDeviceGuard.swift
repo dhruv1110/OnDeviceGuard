@@ -630,6 +630,12 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 public protocol EvaluationHandleProtocol: AnyObject, Sendable {
     
     /**
+     * Awaits a Phase-2 semantic escalation request, enforcing `adapter_profile` on pull
+     * before releasing `input_text`. Returns None if no escalation is needed or rejected.
+     */
+    func awaitEscalation(adapterProfile: AdapterProfile) async throws  -> EscalationRequest?
+    
+    /**
      * Correction-first handoff. Does not read or modify the artifact.
      */
     func canSubmit() async throws  -> Bool
@@ -639,6 +645,11 @@ public protocol EvaluationHandleProtocol: AnyObject, Sendable {
      * immediately; worker interruption is cooperative. Repeated calls are safe.
      */
     func cancel()  -> CancelAck
+    
+    /**
+     * Reports a content-free adapter failure for a pending Phase-2 escalation.
+     */
+    func failEscalation(requestNonce: String, reason: AdapterFailureReason) throws  -> SubmitAck
     
     /**
      * Random content-independent reference identifier.
@@ -675,6 +686,11 @@ public protocol EvaluationHandleProtocol: AnyObject, Sendable {
      * Task disposal is not cancellation; explicit release yields ReleasedReference.
      */
     func result() async throws  -> EvaluationResult
+    
+    /**
+     * Validates (max 8 KiB, strict schema) and submits a JSON semantic verdict.
+     */
+    func submitEscalationVerdictJson(json: String) throws  -> SubmitAck
     
 }
 /**
@@ -735,6 +751,26 @@ open class EvaluationHandle: EvaluationHandleProtocol, @unchecked Sendable {
 
     
     /**
+     * Awaits a Phase-2 semantic escalation request, enforcing `adapter_profile` on pull
+     * before releasing `input_text`. Returns None if no escalation is needed or rejected.
+     */
+open func awaitEscalation(adapterProfile: AdapterProfile)async throws  -> EscalationRequest?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_ondevice_guard_fn_method_evaluationhandle_await_escalation(
+                        self.uniffiCloneHandle(),FfiConverterTypeAdapterProfile_lower(adapterProfile)
+                )
+            },
+            pollFunc: ffi_ondevice_guard_rust_future_poll_rust_buffer,
+            completeFunc: ffi_ondevice_guard_rust_future_complete_rust_buffer,
+            freeFunc: ffi_ondevice_guard_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeEscalationRequest.lift,
+            errorHandler: FfiConverterTypeGuardError_lift
+        )
+}
+    
+    /**
      * Correction-first handoff. Does not read or modify the artifact.
      */
 open func canSubmit()async throws  -> Bool  {
@@ -762,6 +798,20 @@ open func cancel() -> CancelAck  {
         uniffiCallStatus in
     uniffi_ondevice_guard_fn_method_evaluationhandle_cancel(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reports a content-free adapter failure for a pending Phase-2 escalation.
+     */
+open func failEscalation(requestNonce: String, reason: AdapterFailureReason)throws  -> SubmitAck  {
+    return try  FfiConverterTypeSubmitAck_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_evaluationhandle_fail_escalation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(requestNonce),
+        FfiConverterTypeAdapterFailureReason_lower(reason),uniffiCallStatus
     )
 })
 }
@@ -864,6 +914,19 @@ open func result()async throws  -> EvaluationResult  {
         )
 }
     
+    /**
+     * Validates (max 8 KiB, strict schema) and submits a JSON semantic verdict.
+     */
+open func submitEscalationVerdictJson(json: String)throws  -> SubmitAck  {
+    return try  FfiConverterTypeSubmitAck_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_evaluationhandle_submit_escalation_verdict_json(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+    
 
     
 }
@@ -961,11 +1024,22 @@ public protocol GuardEngineProtocol: AnyObject, Sendable {
     func packCatalog() throws  -> String
     
     /**
+     * Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+     */
+    func setMaxPendingEscalations(max: UInt32) throws 
+    
+    /**
      * Once polled, closes admission, cancels unfinished work, revokes artifact
      * reads, and awaits worker exit. Idempotent; existing completed metadata is
      * retained until job release. Host-owned copies are outside SDK control.
      */
     func shutdown() async 
+    
+    /**
+     * Starts a bounded streaming evaluation session for a validated policy or compiled plan.
+     * Passing `None` uses `StreamConfig::default_for_plan` (72 KiB holdback if PrivateKey is active).
+     */
+    func startStream(policy: ValidatedPolicy, config: StreamConfig?) throws  -> StreamSession
     
     /**
      * Admits a job before completion; deadline includes queue wait. Snapshots
@@ -1152,6 +1226,18 @@ open func packCatalog()throws  -> String  {
 }
     
     /**
+     * Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+     */
+open func setMaxPendingEscalations(max: UInt32)throws   {try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_set_max_pending_escalations(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(max),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Once polled, closes admission, cancels unfinished work, revokes artifact
      * reads, and awaits worker exit. Idempotent; existing completed metadata is
      * retained until job release. Host-owned copies are outside SDK control.
@@ -1171,6 +1257,21 @@ open func shutdown()async   {
             errorHandler: nil
             
         )
+}
+    
+    /**
+     * Starts a bounded streaming evaluation session for a validated policy or compiled plan.
+     * Passing `None` uses `StreamConfig::default_for_plan` (72 KiB holdback if PrivateKey is active).
+     */
+open func startStream(policy: ValidatedPolicy, config: StreamConfig?)throws  -> StreamSession  {
+    return try  FfiConverterTypeStreamSession_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_start_stream(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeValidatedPolicy_lower(policy),
+        FfiConverterOptionTypeStreamConfig.lower(config),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -1248,6 +1349,240 @@ public func FfiConverterTypeGuardEngine_lift(_ handle: UInt64) throws -> GuardEn
 #endif
 @Sendable public func FfiConverterTypeGuardEngine_lower(_ value: GuardEngine) -> UInt64 {
     return FfiConverterTypeGuardEngine.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Bounded Rust-owned streaming evaluation session with dynamic prefix-automaton holdback.
+ */
+public protocol StreamSessionProtocol: AnyObject, Sendable {
+    
+    /**
+     * Competes with terminal completion, latching a canceled hold and zeroizing buffers.
+     */
+    func cancel()  -> CancelAck
+    
+    /**
+     * Configured emission trust model.
+     */
+    func emitMode()  -> StreamEmitMode
+    
+    /**
+     * Finalizes the stream, flushing any remaining held tail and returning terminal metadata.
+     */
+    func finish() throws  -> StreamFinalResult
+    
+    /**
+     * Random content-independent reference identifier.
+     */
+    func id()  -> String
+    
+    /**
+     * Pushes a valid UTF-8 text chunk.
+     */
+    func pushText(chunk: String) throws  -> StreamStepResult
+    
+    /**
+     * Pushes arbitrary UTF-8 bytes, buffering 1–3 incomplete trailing UTF-8 sequence bytes
+     * across BPE token boundaries.
+     */
+    func pushUtf8(bytes: Data) throws  -> StreamStepResult
+    
+    /**
+     * Idempotently invalidates future operations and zeroizes retained buffers.
+     */
+    func release() 
+    
+}
+/**
+ * Bounded Rust-owned streaming evaluation session with dynamic prefix-automaton holdback.
+ */
+open class StreamSession: StreamSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_ondevice_guard_fn_clone_streamsession(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_ondevice_guard_fn_free_streamsession(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Competes with terminal completion, latching a canceled hold and zeroizing buffers.
+     */
+open func cancel() -> CancelAck  {
+    return try!  FfiConverterTypeCancelAck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Configured emission trust model.
+     */
+open func emitMode() -> StreamEmitMode  {
+    return try!  FfiConverterTypeStreamEmitMode_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_emit_mode(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Finalizes the stream, flushing any remaining held tail and returning terminal metadata.
+     */
+open func finish()throws  -> StreamFinalResult  {
+    return try  FfiConverterTypeStreamFinalResult_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_finish(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Random content-independent reference identifier.
+     */
+open func id() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pushes a valid UTF-8 text chunk.
+     */
+open func pushText(chunk: String)throws  -> StreamStepResult  {
+    return try  FfiConverterTypeStreamStepResult_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_push_text(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chunk),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pushes arbitrary UTF-8 bytes, buffering 1–3 incomplete trailing UTF-8 sequence bytes
+     * across BPE token boundaries.
+     */
+open func pushUtf8(bytes: Data)throws  -> StreamStepResult  {
+    return try  FfiConverterTypeStreamStepResult_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_push_utf8(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Idempotently invalidates future operations and zeroizes retained buffers.
+     */
+open func release()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_streamsession_release(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = StreamSession
+
+    public static func lift(_ handle: UInt64) throws -> StreamSession {
+        return StreamSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: StreamSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: StreamSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamSession_lift(_ handle: UInt64) throws -> StreamSession {
+    return try FfiConverterTypeStreamSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStreamSession_lower(_ value: StreamSession) -> UInt64 {
+    return FfiConverterTypeStreamSession.lower(value)
 }
 
 
@@ -1558,7 +1893,7 @@ public struct Capabilities: Equatable, Hashable {
      */
     public var ibanCountries: [String]
     /**
-     * Whether model-based detection is implemented (false).
+     * Whether local LLM semantic escalation is implemented (true).
      */
     public var models: Bool
     /**
@@ -1570,7 +1905,7 @@ public struct Capabilities: Equatable, Hashable {
      */
     public var images: Bool
     /**
-     * Whether streaming inputs are implemented (false).
+     * Whether streaming holdback evaluation is implemented (true).
      */
     public var streaming: Bool
 
@@ -1593,7 +1928,7 @@ public struct Capabilities: Equatable, Hashable {
          * Declared IBAN country subset.
          */ibanCountries: [String], 
         /**
-         * Whether model-based detection is implemented (false).
+         * Whether local LLM semantic escalation is implemented (true).
          */models: Bool, 
         /**
          * Whether OCR is implemented (false).
@@ -1602,7 +1937,7 @@ public struct Capabilities: Equatable, Hashable {
          * Whether image inputs are implemented (false).
          */images: Bool, 
         /**
-         * Whether streaming inputs are implemented (false).
+         * Whether streaming holdback evaluation is implemented (true).
          */streaming: Bool) {
         self.schemaVersion = schemaVersion
         self.coreVersion = coreVersion
@@ -1968,6 +2303,146 @@ public func FfiConverterTypeDiagnostics_lift(_ buf: RustBuffer) throws -> Diagno
 #endif
 @Sendable public func FfiConverterTypeDiagnostics_lower(_ value: Diagnostics) -> RustBuffer {
     return FfiConverterTypeDiagnostics.lower(value)
+}
+
+
+/**
+ * Immutable, nonce-bound escalation request pulled by a host local LLM adapter.
+ * Treat `input_text` as private; never log it.
+ */
+public struct EscalationRequest: Equatable, Hashable {
+    /**
+     * Escalation request schema version, currently 1.
+     */
+    public var schemaVersion: UInt32
+    /**
+     * Content-independent evaluation identifier.
+     */
+    public var evaluationId: String
+    /**
+     * Content-independent snapshot identifier.
+     */
+    public var snapshotId: String
+    /**
+     * Random 128-bit hex nonce binding the verdict to this escalation.
+     */
+    public var requestNonce: String
+    /**
+     * Caller-configured semantic escalation rule identifier.
+     */
+    public var ruleId: String
+    /**
+     * Bounded, optionally Tier-0 pre-redacted input text for local LLM evaluation.
+     */
+    public var inputText: String
+    /**
+     * Closed camelCase list of semantic categories the verdict must judge.
+     */
+    public var requestedCategories: [String]
+    /**
+     * Remaining timeout budget in milliseconds when pulled.
+     */
+    public var deadlineRemainingMs: UInt32
+    /**
+     * Privacy profile required by the policy.
+     */
+    public var requiredPrivacyProfile: AdapterProfile
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Escalation request schema version, currently 1.
+         */schemaVersion: UInt32, 
+        /**
+         * Content-independent evaluation identifier.
+         */evaluationId: String, 
+        /**
+         * Content-independent snapshot identifier.
+         */snapshotId: String, 
+        /**
+         * Random 128-bit hex nonce binding the verdict to this escalation.
+         */requestNonce: String, 
+        /**
+         * Caller-configured semantic escalation rule identifier.
+         */ruleId: String, 
+        /**
+         * Bounded, optionally Tier-0 pre-redacted input text for local LLM evaluation.
+         */inputText: String, 
+        /**
+         * Closed camelCase list of semantic categories the verdict must judge.
+         */requestedCategories: [String], 
+        /**
+         * Remaining timeout budget in milliseconds when pulled.
+         */deadlineRemainingMs: UInt32, 
+        /**
+         * Privacy profile required by the policy.
+         */requiredPrivacyProfile: AdapterProfile) {
+        self.schemaVersion = schemaVersion
+        self.evaluationId = evaluationId
+        self.snapshotId = snapshotId
+        self.requestNonce = requestNonce
+        self.ruleId = ruleId
+        self.inputText = inputText
+        self.requestedCategories = requestedCategories
+        self.deadlineRemainingMs = deadlineRemainingMs
+        self.requiredPrivacyProfile = requiredPrivacyProfile
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EscalationRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEscalationRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EscalationRequest {
+        return
+            try EscalationRequest(
+                schemaVersion: FfiConverterUInt32.read(from: &buf), 
+                evaluationId: FfiConverterString.read(from: &buf), 
+                snapshotId: FfiConverterString.read(from: &buf), 
+                requestNonce: FfiConverterString.read(from: &buf), 
+                ruleId: FfiConverterString.read(from: &buf), 
+                inputText: FfiConverterString.read(from: &buf), 
+                requestedCategories: FfiConverterSequenceString.read(from: &buf), 
+                deadlineRemainingMs: FfiConverterUInt32.read(from: &buf), 
+                requiredPrivacyProfile: FfiConverterTypeAdapterProfile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EscalationRequest, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.schemaVersion, into: &buf)
+        FfiConverterString.write(value.evaluationId, into: &buf)
+        FfiConverterString.write(value.snapshotId, into: &buf)
+        FfiConverterString.write(value.requestNonce, into: &buf)
+        FfiConverterString.write(value.ruleId, into: &buf)
+        FfiConverterString.write(value.inputText, into: &buf)
+        FfiConverterSequenceString.write(value.requestedCategories, into: &buf)
+        FfiConverterUInt32.write(value.deadlineRemainingMs, into: &buf)
+        FfiConverterTypeAdapterProfile.write(value.requiredPrivacyProfile, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEscalationRequest_lift(_ buf: RustBuffer) throws -> EscalationRequest {
+    return try FfiConverterTypeEscalationRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEscalationRequest_lower(_ value: EscalationRequest) -> RustBuffer {
+    return FfiConverterTypeEscalationRequest.lower(value)
 }
 
 
@@ -2653,6 +3128,334 @@ public func FfiConverterTypeRule_lift(_ buf: RustBuffer) throws -> Rule {
 
 
 /**
+ * Configuration for a bounded streaming evaluation session.
+ */
+public struct StreamConfig: Equatable, Hashable {
+    /**
+     * Emission trust model (`RedactInStream` or `HoldOnMatch`).
+     */
+    public var emitMode: StreamEmitMode
+    /**
+     * Per-push cooperative scan deadline in milliseconds (1..=60,000; default 1,000).
+     */
+    public var perPushDeadlineMs: UInt32
+    /**
+     * Maximum total UTF-8 bytes accepted across the stream.
+     */
+    public var maxSessionBytes: UInt32
+    /**
+     * Maximum retained unemitted holdback bytes.
+     */
+    public var maxHoldbackBytes: UInt32
+    /**
+     * Maximum consecutive stripped invisible/bidi bytes in identifier view.
+     */
+    public var maxInvisibleRunBytes: UInt32
+    /**
+     * Maximum UTF-8 bytes in a single extended grapheme cluster.
+     */
+    public var maxGraphemeBytes: UInt32
+    /**
+     * Admission behavior for custom regexes without a bounded match length.
+     */
+    public var unboundedCustomMode: UnboundedCustomMode
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Emission trust model (`RedactInStream` or `HoldOnMatch`).
+         */emitMode: StreamEmitMode, 
+        /**
+         * Per-push cooperative scan deadline in milliseconds (1..=60,000; default 1,000).
+         */perPushDeadlineMs: UInt32, 
+        /**
+         * Maximum total UTF-8 bytes accepted across the stream.
+         */maxSessionBytes: UInt32, 
+        /**
+         * Maximum retained unemitted holdback bytes.
+         */maxHoldbackBytes: UInt32, 
+        /**
+         * Maximum consecutive stripped invisible/bidi bytes in identifier view.
+         */maxInvisibleRunBytes: UInt32, 
+        /**
+         * Maximum UTF-8 bytes in a single extended grapheme cluster.
+         */maxGraphemeBytes: UInt32, 
+        /**
+         * Admission behavior for custom regexes without a bounded match length.
+         */unboundedCustomMode: UnboundedCustomMode) {
+        self.emitMode = emitMode
+        self.perPushDeadlineMs = perPushDeadlineMs
+        self.maxSessionBytes = maxSessionBytes
+        self.maxHoldbackBytes = maxHoldbackBytes
+        self.maxInvisibleRunBytes = maxInvisibleRunBytes
+        self.maxGraphemeBytes = maxGraphemeBytes
+        self.unboundedCustomMode = unboundedCustomMode
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamConfig: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamConfig: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamConfig {
+        return
+            try StreamConfig(
+                emitMode: FfiConverterTypeStreamEmitMode.read(from: &buf), 
+                perPushDeadlineMs: FfiConverterUInt32.read(from: &buf), 
+                maxSessionBytes: FfiConverterUInt32.read(from: &buf), 
+                maxHoldbackBytes: FfiConverterUInt32.read(from: &buf), 
+                maxInvisibleRunBytes: FfiConverterUInt32.read(from: &buf), 
+                maxGraphemeBytes: FfiConverterUInt32.read(from: &buf), 
+                unboundedCustomMode: FfiConverterTypeUnboundedCustomMode.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamConfig, into buf: inout [UInt8]) {
+        FfiConverterTypeStreamEmitMode.write(value.emitMode, into: &buf)
+        FfiConverterUInt32.write(value.perPushDeadlineMs, into: &buf)
+        FfiConverterUInt32.write(value.maxSessionBytes, into: &buf)
+        FfiConverterUInt32.write(value.maxHoldbackBytes, into: &buf)
+        FfiConverterUInt32.write(value.maxInvisibleRunBytes, into: &buf)
+        FfiConverterUInt32.write(value.maxGraphemeBytes, into: &buf)
+        FfiConverterTypeUnboundedCustomMode.write(value.unboundedCustomMode, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamConfig_lift(_ buf: RustBuffer) throws -> StreamConfig {
+    return try FfiConverterTypeStreamConfig.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStreamConfig_lower(_ value: StreamConfig) -> RustBuffer {
+    return FfiConverterTypeStreamConfig.lower(value)
+}
+
+
+/**
+ * Terminal outcome returned by `StreamSession.finish`. Never log `emitted_text` or `report_json`.
+ */
+public struct StreamFinalResult: Equatable, Hashable {
+    /**
+     * Final flushed prefix/tail text (empty if held or already finished).
+     */
+    public var emittedText: String
+    /**
+     * Whether the session terminated in a held state.
+     */
+    public var held: Bool
+    /**
+     * True if any nonempty text was emitted prior to terminal completion or hold.
+     */
+    public var hadPartialOutput: Bool
+    /**
+     * Complete terminal local report JSON across the full logical stream.
+     */
+    public var reportJson: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Final flushed prefix/tail text (empty if held or already finished).
+         */emittedText: String, 
+        /**
+         * Whether the session terminated in a held state.
+         */held: Bool, 
+        /**
+         * True if any nonempty text was emitted prior to terminal completion or hold.
+         */hadPartialOutput: Bool, 
+        /**
+         * Complete terminal local report JSON across the full logical stream.
+         */reportJson: String) {
+        self.emittedText = emittedText
+        self.held = held
+        self.hadPartialOutput = hadPartialOutput
+        self.reportJson = reportJson
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamFinalResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamFinalResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamFinalResult {
+        return
+            try StreamFinalResult(
+                emittedText: FfiConverterString.read(from: &buf), 
+                held: FfiConverterBool.read(from: &buf), 
+                hadPartialOutput: FfiConverterBool.read(from: &buf), 
+                reportJson: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamFinalResult, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.emittedText, into: &buf)
+        FfiConverterBool.write(value.held, into: &buf)
+        FfiConverterBool.write(value.hadPartialOutput, into: &buf)
+        FfiConverterString.write(value.reportJson, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamFinalResult_lift(_ buf: RustBuffer) throws -> StreamFinalResult {
+    return try FfiConverterTypeStreamFinalResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStreamFinalResult_lower(_ value: StreamFinalResult) -> RustBuffer {
+    return FfiConverterTypeStreamFinalResult.lower(value)
+}
+
+
+/**
+ * Incremental outcome returned by `StreamSession.push_utf8` or `push_text`.
+ * Never log `text` or `report_json`.
+ */
+public struct StreamStepResult: Equatable, Hashable {
+    /**
+     * True when the session latched a terminal hold; no further text will emit.
+     */
+    public var held: Bool
+    /**
+     * Newly confirmed safe or inline-redacted text prefix (empty when held).
+     */
+    public var text: String
+    /**
+     * Unemitted bytes currently held back inside the session window.
+     */
+    public var withheldUtf8: UInt32
+    /**
+     * Cumulative original UTF-8 bytes accounted as emitted so far.
+     */
+    public var emittedUtf8: UInt32
+    /**
+     * Cumulative finalized findings recorded so far.
+     */
+    public var findingsCount: UInt32
+    /**
+     * True if any earlier step emitted nonempty prefix text before holding.
+     */
+    public var hadPartialOutput: Bool
+    /**
+     * Terminal local report JSON when `held == true`; None while streaming.
+     */
+    public var reportJson: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * True when the session latched a terminal hold; no further text will emit.
+         */held: Bool, 
+        /**
+         * Newly confirmed safe or inline-redacted text prefix (empty when held).
+         */text: String, 
+        /**
+         * Unemitted bytes currently held back inside the session window.
+         */withheldUtf8: UInt32, 
+        /**
+         * Cumulative original UTF-8 bytes accounted as emitted so far.
+         */emittedUtf8: UInt32, 
+        /**
+         * Cumulative finalized findings recorded so far.
+         */findingsCount: UInt32, 
+        /**
+         * True if any earlier step emitted nonempty prefix text before holding.
+         */hadPartialOutput: Bool, 
+        /**
+         * Terminal local report JSON when `held == true`; None while streaming.
+         */reportJson: String?) {
+        self.held = held
+        self.text = text
+        self.withheldUtf8 = withheldUtf8
+        self.emittedUtf8 = emittedUtf8
+        self.findingsCount = findingsCount
+        self.hadPartialOutput = hadPartialOutput
+        self.reportJson = reportJson
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StreamStepResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamStepResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamStepResult {
+        return
+            try StreamStepResult(
+                held: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                withheldUtf8: FfiConverterUInt32.read(from: &buf), 
+                emittedUtf8: FfiConverterUInt32.read(from: &buf), 
+                findingsCount: FfiConverterUInt32.read(from: &buf), 
+                hadPartialOutput: FfiConverterBool.read(from: &buf), 
+                reportJson: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamStepResult, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.held, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterUInt32.write(value.withheldUtf8, into: &buf)
+        FfiConverterUInt32.write(value.emittedUtf8, into: &buf)
+        FfiConverterUInt32.write(value.findingsCount, into: &buf)
+        FfiConverterBool.write(value.hadPartialOutput, into: &buf)
+        FfiConverterOptionString.write(value.reportJson, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamStepResult_lift(_ buf: RustBuffer) throws -> StreamStepResult {
+    return try FfiConverterTypeStreamStepResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStreamStepResult_lower(_ value: StreamStepResult) -> RustBuffer {
+    return FfiConverterTypeStreamStepResult.lower(value)
+}
+
+
+/**
  * A policy decision, combined by precedence: block, needsReview, redact, warn, allow.
  * A decision is not approval to transmit input; callers must handle status and coverage too.
  */
@@ -2754,6 +3557,216 @@ public func FfiConverterTypeAction_lift(_ buf: RustBuffer) throws -> Action {
 #endif
 @Sendable public func FfiConverterTypeAction_lower(_ value: Action) -> RustBuffer {
     return FfiConverterTypeAction.lower(value)
+}
+
+
+
+/**
+ * Closed, content-free failure vocabulary reported by host local LLM adapters.
+ */
+
+public enum AdapterFailureReason: Equatable, Hashable {
+    
+    /**
+     * OS or local model runtime is unavailable on this device/OS version.
+     */
+    case adapterUnavailable
+    /**
+     * OS/local model triggered its own built-in safety refusal on the input.
+     */
+    case adapterSafetyRefusal
+    /**
+     * Host adapter exceeded its execution timeout.
+     */
+    case adapterTimeout
+    /**
+     * Host adapter observed cancellation before producing a verdict.
+     */
+    case adapterCanceled
+    /**
+     * Local LLM runtime is busy and rejected admission.
+     */
+    case adapterBusy
+    /**
+     * Device memory ceiling prevented loading or running the local model.
+     */
+    case adapterMemoryLimit
+    /**
+     * Adapter privacy profile did not satisfy the policy privacyProfile.
+     */
+    case adapterPolicyMismatch
+    /**
+     * Unspecified local runtime or parsing failure.
+     */
+    case adapterError
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AdapterFailureReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdapterFailureReason: FfiConverterRustBuffer {
+    typealias SwiftType = AdapterFailureReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdapterFailureReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .adapterUnavailable
+        
+        case 2: return .adapterSafetyRefusal
+        
+        case 3: return .adapterTimeout
+        
+        case 4: return .adapterCanceled
+        
+        case 5: return .adapterBusy
+        
+        case 6: return .adapterMemoryLimit
+        
+        case 7: return .adapterPolicyMismatch
+        
+        case 8: return .adapterError
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AdapterFailureReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .adapterUnavailable:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .adapterSafetyRefusal:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .adapterTimeout:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .adapterCanceled:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .adapterBusy:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .adapterMemoryLimit:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .adapterPolicyMismatch:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .adapterError:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdapterFailureReason_lift(_ buf: RustBuffer) throws -> AdapterFailureReason {
+    return try FfiConverterTypeAdapterFailureReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAdapterFailureReason_lower(_ value: AdapterFailureReason) -> RustBuffer {
+    return FfiConverterTypeAdapterFailureReason.lower(value)
+}
+
+
+
+/**
+ * Declared operational privacy profile of a host local LLM harness adapter.
+ */
+
+public enum AdapterProfile: Equatable, Hashable {
+    
+    /**
+     * Strictly local on-device harness with zero SDK/service network requests.
+     */
+    case strictLocal
+    /**
+     * OS-managed local runtime (e.g. Android ML Kit GenAI / AICore).
+     */
+    case managedServices
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AdapterProfile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAdapterProfile: FfiConverterRustBuffer {
+    typealias SwiftType = AdapterProfile
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AdapterProfile {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .strictLocal
+        
+        case 2: return .managedServices
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AdapterProfile, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .strictLocal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .managedServices:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAdapterProfile_lift(_ buf: RustBuffer) throws -> AdapterProfile {
+    return try FfiConverterTypeAdapterProfile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAdapterProfile_lower(_ value: AdapterProfile) -> RustBuffer {
+    return FfiConverterTypeAdapterProfile.lower(value)
 }
 
 
@@ -3370,6 +4383,156 @@ public func FfiConverterTypeStatus_lift(_ buf: RustBuffer) throws -> Status {
 
 
 /**
+ * Controls how confirmed matches affect streaming output emission.
+ */
+
+public enum StreamEmitMode: Equatable, Hashable {
+    
+    /**
+     * Optimistic prefix-finalized redaction; holds on Block/NeedsReview/Incomplete.
+     */
+    case redactInStream
+    /**
+     * Strict atomic policy release; holds on first confirmed Redact/NeedsReview/Block.
+     */
+    case holdOnMatch
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamEmitMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamEmitMode: FfiConverterRustBuffer {
+    typealias SwiftType = StreamEmitMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamEmitMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .redactInStream
+        
+        case 2: return .holdOnMatch
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamEmitMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .redactInStream:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .holdOnMatch:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamEmitMode_lift(_ buf: RustBuffer) throws -> StreamEmitMode {
+    return try FfiConverterTypeStreamEmitMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStreamEmitMode_lower(_ value: StreamEmitMode) -> RustBuffer {
+    return FfiConverterTypeStreamEmitMode.lower(value)
+}
+
+
+
+/**
+ * Outcome of submitting or failing a pending Phase-2 semantic escalation.
+ */
+
+public enum SubmitAck: Equatable, Hashable {
+    
+    /**
+     * Submission won the race and published the terminal evaluation result.
+     */
+    case accepted
+    /**
+     * A terminal result already won (timeout, cancel, shutdown, or duplicate submit).
+     */
+    case alreadyTerminal
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SubmitAck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSubmitAck: FfiConverterRustBuffer {
+    typealias SwiftType = SubmitAck
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SubmitAck {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .accepted
+        
+        case 2: return .alreadyTerminal
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SubmitAck, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .accepted:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .alreadyTerminal:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubmitAck_lift(_ buf: RustBuffer) throws -> SubmitAck {
+    return try FfiConverterTypeSubmitAck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSubmitAck_lower(_ value: SubmitAck) -> RustBuffer {
+    return FfiConverterTypeSubmitAck.lower(value)
+}
+
+
+
+/**
  * Policy fallback when a rule cannot complete; required rules cannot record only a warning.
  */
 
@@ -3453,6 +4616,81 @@ public func FfiConverterTypeUnavailable_lift(_ buf: RustBuffer) throws -> Unavai
 }
 
 
+
+/**
+ * Controls streaming admission for unbounded customRegex@v1 rules.
+ */
+
+public enum UnboundedCustomMode: Equatable, Hashable {
+    
+    /**
+     * Reject unbounded custom regexes at start_stream with InvalidConfiguration.
+     */
+    case reject
+    /**
+     * Admit unbounded custom regexes by holding all output until finish().
+     */
+    case bufferUntilFinish
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UnboundedCustomMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnboundedCustomMode: FfiConverterRustBuffer {
+    typealias SwiftType = UnboundedCustomMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnboundedCustomMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .reject
+        
+        case 2: return .bufferUntilFinish
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UnboundedCustomMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .reject:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .bufferUntilFinish:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnboundedCustomMode_lift(_ buf: RustBuffer) throws -> UnboundedCustomMode {
+    return try FfiConverterTypeUnboundedCustomMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnboundedCustomMode_lower(_ value: UnboundedCustomMode) -> RustBuffer {
+    return FfiConverterTypeUnboundedCustomMode.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -3480,6 +4718,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEscalationRequest: FfiConverterRustBuffer {
+    typealias SwiftType = EscalationRequest?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEscalationRequest.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEscalationRequest.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeLimits: FfiConverterRustBuffer {
     typealias SwiftType = Limits?
 
@@ -3496,6 +4758,30 @@ fileprivate struct FfiConverterOptionTypeLimits: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeLimits.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeStreamConfig: FfiConverterRustBuffer {
+    typealias SwiftType = StreamConfig?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStreamConfig.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStreamConfig.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -3772,10 +5058,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ondevice_guard_checksum_func_take_developer_notice() != 15570) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_await_escalation() != 22777) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ondevice_guard_checksum_method_evaluationhandle_can_submit() != 18929) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_evaluationhandle_cancel() != 7233) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_fail_escalation() != 2752) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_evaluationhandle_id() != 7268) {
@@ -3794,6 +5086,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_evaluationhandle_result() != 43984) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_evaluationhandle_submit_escalation_verdict_json() != 43008) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_capabilities() != 8834) {
@@ -3817,13 +5112,40 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ondevice_guard_checksum_method_guardengine_pack_catalog() != 8686) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_set_max_pending_escalations() != 28551) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ondevice_guard_checksum_method_guardengine_shutdown() != 23380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_start_stream() != 32527) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_start_text() != 9812) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() != 52571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_cancel() != 46369) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_emit_mode() != 34981) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_finish() != 11313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_id() != 11385) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_push_text() != 28887) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_push_utf8() != 45172) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_streamsession_release() != 63046) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_textsnapshot_id() != 12762) {

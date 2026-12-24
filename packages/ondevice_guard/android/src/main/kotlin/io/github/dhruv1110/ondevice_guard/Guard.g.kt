@@ -289,6 +289,77 @@ enum class GuardCancelAck(val raw: Int) {
   }
 }
 
+enum class GuardStreamEmitMode(val raw: Int) {
+  REDACT_IN_STREAM(0),
+  HOLD_ON_MATCH(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): GuardStreamEmitMode? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class GuardUnboundedCustomMode(val raw: Int) {
+  REJECT(0),
+  BUFFER_UNTIL_FINISH(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): GuardUnboundedCustomMode? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class GuardAdapterProfile(val raw: Int) {
+  STRICT_LOCAL(0),
+  MANAGED_SERVICES(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): GuardAdapterProfile? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class GuardAdapterFailureReason(val raw: Int) {
+  ADAPTER_UNAVAILABLE(0),
+  ADAPTER_SAFETY_REFUSAL(1),
+  ADAPTER_TIMEOUT(2),
+  ADAPTER_CANCELED(3),
+  ADAPTER_BUSY(4),
+  ADAPTER_MEMORY_LIMIT(5),
+  ADAPTER_POLICY_MISMATCH(6),
+  ADAPTER_ERROR(7);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): GuardAdapterFailureReason? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+enum class GuardSubmitAck(val raw: Int) {
+  ACCEPTED(0),
+  ALREADY_TERMINAL(1);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): GuardSubmitAck? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class GuardLimits (
   val maxInputBytes: Long,
@@ -825,6 +896,246 @@ data class GuardCreated (
     return "GuardCreated(engineId=$engineId, capabilities=$capabilities)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class GuardStreamConfig (
+  val emitMode: GuardStreamEmitMode,
+  val perPushDeadlineMs: Long,
+  val maxSessionBytes: Long,
+  val maxHoldbackBytes: Long,
+  val maxInvisibleRunBytes: Long,
+  val maxGraphemeBytes: Long,
+  val unboundedCustomMode: GuardUnboundedCustomMode
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): GuardStreamConfig {
+      val emitMode = pigeonVar_list[0] as GuardStreamEmitMode
+      val perPushDeadlineMs = pigeonVar_list[1] as Long
+      val maxSessionBytes = pigeonVar_list[2] as Long
+      val maxHoldbackBytes = pigeonVar_list[3] as Long
+      val maxInvisibleRunBytes = pigeonVar_list[4] as Long
+      val maxGraphemeBytes = pigeonVar_list[5] as Long
+      val unboundedCustomMode = pigeonVar_list[6] as GuardUnboundedCustomMode
+      return GuardStreamConfig(emitMode, perPushDeadlineMs, maxSessionBytes, maxHoldbackBytes, maxInvisibleRunBytes, maxGraphemeBytes, unboundedCustomMode)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      emitMode,
+      perPushDeadlineMs,
+      maxSessionBytes,
+      maxHoldbackBytes,
+      maxInvisibleRunBytes,
+      maxGraphemeBytes,
+      unboundedCustomMode,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as GuardStreamConfig
+    return GuardPigeonUtils.deepEquals(this.emitMode, other.emitMode) && GuardPigeonUtils.deepEquals(this.perPushDeadlineMs, other.perPushDeadlineMs) && GuardPigeonUtils.deepEquals(this.maxSessionBytes, other.maxSessionBytes) && GuardPigeonUtils.deepEquals(this.maxHoldbackBytes, other.maxHoldbackBytes) && GuardPigeonUtils.deepEquals(this.maxInvisibleRunBytes, other.maxInvisibleRunBytes) && GuardPigeonUtils.deepEquals(this.maxGraphemeBytes, other.maxGraphemeBytes) && GuardPigeonUtils.deepEquals(this.unboundedCustomMode, other.unboundedCustomMode)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + GuardPigeonUtils.deepHash(this.emitMode)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.perPushDeadlineMs)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.maxSessionBytes)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.maxHoldbackBytes)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.maxInvisibleRunBytes)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.maxGraphemeBytes)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.unboundedCustomMode)
+    return result
+  }
+  override fun toString(): String {
+    return "GuardStreamConfig(emitMode=$emitMode, perPushDeadlineMs=$perPushDeadlineMs, maxSessionBytes=$maxSessionBytes, maxHoldbackBytes=$maxHoldbackBytes, maxInvisibleRunBytes=$maxInvisibleRunBytes, maxGraphemeBytes=$maxGraphemeBytes, unboundedCustomMode=$unboundedCustomMode)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class GuardStreamStep (
+  val held: Boolean,
+  val text: String,
+  val withheldUtf8: Long,
+  val emittedUtf8: Long,
+  val findingsCount: Long,
+  val hadPartialOutput: Boolean,
+  val reportJson: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): GuardStreamStep {
+      val held = pigeonVar_list[0] as Boolean
+      val text = pigeonVar_list[1] as String
+      val withheldUtf8 = pigeonVar_list[2] as Long
+      val emittedUtf8 = pigeonVar_list[3] as Long
+      val findingsCount = pigeonVar_list[4] as Long
+      val hadPartialOutput = pigeonVar_list[5] as Boolean
+      val reportJson = pigeonVar_list[6] as String?
+      return GuardStreamStep(held, text, withheldUtf8, emittedUtf8, findingsCount, hadPartialOutput, reportJson)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      held,
+      text,
+      withheldUtf8,
+      emittedUtf8,
+      findingsCount,
+      hadPartialOutput,
+      reportJson,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as GuardStreamStep
+    return GuardPigeonUtils.deepEquals(this.held, other.held) && GuardPigeonUtils.deepEquals(this.text, other.text) && GuardPigeonUtils.deepEquals(this.withheldUtf8, other.withheldUtf8) && GuardPigeonUtils.deepEquals(this.emittedUtf8, other.emittedUtf8) && GuardPigeonUtils.deepEquals(this.findingsCount, other.findingsCount) && GuardPigeonUtils.deepEquals(this.hadPartialOutput, other.hadPartialOutput) && GuardPigeonUtils.deepEquals(this.reportJson, other.reportJson)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + GuardPigeonUtils.deepHash(this.held)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.text)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.withheldUtf8)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.emittedUtf8)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.findingsCount)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.hadPartialOutput)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.reportJson)
+    return result
+  }
+  override fun toString(): String {
+    return "GuardStreamStep(held=$held, text=$text, withheldUtf8=$withheldUtf8, emittedUtf8=$emittedUtf8, findingsCount=$findingsCount, hadPartialOutput=$hadPartialOutput, reportJson=$reportJson)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class GuardStreamFinal (
+  val emittedText: String,
+  val held: Boolean,
+  val hadPartialOutput: Boolean,
+  val reportJson: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): GuardStreamFinal {
+      val emittedText = pigeonVar_list[0] as String
+      val held = pigeonVar_list[1] as Boolean
+      val hadPartialOutput = pigeonVar_list[2] as Boolean
+      val reportJson = pigeonVar_list[3] as String
+      return GuardStreamFinal(emittedText, held, hadPartialOutput, reportJson)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      emittedText,
+      held,
+      hadPartialOutput,
+      reportJson,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as GuardStreamFinal
+    return GuardPigeonUtils.deepEquals(this.emittedText, other.emittedText) && GuardPigeonUtils.deepEquals(this.held, other.held) && GuardPigeonUtils.deepEquals(this.hadPartialOutput, other.hadPartialOutput) && GuardPigeonUtils.deepEquals(this.reportJson, other.reportJson)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + GuardPigeonUtils.deepHash(this.emittedText)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.held)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.hadPartialOutput)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.reportJson)
+    return result
+  }
+  override fun toString(): String {
+    return "GuardStreamFinal(emittedText=$emittedText, held=$held, hadPartialOutput=$hadPartialOutput, reportJson=$reportJson)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class GuardEscalationRequest (
+  val schemaVersion: Long,
+  val evaluationId: String,
+  val snapshotId: String,
+  val requestNonce: String,
+  val ruleId: String,
+  val inputText: String,
+  val requestedCategories: List<String>,
+  val deadlineRemainingMs: Long,
+  val requiredPrivacyProfile: GuardAdapterProfile
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): GuardEscalationRequest {
+      val schemaVersion = pigeonVar_list[0] as Long
+      val evaluationId = pigeonVar_list[1] as String
+      val snapshotId = pigeonVar_list[2] as String
+      val requestNonce = pigeonVar_list[3] as String
+      val ruleId = pigeonVar_list[4] as String
+      val inputText = pigeonVar_list[5] as String
+      val requestedCategories = pigeonVar_list[6] as List<String>
+      val deadlineRemainingMs = pigeonVar_list[7] as Long
+      val requiredPrivacyProfile = pigeonVar_list[8] as GuardAdapterProfile
+      return GuardEscalationRequest(schemaVersion, evaluationId, snapshotId, requestNonce, ruleId, inputText, requestedCategories, deadlineRemainingMs, requiredPrivacyProfile)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      schemaVersion,
+      evaluationId,
+      snapshotId,
+      requestNonce,
+      ruleId,
+      inputText,
+      requestedCategories,
+      deadlineRemainingMs,
+      requiredPrivacyProfile,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as GuardEscalationRequest
+    return GuardPigeonUtils.deepEquals(this.schemaVersion, other.schemaVersion) && GuardPigeonUtils.deepEquals(this.evaluationId, other.evaluationId) && GuardPigeonUtils.deepEquals(this.snapshotId, other.snapshotId) && GuardPigeonUtils.deepEquals(this.requestNonce, other.requestNonce) && GuardPigeonUtils.deepEquals(this.ruleId, other.ruleId) && GuardPigeonUtils.deepEquals(this.inputText, other.inputText) && GuardPigeonUtils.deepEquals(this.requestedCategories, other.requestedCategories) && GuardPigeonUtils.deepEquals(this.deadlineRemainingMs, other.deadlineRemainingMs) && GuardPigeonUtils.deepEquals(this.requiredPrivacyProfile, other.requiredPrivacyProfile)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + GuardPigeonUtils.deepHash(this.schemaVersion)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.evaluationId)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.snapshotId)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.requestNonce)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.ruleId)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.inputText)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.requestedCategories)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.deadlineRemainingMs)
+    result = 31 * result + GuardPigeonUtils.deepHash(this.requiredPrivacyProfile)
+    return result
+  }
+  override fun toString(): String {
+    return "GuardEscalationRequest(schemaVersion=$schemaVersion, evaluationId=$evaluationId, snapshotId=$snapshotId, requestNonce=$requestNonce, ruleId=$ruleId, inputText=$inputText, requestedCategories=$requestedCategories, deadlineRemainingMs=$deadlineRemainingMs, requiredPrivacyProfile=$requiredPrivacyProfile)"
+  }
+}
 private open class GuardPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -859,48 +1170,93 @@ private open class GuardPigeonCodec : StandardMessageCodec() {
         }
       }
       135.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          GuardLimits.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          GuardStreamEmitMode.ofRaw(it.toInt())
         }
       }
       136.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          GuardRule.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          GuardUnboundedCustomMode.ofRaw(it.toInt())
         }
       }
       137.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          GuardPolicy.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          GuardAdapterProfile.ofRaw(it.toInt())
         }
       }
       138.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          GuardFinding.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          GuardAdapterFailureReason.ofRaw(it.toInt())
         }
       }
       139.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          GuardCoverage.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          GuardSubmitAck.ofRaw(it.toInt())
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          GuardResult.fromList(it)
+          GuardLimits.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          GuardCapabilities.fromList(it)
+          GuardRule.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          GuardDiagnostics.fromList(it)
+          GuardPolicy.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
+          GuardFinding.fromList(it)
+        }
+      }
+      144.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardCoverage.fromList(it)
+        }
+      }
+      145.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardResult.fromList(it)
+        }
+      }
+      146.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardCapabilities.fromList(it)
+        }
+      }
+      147.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardDiagnostics.fromList(it)
+        }
+      }
+      148.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
           GuardCreated.fromList(it)
+        }
+      }
+      149.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardStreamConfig.fromList(it)
+        }
+      }
+      150.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardStreamStep.fromList(it)
+        }
+      }
+      151.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardStreamFinal.fromList(it)
+        }
+      }
+      152.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          GuardEscalationRequest.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -932,40 +1288,76 @@ private open class GuardPigeonCodec : StandardMessageCodec() {
         stream.write(134)
         writeValue(stream, value.raw.toLong())
       }
-      is GuardLimits -> {
+      is GuardStreamEmitMode -> {
         stream.write(135)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is GuardRule -> {
+      is GuardUnboundedCustomMode -> {
         stream.write(136)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is GuardPolicy -> {
+      is GuardAdapterProfile -> {
         stream.write(137)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is GuardFinding -> {
+      is GuardAdapterFailureReason -> {
         stream.write(138)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is GuardCoverage -> {
+      is GuardSubmitAck -> {
         stream.write(139)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is GuardResult -> {
+      is GuardLimits -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is GuardCapabilities -> {
+      is GuardRule -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is GuardDiagnostics -> {
+      is GuardPolicy -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is GuardCreated -> {
+      is GuardFinding -> {
         stream.write(143)
+        writeValue(stream, value.toList())
+      }
+      is GuardCoverage -> {
+        stream.write(144)
+        writeValue(stream, value.toList())
+      }
+      is GuardResult -> {
+        stream.write(145)
+        writeValue(stream, value.toList())
+      }
+      is GuardCapabilities -> {
+        stream.write(146)
+        writeValue(stream, value.toList())
+      }
+      is GuardDiagnostics -> {
+        stream.write(147)
+        writeValue(stream, value.toList())
+      }
+      is GuardCreated -> {
+        stream.write(148)
+        writeValue(stream, value.toList())
+      }
+      is GuardStreamConfig -> {
+        stream.write(149)
+        writeValue(stream, value.toList())
+      }
+      is GuardStreamStep -> {
+        stream.write(150)
+        writeValue(stream, value.toList())
+      }
+      is GuardStreamFinal -> {
+        stream.write(151)
+        writeValue(stream, value.toList())
+      }
+      is GuardEscalationRequest -> {
+        stream.write(152)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -992,6 +1384,15 @@ interface GuardHostApi {
   suspend fun releaseJob(engineId: String, jobId: String)
   suspend fun diagnostics(engineId: String): GuardDiagnostics
   suspend fun close(engineId: String)
+  suspend fun startStream(engineId: String, policyId: String, config: GuardStreamConfig?): String
+  suspend fun pushStreamUtf8(engineId: String, streamId: String, bytes: ByteArray): GuardStreamStep
+  suspend fun finishStream(engineId: String, streamId: String): GuardStreamFinal
+  suspend fun cancelStream(engineId: String, streamId: String): GuardCancelAck
+  suspend fun releaseStream(engineId: String, streamId: String)
+  suspend fun setMaxPendingEscalations(engineId: String, maxPending: Long)
+  suspend fun awaitEscalation(engineId: String, jobId: String, adapterProfile: GuardAdapterProfile): GuardEscalationRequest?
+  suspend fun submitEscalationVerdictJson(engineId: String, jobId: String, verdictJson: String): GuardSubmitAck
+  suspend fun failEscalation(engineId: String, jobId: String, requestNonce: String, reason: GuardAdapterFailureReason): GuardSubmitAck
 
   companion object {
     /** The codec used by GuardHostApi. */
@@ -1314,6 +1715,194 @@ interface GuardHostApi {
               val wrapped: List<Any?> = try {
                 api.close(engineIdArg)
                 listOf(null)
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.startStream$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val policyIdArg = args[1] as String
+            val configArg = args[2] as GuardStreamConfig?
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.startStream(engineIdArg, policyIdArg, configArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.pushStreamUtf8$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val streamIdArg = args[1] as String
+            val bytesArg = args[2] as ByteArray
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.pushStreamUtf8(engineIdArg, streamIdArg, bytesArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.finishStream$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val streamIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.finishStream(engineIdArg, streamIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.cancelStream$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val streamIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.cancelStream(engineIdArg, streamIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.releaseStream$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val streamIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.releaseStream(engineIdArg, streamIdArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.setMaxPendingEscalations$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val maxPendingArg = args[1] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setMaxPendingEscalations(engineIdArg, maxPendingArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.awaitEscalation$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val jobIdArg = args[1] as String
+            val adapterProfileArg = args[2] as GuardAdapterProfile
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.awaitEscalation(engineIdArg, jobIdArg, adapterProfileArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.submitEscalationVerdictJson$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val jobIdArg = args[1] as String
+            val verdictJsonArg = args[2] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.submitEscalationVerdictJson(engineIdArg, jobIdArg, verdictJsonArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.failEscalation$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val jobIdArg = args[1] as String
+            val requestNonceArg = args[2] as String
+            val reasonArg = args[3] as GuardAdapterFailureReason
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.failEscalation(engineIdArg, jobIdArg, requestNonceArg, reasonArg))
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }
