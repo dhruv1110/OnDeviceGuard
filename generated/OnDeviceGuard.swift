@@ -1014,6 +1014,12 @@ public protocol GuardEngineProtocol: AnyObject, Sendable {
     func diagnostics()  -> Diagnostics
     
     /**
+     * Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+     * Excludes all user text, content hashes, policy/rule labels, paths, URLs, and exceptions.
+     */
+    func exportDiagnosticsBundle() throws  -> String
+    
+    /**
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */
     func maxInputBytes()  -> UInt32
@@ -1196,6 +1202,19 @@ open func diagnostics() -> Diagnostics  {
     return try!  FfiConverterTypeDiagnostics_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_ondevice_guard_fn_method_guardengine_diagnostics(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+     * Excludes all user text, content hashes, policy/rule labels, paths, URLs, and exceptions.
+     */
+open func exportDiagnosticsBundle()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_export_diagnostics_bundle(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -5018,6 +5037,19 @@ public func normalizeAllowlistTerm(term: String)throws  -> String  {
 })
 }
 /**
+ * Normalizes a lexicon term or allowlist entry using the engine's exact lexicon pipeline:
+ * NFKC, invisible stripping, Unicode lowercase, and optional homoglyph/diacritic/leetspeak folding.
+ */
+public func normalizeLexiconTerm(term: String, foldObfuscation: Bool)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_func_normalize_lexicon_term(
+        FfiConverterString.lower(term),
+        FfiConverterBool.lower(foldObfuscation),uniffiCallStatus
+    )
+})
+}
+/**
  * Fixed, content-free developer notice, claimed once across native adapters.
  * The host adapter must pass false outside debug builds. This never prints or
  * opens a link; generated constructor hooks choose the host's logging sink.
@@ -5053,6 +5085,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_func_normalize_allowlist_term() != 20064) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_func_normalize_lexicon_term() != 37025) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_func_take_developer_notice() != 15570) {
@@ -5104,6 +5139,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_diagnostics() != 60859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_export_diagnostics_bundle() != 57514) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() != 7358) {

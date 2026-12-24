@@ -311,6 +311,13 @@ pub fn normalize_allowlist_term(term: String) -> Result<String, GuardError> {
     Ok(core::normalize_allowlist_term(&term)?)
 }
 
+/// Normalizes a lexicon term or allowlist entry using the engine's exact lexicon pipeline:
+/// NFKC, invisible stripping, Unicode lowercase, and optional homoglyph/diacritic/leetspeak folding.
+#[uniffi::export]
+pub fn normalize_lexicon_term(term: String, fold_obfuscation: bool) -> Result<String, GuardError> {
+    Ok(core::normalize_lexicon_term(&term, fold_obfuscation)?)
+}
+
 /// Returns the five required built-in rules with redact-on-match and
 /// needsReview-on-unavailability. Custom regexes are opt-in.
 #[uniffi::export]
@@ -981,6 +988,11 @@ impl GuardEngine {
             retained_snapshots: x.retained_snapshots,
             closing: x.closing,
         }
+    }
+    /// Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+    /// Excludes all user text, content hashes, policy/rule labels, paths, URLs, and exceptions.
+    pub fn export_diagnostics_bundle(&self) -> Result<String, GuardError> {
+        Ok(self.inner.export_diagnostics_bundle_json()?)
     }
 }
 

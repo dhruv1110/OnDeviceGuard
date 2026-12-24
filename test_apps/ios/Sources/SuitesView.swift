@@ -21,10 +21,26 @@ struct SuitesView: View {
             destination: AnyView(LimitsSuiteView())
         ),
         FeatureSuite(
+            id: "streaming",
+            group: "LLM & Moderation (0.2.0)",
+            title: "Streaming Holdback Lab",
+            subtitle: "Live AsyncThrowingStream RedactInStream vs HoldOnMatch",
+            icon: "waveform.path.ecg",
+            destination: AnyView(StreamingSuiteView())
+        ),
+        FeatureSuite(
+            id: "escalation",
+            group: "LLM & Moderation (0.2.0)",
+            title: "Lexicon & Local LLM Escalation",
+            subtitle: "Obfuscated wordlists, Tier-0 short-circuit, GuardEscalator & diagnostics",
+            icon: "brain.head.profile",
+            destination: AnyView(EscalationLexiconSuiteView())
+        ),
+        FeatureSuite(
             id: "catalog",
             group: "Metadata & Compliance",
             title: "Catalog, Plan & Notices",
-            subtitle: "Search 38 detectors + algorithms, describePlan, allowlist & notices",
+            subtitle: "Search 41 detectors + algorithms, describePlan, allowlist & notices",
             icon: "book.closed",
             destination: AnyView(CatalogSuiteView())
         ),

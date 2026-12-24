@@ -632,6 +632,34 @@ final class GuardService {
     return guard.diagnostics();
   }
 
+  /// Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+  Future<Map<String, Object?>> exportDiagnosticsBundle() {
+    final guard = _guard;
+    if (guard == null) {
+      return Future.value(
+        Map<String, Object?>.unmodifiable({
+          'schemaVersion': 1,
+          'coreVersion': 'fake',
+          'profile': 'strictLocal',
+          'capabilities': const {
+            'schemaVersion': 1,
+            'models': true,
+            'ocr': false,
+            'images': false,
+            'streaming': true,
+          },
+          'diagnostics': {
+            'schemaVersion': 2,
+            'completedEvaluations': 0,
+            'totalExecutionMicros': 0,
+            'closing': _closed,
+          },
+        }),
+      );
+    }
+    return guard.exportDiagnosticsBundle();
+  }
+
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {

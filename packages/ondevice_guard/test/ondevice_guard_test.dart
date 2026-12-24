@@ -825,4 +825,66 @@ void main() {
       await guard.close();
     },
   );
+
+  test(
+    'GuardPackRule.termList serialization, toSafeLogMap, and diagnostics bundle',
+    () async {
+      final customPack = GuardPack.define(
+        id: 'com.example.moderation',
+        version: 1,
+        rules: [
+          GuardPackRule.termList(
+            id: 'domain-terms',
+            terms: const ['Project Apollo', 'गोपनीय'],
+            onMatch: GuardAction.block,
+            matchMode: GuardLexiconMatchMode.wholeWord,
+            foldObfuscation: false,
+            allowlist: const ['project apollo'],
+          ),
+        ],
+      );
+      final plan = GuardPlan.compose([
+        GuardPacks.moderation.all.v1,
+        customPack,
+      ]);
+      final doc = jsonDecode(plan.document()) as Map<String, dynamic>;
+      expect(doc['packs'], ['moderation.all@v1', 'com.example.moderation@v1']);
+      final defRule =
+          ((doc['definitions'] as List).first as Map<String, dynamic>)['rules']
+              as List;
+      final termRule = defRule.first as Map<String, dynamic>;
+      expect(termRule['detector'], GuardDetectors.termListV1);
+      expect(termRule['terms'], ['Project Apollo', 'गोपनीय']);
+      expect(termRule['matchMode'], 'wholeWord');
+      expect(termRule['foldObfuscation'], isFalse);
+
+      respond(
+        'exportDiagnosticsBundle',
+        (_) => jsonEncode({
+          'schemaVersion': 1,
+          'coreVersion': 'test',
+          'profile': 'strictLocal',
+          'capabilities': {'streaming': true, 'models': true},
+          'diagnostics': {'completedEvaluations': 2},
+        }),
+      );
+      respond('normalizeLexiconTerm', (_) => 'shit');
+
+      final guard = await OnDeviceGuard.create();
+      final bundle = await guard.exportDiagnosticsBundle();
+      expect(bundle['schemaVersion'], 1);
+      expect(bundle['profile'], 'strictLocal');
+      expect(await OnDeviceGuard.normalizeLexiconTerm('Sh1t!'), 'shit');
+
+      final fakeReport = fakeMatchReport();
+      final safeMap = fakeReport.toSafeLogMap();
+      expect(safeMap['status'], 'complete');
+      expect(safeMap['action'], 'redact');
+      expect(safeMap['findingCount'], 1);
+      expect(safeMap['matchedCategories'], ['piiContact']);
+      expect(safeMap.containsKey('findings'), isFalse);
+      expect(safeMap.containsKey('policyId'), isFalse);
+      await guard.close();
+    },
+  );
 }

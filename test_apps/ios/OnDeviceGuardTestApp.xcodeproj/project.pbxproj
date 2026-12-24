@@ -13,6 +13,8 @@
 		A10000040000000000000001 /* SuitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000001 /* SuitesView.swift */; };
 		A10000050000000000000001 /* LimitsSuiteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000001 /* LimitsSuiteView.swift */; };
 		A10000060000000000000001 /* CatalogSuiteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000001 /* CatalogSuiteView.swift */; };
+		A10000080000000000000001 /* StreamingSuiteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000001 /* StreamingSuiteView.swift */; };
+		A10000090000000000000001 /* EscalationLexiconSuiteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000090000000000000001 /* EscalationLexiconSuiteView.swift */; };
 		A10000070000000000000001 /* OnDeviceGuard in Frameworks */ = {isa = PBXBuildFile; productRef = A60000010000000000000001 /* OnDeviceGuard */; };
 /* End PBXBuildFile section */
 
@@ -23,6 +25,8 @@
 		A20000040000000000000001 /* SuitesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuitesView.swift; sourceTree = "<group>"; };
 		A20000050000000000000001 /* LimitsSuiteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LimitsSuiteView.swift; sourceTree = "<group>"; };
 		A20000060000000000000001 /* CatalogSuiteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogSuiteView.swift; sourceTree = "<group>"; };
+		A20000080000000000000001 /* StreamingSuiteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingSuiteView.swift; sourceTree = "<group>"; };
+		A20000090000000000000001 /* EscalationLexiconSuiteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EscalationLexiconSuiteView.swift; sourceTree = "<group>"; };
 		A20000070000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		A20000990000000000000001 /* OnDeviceGuardTestApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OnDeviceGuardTestApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -57,6 +61,8 @@
 				A20000040000000000000001 /* SuitesView.swift */,
 				A20000050000000000000001 /* LimitsSuiteView.swift */,
 				A20000060000000000000001 /* CatalogSuiteView.swift */,
+				A20000080000000000000001 /* StreamingSuiteView.swift */,
+				A20000090000000000000001 /* EscalationLexiconSuiteView.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -141,6 +147,8 @@
 				A10000040000000000000001 /* SuitesView.swift in Sources */,
 				A10000050000000000000001 /* LimitsSuiteView.swift in Sources */,
 				A10000060000000000000001 /* CatalogSuiteView.swift in Sources */,
+				A10000080000000000000001 /* StreamingSuiteView.swift in Sources */,
+				A10000090000000000000001 /* EscalationLexiconSuiteView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

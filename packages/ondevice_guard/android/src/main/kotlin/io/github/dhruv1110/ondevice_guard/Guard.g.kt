@@ -1393,6 +1393,8 @@ interface GuardHostApi {
   suspend fun awaitEscalation(engineId: String, jobId: String, adapterProfile: GuardAdapterProfile): GuardEscalationRequest?
   suspend fun submitEscalationVerdictJson(engineId: String, jobId: String, verdictJson: String): GuardSubmitAck
   suspend fun failEscalation(engineId: String, jobId: String, requestNonce: String, reason: GuardAdapterFailureReason): GuardSubmitAck
+  suspend fun exportDiagnosticsBundle(engineId: String): String
+  suspend fun normalizeLexiconTerm(term: String, foldObfuscation: Boolean): String
 
   companion object {
     /** The codec used by GuardHostApi. */
@@ -1903,6 +1905,45 @@ interface GuardHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.failEscalation(engineIdArg, jobIdArg, requestNonceArg, reasonArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.exportDiagnosticsBundle$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.exportDiagnosticsBundle(engineIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.normalizeLexiconTerm$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val termArg = args[0] as String
+            val foldObfuscationArg = args[1] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.normalizeLexiconTerm(termArg, foldObfuscationArg))
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }

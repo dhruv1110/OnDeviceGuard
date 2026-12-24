@@ -351,6 +351,33 @@
       "view": "original",
       "evidence": "deterministicPattern",
       "label": "LABELED_SECRET"
+    },
+    {
+      "id": "termList@v1",
+      "category": "sensitiveTerm",
+      "coverage": "Caller-provided bounded multilingual word/phrase lexicon with optional obfuscation folding",
+      "algorithm": "lexicon",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "SENSITIVE_TERM"
+    },
+    {
+      "id": "promptInjectionMarkers@v1",
+      "category": "promptInjection",
+      "coverage": "High-precision deterministic prompt-injection and instruction-override phrases with homoglyph/leetspeak folding",
+      "algorithm": "promptInjectionMarkers",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROMPT_INJECTION"
+    },
+    {
+      "id": "profanityEn@v1",
+      "category": "profanity",
+      "coverage": "Opt-in whole-word English profanity and severe abuse starter lexicon with homoglyph/leetspeak folding",
+      "algorithm": "profanityEn",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY"
     }
   ],
   "packs": [
@@ -603,6 +630,28 @@
         "financial.all@v1",
         "contact.all@v1",
         "credentials.all@v1"
+      ]
+    },
+    {
+      "id": "moderation.promptInjection@v1",
+      "detectors": [
+        "promptInjectionMarkers@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityEn@v1",
+      "detectors": [
+        "profanityEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.all@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.promptInjection@v1",
+        "moderation.profanityEn@v1"
       ]
     }
   ]

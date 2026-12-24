@@ -162,6 +162,25 @@ final class OnDeviceGuard {
     return _api.diagnostics(_id);
   });
 
+  /// Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
+  /// Never contains user text, content hashes, policy/rule labels, paths, or exceptions.
+  Future<Map<String, Object?>> exportDiagnosticsBundle() =>
+      _guardCall(() async {
+        _checkOpen();
+        final raw = await _api.exportDiagnosticsBundle(_id);
+        return Map<String, Object?>.unmodifiable(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+      });
+
+  /// Normalizes a lexicon term or allowlist entry using the engine's exact Rust lexicon pipeline.
+  static Future<String> normalizeLexiconTerm(
+    String term, {
+    bool foldObfuscation = true,
+  }) => _guardCall(
+    () => GuardHostApi().normalizeLexiconTerm(term, foldObfuscation),
+  );
+
   /// Starts a bounded streaming evaluation session for a validated policy or compiled plan.
   Future<GuardStreamSession> startStream(
     GuardValidatedPolicy policy, {

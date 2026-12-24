@@ -10,6 +10,7 @@ repository.workspace = true
 readme = "README.md"
 
 [dependencies]
+aho-corasick = "1"
 serde.workspace = true
 serde_json.workspace = true
 regex = "1"

@@ -60,6 +60,12 @@ pub const CREDENTIALS_ALL_V1: &str = "credentials.all@v1";
 pub const CONTEXTUAL_LABELED_SECRETS_V1: &str = "contextual.labeledSecrets@v1";
 /// privacy.extended@v1
 pub const PRIVACY_EXTENDED_V1: &str = "privacy.extended@v1";
+/// moderation.promptInjection@v1
+pub const MODERATION_PROMPT_INJECTION_V1: &str = "moderation.promptInjection@v1";
+/// moderation.profanityEn@v1
+pub const MODERATION_PROFANITY_EN_V1: &str = "moderation.profanityEn@v1";
+/// moderation.all@v1
+pub const MODERATION_ALL_V1: &str = "moderation.all@v1";
 
 /// Official pinned detector IDs.
 pub mod detectors {
@@ -141,4 +147,10 @@ pub mod detectors {
     pub const JWT_V1: &str = "jwt@v1";
     /// labeledSecret@v1
     pub const LABELED_SECRET_V1: &str = "labeledSecret@v1";
+    /// termList@v1
+    pub const TERM_LIST_V1: &str = "termList@v1";
+    /// promptInjectionMarkers@v1
+    pub const PROMPT_INJECTION_MARKERS_V1: &str = "promptInjectionMarkers@v1";
+    /// profanityEn@v1
+    pub const PROFANITY_EN_V1: &str = "profanityEn@v1";
 }

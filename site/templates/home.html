@@ -433,6 +433,7 @@ async fn submit_support(
             <label class="check-pill"><input type="checkbox" name="pack" value="contact.all@v1" checked><span><code>contact.all@v1</code></span></label>
             <label class="check-pill"><input type="checkbox" name="pack" value="identity.india@v1"><span><code>identity.india@v1</code></span></label>
             <label class="check-pill"><input type="checkbox" name="pack" value="contextual.labeledSecrets@v1"><span><code>contextual.labeledSecrets@v1</code></span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="moderation.all@v1"><span><code>moderation.all@v1</code></span></label>
             <label class="check-pill"><input type="checkbox" name="pack" value="baseline.supportedPiiAndSecrets@v1"><span><code>baseline...@v1</code></span></label>
           </div>
         </div>
@@ -519,15 +520,16 @@ async fn submit_support(
         <h3>What OnDeviceGuard Does</h3>
         <ul class="scope-list">
           <li><span class="scope-dot yes" aria-hidden="true">&#10003;</span><span>Runs deterministic checksum &amp; structure checks locally for payment cards, IBANs, regional IDs (US SSN, India PAN/Aadhaar, UK NINO, Canada SIN), email/phone, and 25+ service credential formats.</span></li>
-          <li><span class="scope-dot yes" aria-hidden="true">&#10003;</span><span>Supports caller-defined bounded Rust regex rules with exact allowlists and immutable versioned pack composition.</span></li>
-          <li><span class="scope-dot yes" aria-hidden="true">&#10003;</span><span>Returns exact original UTF-8/UTF-16 spans, per-rule coverage states, and complete-only redacted artifacts.</span></li>
+          <li><span class="scope-dot yes" aria-hidden="true">&#10003;</span><span>Includes bounded multilingual Aho-Corasick lexicons (<code>termList@v1</code>), opt-in moderation packs (<code>moderation.promptInjection@v1</code>, <code>moderation.profanityEn@v1</code>) with homoglyph/leetspeak folding, and bounded custom Rust regex rules.</span></li>
+          <li><span class="scope-dot yes" aria-hidden="true">&#10003;</span><span>Protects live LLM token streams via dynamic prefix-automaton holdback (<code>guardStream</code> / <code>guardLlmCall</code>) and supports fail-closed Phase-2 local LLM escalation (<code>GuardEscalator</code>) with zero bundled model weights.</span></li>
+          <li><span class="scope-dot yes" aria-hidden="true">&#10003;</span><span>Returns exact original UTF-8/UTF-16 spans, per-rule coverage states, complete-only redacted artifacts, and allowlisted content-free diagnostics (<code>exportDiagnosticsBundle</code> / <code>toSafeLogMap</code>).</span></li>
         </ul>
       </div>
 
       <div class="card">
         <h3>Explicitly Out of Scope</h3>
         <ul class="scope-list">
-          <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>Not a general NLP/LLM PII scrubber:</strong> Free-form person names, postal addresses, arbitrary passwords, medical facts, OCR, and images are outside current coverage.</span></li>
+          <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No bundled neural weights, OCR, or images:</strong> Core binaries stay lightweight with zero downloaded weights. Optional semantic checks plug into caller-supplied local LLM harnesses via <code>GuardEscalator</code>.</span></li>
           <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No issuance or liveness checks:</strong> Detects structural/checksum candidates only; never contacts banks or credential providers.</span></li>
           <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No network interception or compliance certification:</strong> Your app calls the SDK before sending/saving. Local checks do not alone establish GDPR, HIPAA, or PCI compliance.</span></li>
         </ul>
@@ -545,9 +547,9 @@ async fn submit_support(
 
     <div class="faq-list reveal">
       <details class="faq-item" open>
-        <summary>Does OnDeviceGuard use an LLM, send telemetry, or require network access?</summary>
+        <summary>Does OnDeviceGuard bundle an LLM, send telemetry, or require network access?</summary>
         <div class="faq-body">
-          No. The Rust engine is 100% deterministic and contains zero networking, persistence, analytics, or model-download code. Checks run entirely on-device with no account or server required.
+          No. The core Rust engine contains zero networking, persistence, analytics, or bundled model weights. Deterministic Tier-0 rules and streaming holdback run 100% locally. When an app needs semantic checks (such as nuanced prompt injection or harassment), it can opt into <code>schemaVersion: 3</code> and attach its own on-device LLM via <code>GuardEscalator</code> (Apple Foundation Models, ML Kit GenAI, LiteRT-LM, or <code>llama.cpp</code>) under Rust's fail-closed timeout and <code>StrictLocal</code> privacy gates.
         </div>
       </details>
 

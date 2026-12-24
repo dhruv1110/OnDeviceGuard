@@ -20,5 +20,7 @@ for task-specific checks and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for so
 - Preserve dependency pins, license/provenance checks, security audits and publication gates.
   Source-only tests do not qualify distribution artifacts; preparation tools never upload.
   Explicit CD uploads belong in `tools/publish_release.py`, with GitHub orchestration in `tools/cd_release.py`.
+- Keep `test_apps/` (Flutter, iOS, Android) and `site/` (plus `README.md` and `docs/`) updated
+  in every feature PR so manual test labs and public documentation never drift from SDK capabilities.
 - Run the smallest relevant contributor lane, then the additional native/producer checks required
   by the changed boundary. Report which checks ran and any qualification that remains unverified.

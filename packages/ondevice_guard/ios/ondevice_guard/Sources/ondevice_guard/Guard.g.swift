@@ -1306,6 +1306,8 @@ protocol GuardHostApi {
   func awaitEscalation(engineId: String, jobId: String, adapterProfile: GuardAdapterProfile) async throws -> GuardEscalationRequest?
   func submitEscalationVerdictJson(engineId: String, jobId: String, verdictJson: String) async throws -> GuardSubmitAck
   func failEscalation(engineId: String, jobId: String, requestNonce: String, reason: GuardAdapterFailureReason) async throws -> GuardSubmitAck
+  func exportDiagnosticsBundle(engineId: String) async throws -> String
+  func normalizeLexiconTerm(term: String, foldObfuscation: Bool) async throws -> String
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -1767,6 +1769,41 @@ class GuardHostApiSetup {
       }
     } else {
       failEscalationChannel.setMessageHandler(nil)
+    }
+    let exportDiagnosticsBundleChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.exportDiagnosticsBundle\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      exportDiagnosticsBundleChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.exportDiagnosticsBundle(engineId: engineIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      exportDiagnosticsBundleChannel.setMessageHandler(nil)
+    }
+    let normalizeLexiconTermChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.normalizeLexiconTerm\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      normalizeLexiconTermChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let termArg = args[0] as! String
+        let foldObfuscationArg = args[1] as! Bool
+        Task { @MainActor in
+          do {
+            let result = try await api.normalizeLexiconTerm(term: termArg, foldObfuscation: foldObfuscationArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      normalizeLexiconTermChannel.setMessageHandler(nil)
     }
   }
 }

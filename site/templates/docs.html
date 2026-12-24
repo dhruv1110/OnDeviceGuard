@@ -15,6 +15,7 @@
       <li><a href="#platform-targets">Platform Targets</a></li>
       <li><a href="#flutter-guide">Flutter Integration</a></li>
       <li><a href="#native-guide">Swift, Kotlin &amp; Rust</a></li>
+      <li><a href="#streaming-and-llm">Streaming, Lexicons &amp; Local LLM</a></li>
       <li><a href="#decisions">Decisions &amp; Artifacts</a></li>
       <li><a href="#normalization">Normalization &amp; Offsets</a></li>
       <li><a href="#budgets">Resource Defaults</a></li>
@@ -160,6 +161,13 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
       <strong>Explicit cancellation:</strong> Dropping a Future, Task, or coroutine does not guarantee cancellation. Call <code>cancel()</code> explicitly and await the terminal result before releasing handles.
     </div>
 
+    <h2 id="streaming-and-llm">Streaming Holdback, Moderation Lexicons &amp; Local LLM Escalation</h2>
+    <ul>
+      <li><strong>Streaming Holdback (<code>guardStream</code> / <code>guardLlmCall</code>):</strong> Wraps token-by-token LLM output through Rust dynamic prefix-automaton holdback. Choose <code>RedactInStream</code> (inline redaction with <code>hadPartialOutput</code> tracking) or <code>HoldOnMatch</code> (immediate hold on first match); upstream token streams are canceled automatically on <code>Held</code>.</li>
+      <li><strong>Tier-0 Moderation &amp; Multilingual Lexicons:</strong> Opt into <code>moderation.promptInjection@v1</code>, <code>moderation.profanityEn@v1</code>, or define custom multilingual word/phrase lists with <code>termList@v1</code> (Aho-Corasick, whole-word or substring boundaries, optional homoglyph/diacritic/leetspeak folding, full streaming holdback). Blocking matches short-circuit before waking any local LLM.</li>
+      <li><strong>Zero-Dependency Local LLM Escalation (<code>schemaVersion: 3</code>):</strong> Attach any on-device model via <code>GuardEscalator</code> (and chain adapters with <code>GuardEscalator.fallback([...])</code>). Rust enforces pull-time <code>StrictLocal</code> vs <code>ManagedServices</code> privacy gating, leak-free <code>preRedactTier0</code> scrubbing, zero silent truncation, nonce-bound 8 KiB verdict validation, and worker-enforced timeouts.</li>
+    </ul>
+
     <h2 id="decisions">Decisions, Precedence &amp; Artifact Gating</h2>
     <p>
       Decision precedence is strictly <code>block &gt; needsReview &gt; redact &gt; warn &gt; allow</code>. A <code>complete</code> status means every required rule finished—not that all possible sensitive information in the world was found.
@@ -201,6 +209,7 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
     <h2 id="normalization">Normalization, Allowlists &amp; Original Offsets</h2>
     <ul>
       <li><strong>Identifier view:</strong> Per-extended-grapheme NFKC, ASCII uppercase, and removal of invisible directional/zero-width characters (<code>U+200B–200F</code>, <code>U+202A–202E</code>, <code>U+2066–2069</code>, <code>U+FEFF</code>). Used for cards, IBANs, and regional IDs.</li>
+      <li><strong>Lexicon view:</strong> Dedicated per-grapheme NFKC, invisible stripping, Unicode lowercase, and optional curated Cyrillic/Greek homoglyph, combining-diacritic, inline <code>*</code>, and leetspeak folding (ignoring purely numeric/symbol tokens). Used exclusively for moderation and <code>termList@v1</code> rules.</li>
       <li><strong>Original view:</strong> Credentials, contacts, and custom Rust regex rules scan exact original text.</li>
       <li><strong>Half-open spans:</strong> Both UTF-8 byte ranges and UTF-16 code-unit ranges are returned, conservatively expanded to original grapheme boundaries for safe UI highlighting.</li>
       <li><strong>Allowlists:</strong> Exact, case-sensitive matches scoped to one rule only; another rule may still block an allowlisted value.</li>
@@ -228,7 +237,7 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
 
     <h2 id="security">Security, Privacy &amp; Qualification</h2>
     <p>
-      Runtime diagnostics are an explicit allowlist (versions, aggregate counts/timings, retained byte/snapshot counts, closing state). Never log raw inputs, findings, policy specs, reports, or platform exception strings. Apple distributions include <code>PrivacyInfo.xcprivacy</code> declaring system timing reason <code>35F9.1</code> for deadline measurement (no tracking or data collection).
+      Runtime diagnostics are an explicit allowlist (<code>diagnostics()</code>, <code>exportDiagnosticsBundle()</code>, and report <code>toSafeLogMap()</code>—versions, aggregate counts/timings, retained byte/snapshot counts, closing state). Never log raw inputs, findings, policy specs, reports, or platform exception strings. Apple distributions include <code>PrivacyInfo.xcprivacy</code> declaring system timing reason <code>35F9.1</code> for deadline measurement (no tracking or data collection).
     </p>
     <p>
       This SDK is in beta (<code>{{SDK_VERSION}}</code>). Hosted CI runs macOS/iOS simulator privacy probes, AddressSanitizer/ThreadSanitizer checks, and 16 KB Android emulator runtime checks; physical-device qualification and production accuracy evaluation for your specific domain remain separate steps. Report security vulnerabilities privately via <a href="https://github.com/dhruv1110/OnDeviceGuard/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Private Vulnerability Reporting</a>.

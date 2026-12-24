@@ -151,6 +151,23 @@ public struct PackReport: Codable, Sendable, Equatable, CustomStringConvertible 
         Set(findings.map(\.category))
     }
 
+    /// Returns a strictly content-free dictionary safe for structured host logging (PRD FR-2).
+    /// Excludes matched text, caller policy/rule labels, and raw findings.
+    public func toSafeLogMap() -> [String: Any] {
+        [
+            "evaluationId": evaluationId,
+            "status": status,
+            "action": action,
+            "canSubmit": canSubmit,
+            "findingCount": findings.count,
+            "warningCount": warnings.count,
+            "matchedCategories": Array(matchedCategories).sorted(),
+            "elapsedMicros": elapsedMicros,
+            "queueWaitMicros": queueWaitMicros,
+            "escalationMicros": escalationMicros,
+        ]
+    }
+
     public var description: String {
         "PackReport(status: \(status), action: \(action), canSubmit: \(canSubmit), findings: \(findings.count))"
     }
@@ -208,7 +225,13 @@ public struct PackCatalog: Codable, Sendable, Equatable {
     public let packs: [PackCatalogEntry]
 }
 
-/// Declaration of a single v2 rule inside a local application pack.
+/// Boundary matching mode for `termList@v1` lexicon rules.
+public enum PackLexiconMatchMode: String, Codable, Sendable, Equatable {
+    case wholeWord
+    case substring
+}
+
+/// Declaration of a single v2/v3 rule inside a local application pack.
 public struct PackRuleSpec: Sendable, Equatable {
     public let id: String
     public let detector: String
@@ -216,6 +239,9 @@ public struct PackRuleSpec: Sendable, Equatable {
     public let onMatch: Action
     public let onUnavailable: Unavailable
     public let pattern: String?
+    public let terms: [String]
+    public let matchMode: PackLexiconMatchMode?
+    public let foldObfuscation: Bool?
     public let allowlist: [String]
 
     public init(
@@ -225,6 +251,9 @@ public struct PackRuleSpec: Sendable, Equatable {
         onMatch: Action = .redact,
         onUnavailable: Unavailable = .needsReview,
         pattern: String? = nil,
+        terms: [String] = [],
+        matchMode: PackLexiconMatchMode? = nil,
+        foldObfuscation: Bool? = nil,
         allowlist: [String] = []
     ) {
         self.id = id
@@ -233,6 +262,9 @@ public struct PackRuleSpec: Sendable, Equatable {
         self.onMatch = onMatch
         self.onUnavailable = onUnavailable
         self.pattern = pattern
+        self.terms = terms
+        self.matchMode = matchMode
+        self.foldObfuscation = foldObfuscation
         self.allowlist = allowlist
     }
 
@@ -255,6 +287,30 @@ public struct PackRuleSpec: Sendable, Equatable {
         )
     }
 
+    /// Declares a bounded multilingual Aho-Corasick lexicon rule (`termList@v1`).
+    public static func termList(
+        id: String,
+        terms: [String],
+        required: Bool = true,
+        onMatch: Action = .redact,
+        onUnavailable: Unavailable = .needsReview,
+        matchMode: PackLexiconMatchMode = .wholeWord,
+        foldObfuscation: Bool = true,
+        allowlist: [String] = []
+    ) -> PackRuleSpec {
+        PackRuleSpec(
+            id: id,
+            detector: GuardDetectors.termListV1,
+            required: required,
+            onMatch: onMatch,
+            onUnavailable: onUnavailable,
+            terms: terms,
+            matchMode: matchMode,
+            foldObfuscation: foldObfuscation,
+            allowlist: allowlist
+        )
+    }
+
     fileprivate func toJsonObject() -> [String: Any] {
         var obj: [String: Any] = [
             "id": id,
@@ -265,6 +321,9 @@ public struct PackRuleSpec: Sendable, Equatable {
             "allowlist": allowlist,
         ]
         if let pattern { obj["pattern"] = pattern }
+        if !terms.isEmpty { obj["terms"] = terms }
+        if let matchMode { obj["matchMode"] = matchMode.rawValue }
+        if let foldObfuscation { obj["foldObfuscation"] = foldObfuscation }
         return obj
     }
 }

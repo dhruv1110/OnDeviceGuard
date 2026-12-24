@@ -47,6 +47,11 @@ abstract final class GuardPacks {
   static const privacy = (
     extended: (v1: GuardPack.ref('privacy.extended@v1'),),
   );
+  static const moderation = (
+    promptInjection: (v1: GuardPack.ref('moderation.promptInjection@v1'),),
+    profanityEn: (v1: GuardPack.ref('moderation.profanityEn@v1'),),
+    all: (v1: GuardPack.ref('moderation.all@v1'),),
+  );
 }
 
 abstract final class GuardDetectors {
@@ -89,4 +94,7 @@ abstract final class GuardDetectors {
   static const authorizationV1 = 'authorization@v1';
   static const jwtV1 = 'jwt@v1';
   static const labeledSecretV1 = 'labeledSecret@v1';
+  static const termListV1 = 'termList@v1';
+  static const promptInjectionMarkersV1 = 'promptInjectionMarkers@v1';
+  static const profanityEnV1 = 'profanityEn@v1';
 }

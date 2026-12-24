@@ -31,6 +31,13 @@ private final class Session {
     }
 }
 
+private func callNativeNormalizeLexiconTerm(
+    _ term: String,
+    _ foldObfuscation: Bool
+) throws -> String {
+    try normalizeLexiconTerm(term: term, foldObfuscation: foldObfuscation)
+}
+
 /// Owns transport references only. The actor serializes admission; Rust owns the worker.
 private actor GuardBridge: GuardHostApi {
     private var sessions: [String: Session] = [:]
@@ -341,6 +348,16 @@ private actor GuardBridge: GuardHostApi {
                 requestNonce: requestNonce,
                 reason: reason.nativeValue
             ).flutterValue
+        }
+    }
+
+    func exportDiagnosticsBundle(engineId: String) async throws -> String {
+        try safe { try session(engineId).engine.exportDiagnosticsBundle() }
+    }
+
+    func normalizeLexiconTerm(term: String, foldObfuscation: Bool) async throws -> String {
+        try safe {
+            try callNativeNormalizeLexiconTerm(term, foldObfuscation)
         }
     }
 

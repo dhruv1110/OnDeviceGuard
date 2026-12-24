@@ -2,12 +2,17 @@
 //! Pack definitions are data. All executable scanners are compiled into the SDK.
 mod compiler;
 pub mod ids;
+mod lexicon;
 mod regional;
 mod scan;
 pub(crate) use compiler::CompiledRule;
 pub use compiler::{ExecutionPlan, Pack, PackPolicy, PackRule, RuleOverride, ValidatedPolicy};
+pub(crate) use lexicon::{CompiledLexicon, PROFANITY_EN_LEXICON, PROMPT_INJECTION_LEXICON};
+pub use lexicon::{
+    LexiconMatchMode, MAX_LEXICON_TERM_BYTES, MAX_LEXICON_TERMS_PER_RULE, MAX_POLICY_LEXICON_BYTES,
+};
 pub(crate) use regional::ADDITIONAL_IBAN;
-pub(crate) use scan::{StreamScanMode, scan, scan_with_mode, trailing_prefix_len};
+pub(crate) use scan::{ScanViews, StreamScanMode, scan, scan_with_mode, trailing_prefix_len};
 
 use crate::{Detector, Error};
 use regex::Regex;
@@ -35,6 +40,7 @@ pub(crate) struct Descriptor {
 pub(crate) enum InputView {
     Original,
     Identifier,
+    Lexicon,
 }
 
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +61,9 @@ pub(crate) enum Algorithm {
     Phone,
     Email,
     Assignment,
+    Lexicon,
+    PromptInjectionMarkers,
+    ProfanityEn,
 }
 
 impl Descriptor {
