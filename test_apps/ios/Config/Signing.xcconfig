@@ -1,0 +1,3 @@
+// Shared optional signing include for OnDeviceGuardTestApp.
+// Create `test_apps/ios_signing.local.xcconfig` from the `.example` template for physical iPhones.
+#include? "../../ios_signing.local.xcconfig"

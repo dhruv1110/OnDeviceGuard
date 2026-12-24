@@ -1,0 +1,264 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* OnDeviceGuardTestApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* OnDeviceGuardTestApp.swift */; };
+		A10000020000000000000001 /* SyntheticSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001 /* SyntheticSamples.swift */; };
+		A10000030000000000000001 /* PlaygroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000001 /* PlaygroundView.swift */; };
+		A10000040000000000000001 /* SuitesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000001 /* SuitesView.swift */; };
+		A10000050000000000000001 /* LimitsSuiteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000001 /* LimitsSuiteView.swift */; };
+		A10000060000000000000001 /* CatalogSuiteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000001 /* CatalogSuiteView.swift */; };
+		A10000070000000000000001 /* OnDeviceGuard in Frameworks */ = {isa = PBXBuildFile; productRef = A60000010000000000000001 /* OnDeviceGuard */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000010000000000000001 /* OnDeviceGuardTestApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceGuardTestApp.swift; sourceTree = "<group>"; };
+		A20000020000000000000001 /* SyntheticSamples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticSamples.swift; sourceTree = "<group>"; };
+		A20000030000000000000001 /* PlaygroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaygroundView.swift; sourceTree = "<group>"; };
+		A20000040000000000000001 /* SuitesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuitesView.swift; sourceTree = "<group>"; };
+		A20000050000000000000001 /* LimitsSuiteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LimitsSuiteView.swift; sourceTree = "<group>"; };
+		A20000060000000000000001 /* CatalogSuiteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogSuiteView.swift; sourceTree = "<group>"; };
+		A20000070000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		A20000990000000000000001 /* OnDeviceGuardTestApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OnDeviceGuardTestApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000070000000000000001 /* OnDeviceGuard in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000040000000000000001 /* Config */,
+				A40000020000000000000001 /* Sources */,
+				A40000030000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000020000000000000001 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A20000010000000000000001 /* OnDeviceGuardTestApp.swift */,
+				A20000020000000000000001 /* SyntheticSamples.swift */,
+				A20000030000000000000001 /* PlaygroundView.swift */,
+				A20000040000000000000001 /* SuitesView.swift */,
+				A20000050000000000000001 /* LimitsSuiteView.swift */,
+				A20000060000000000000001 /* CatalogSuiteView.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A40000030000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000990000000000000001 /* OnDeviceGuardTestApp.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A40000040000000000000001 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A20000070000000000000001 /* Signing.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000010000000000000001 /* OnDeviceGuardTestApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000020000000000000001 /* Build configuration list for PBXNativeTarget "OnDeviceGuardTestApp" */;
+			buildPhases = (
+				A30000020000000000000001 /* Sources */,
+				A30000010000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OnDeviceGuardTestApp;
+			packageProductDependencies = (
+				A60000010000000000000001 /* OnDeviceGuard */,
+			);
+			productName = OnDeviceGuardTestApp;
+			productReference = A20000990000000000000001 /* OnDeviceGuardTestApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A70000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A80000010000000000000001 /* Build configuration list for PBXProject "OnDeviceGuardTestApp" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A40000010000000000000001;
+			packageReferences = (
+				A60000020000000000000001 /* XCLocalSwiftPackageReference "../.." */,
+			);
+			productRefGroup = A40000030000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000010000000000000001 /* OnDeviceGuardTestApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A30000020000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* OnDeviceGuardTestApp.swift in Sources */,
+				A10000020000000000000001 /* SyntheticSamples.swift in Sources */,
+				A10000030000000000000001 /* PlaygroundView.swift in Sources */,
+				A10000040000000000000001 /* SuitesView.swift in Sources */,
+				A10000050000000000000001 /* LimitsSuiteView.swift in Sources */,
+				A10000060000000000000001 /* CatalogSuiteView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A90000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000070000000000000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A90000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000070000000000000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A90000030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "OnDeviceGuard iOS Test";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.dhruv1110.OnDeviceGuardTestApp$(APP_BUNDLE_ID_SUFFIX)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A90000040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "OnDeviceGuard iOS Test";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.dhruv1110.OnDeviceGuardTestApp$(APP_BUNDLE_ID_SUFFIX)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A80000010000000000000001 /* Build configuration list for PBXProject "OnDeviceGuardTestApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000010000000000000001 /* Debug */,
+				A90000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A80000020000000000000001 /* Build configuration list for PBXNativeTarget "OnDeviceGuardTestApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000030000000000000001 /* Debug */,
+				A90000040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A60000020000000000000001 /* XCLocalSwiftPackageReference "../.." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A60000010000000000000001 /* OnDeviceGuard */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A60000020000000000000001 /* XCLocalSwiftPackageReference "../.." */;
+			productName = OnDeviceGuard;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A70000010000000000000001 /* Project object */;
+}

@@ -1,0 +1,4 @@
+# Local iOS signing credentials & local env files (never commit!)
+ios_signing.local.xcconfig
+*.local.xcconfig
+.env.local

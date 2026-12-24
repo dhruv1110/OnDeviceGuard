@@ -1,0 +1,62 @@
+# Manual Test Apps (`test_apps/`)
+
+Internal, decluttered mobile apps for manually verifying **all** OnDeviceGuard SDK features
+against your local repository changes—without bloating the public
+[Flutter example](../packages/ondevice_guard/example/README.md) or altering release
+qualification artifacts.
+
+All three apps share the same **2-tab hybrid layout**:
+1. **Playground** — Instant sandbox with guided synthetic sample chips, a collapsible
+   **Policy** sheet (presets, pack toggles, mandatory rules, exclusions, overrides, custom
+   regex & allowlists), and a structured result dashboard showing **verdict, exact scan time,
+   queue wait, detection method/algorithm, evidence, view, UTF-16/UTF-8 spans, and rule coverage**.
+2. **Suites** — Extensible list of dedicated guided labs (Forms, Service, v1/Limits/Stress,
+   Catalog/Diff/Notices). Adding a future SDK feature (e.g., Streaming Holdback or Local LLM)
+   is a single new screen + one registry entry without changing navigation.
+
+All apps use **strictly synthetic inputs**, transmit nothing over the network, and never
+log user input, matches, policies, or native exceptions.
+
+| App | Platform & API Tested | Guide |
+| --- | --- | --- |
+| [`flutter/`](flutter/) | Flutter Dart API + Pigeon + Swift/Kotlin bridges + Rust core (iOS & Android) | [Flutter setup & test checklist](flutter/README.md) |
+| [`ios/`](ios/) | Direct Swift / SwiftPM `OnDeviceGuard` API (iOS 15+) | [iOS setup & test checklist](ios/README.md) |
+| [`android/`](android/) | Direct Kotlin / Android AAR `io.github.dhruv1110:ondevice-guard` API (API 24+) | [Android setup & test checklist](android/README.md) |
+
+## Step 1: Build local native artifacts (required after Rust/FFI changes)
+
+From the repository root (see [CONTRIBUTING.md](../CONTRIBUTING.md#producer-build-and-verify)
+for toolchain prerequisites):
+
+```sh
+python3 tools/third_party.py
+python3 tools/build_native.py all
+python3 tools/stage_maven.py
+```
+
+Each app picks up the locally built artifacts automatically:
+- **iOS (`test_apps/ios/`):** Root [`Package.swift`](../Package.swift) auto-detects
+  `artifacts/apple/OnDeviceGuardFFI.xcframework`.
+- **Android (`test_apps/android/`):** Auto-detects `native/android/build/maven` (or
+  `ONDEVICE_GUARD_MAVEN_REPOSITORY`) and reads the SDK version from
+  `native/android/guard/build.gradle.kts`.
+- **Flutter (`test_apps/flutter/`):** Depends on `../../packages/ondevice_guard` by path,
+  uses the locally copied iOS XCFramework, and auto-detects `native/android/build/maven`.
+
+## Step 2 (Physical iPhones only): Local git-ignored Xcode signing
+
+Never commit an Apple Team ID or Developer ID into `project.pbxproj`. Both
+`test_apps/flutter/ios/` and `test_apps/ios/` optionally include a single git-ignored file:
+
+```sh
+cp test_apps/ios_signing.local.xcconfig.example test_apps/ios_signing.local.xcconfig
+# Edit test_apps/ios_signing.local.xcconfig and set DEVELOPMENT_TEAM (and optional APP_BUNDLE_ID_SUFFIX).
+```
+
+Simulator builds work out of the box without creating this file.
+
+## Step 3: Load on a mobile device or simulator/emulator
+
+- [Load & test the Flutter app](flutter/README.md)
+- [Load & test the native iOS app](ios/README.md)
+- [Load & test the native Android app](android/README.md)

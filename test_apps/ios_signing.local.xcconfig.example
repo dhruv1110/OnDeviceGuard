@@ -1,0 +1,13 @@
+// Copy this file to `test_apps/ios_signing.local.xcconfig` (git-ignored)
+// to sign physical iPhone builds without ever committing your Apple Team ID.
+//
+// Find your Team ID in Apple Developer Portal -> Membership, or in Xcode ->
+// Settings -> Accounts -> View Details.
+//
+// Simulator builds do not need this file at all.
+
+DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+
+// Optional: append a personal suffix if Xcode reports the default bundle ID is taken
+// (for example: .alice -> io.github.dhruv1110.ondeviceGuardTestApp.alice).
+// APP_BUNDLE_ID_SUFFIX = .yourname
