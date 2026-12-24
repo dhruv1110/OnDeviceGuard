@@ -488,7 +488,7 @@ fn invalid_graphs_and_weakened_mandatory_rules_are_rejected() {
         serde_json::json!({"exclude":["indiaPan@v1"]}),
         serde_json::json!({"overrides":[{"detector":"indiaAadhaar@v1","onMatch":"warn"}]}),
         serde_json::json!({"packs":["contact.all"]}),
-        serde_json::json!({"schemaVersion":3}),
+        serde_json::json!({"schemaVersion":4}),
         serde_json::json!({"packs":["org.example.demo@v1"],"definitions":[{"id":"org.example.demo@v1","includes":["org.example.demo@v1"]}]}),
         serde_json::json!({"definitions":[{"id":"org.example.demo@v1","includes":["contact.all@v1"]}]}),
         serde_json::json!({"packs":["org.example.demo@v1"],"definitions":[{"id":"org.example.demo@v1","rules":[{"id":"zero","detector":"customRegex@v1","required":true,"onMatch":"block","onUnavailable":"needsReview","pattern":"a*"}]}]}),

@@ -1,4 +1,5 @@
 use super::{Algorithm, Descriptor, InputView, catalog, lookup};
+use crate::escalation::SemanticEscalationRule;
 use crate::{Action, DetailedError, Error, Policy, Unavailable};
 use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 use serde::{Deserialize, Serialize};
@@ -57,7 +58,7 @@ pub struct RuleOverride {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PackPolicy {
-    /// The only supported schema is 2.
+    /// Supported schemas: `2` (deterministic packs) and `3` (adds optional `semanticEscalation`).
     pub schema_version: u32,
     /// Local policy identifier.
     pub id: String,
@@ -77,6 +78,9 @@ pub struct PackPolicy {
     /// Explicit detector adjustments.
     #[serde(default)]
     pub overrides: Vec<RuleOverride>,
+    /// Optional single semantic escalation rule (`schemaVersion: 3` only).
+    #[serde(default)]
+    pub semantic_escalation: Option<SemanticEscalationRule>,
 }
 
 pub(crate) struct CompiledRule {
@@ -93,6 +97,7 @@ pub struct ExecutionPlan {
     pub(crate) id: String,
     pub(crate) version: String,
     pub(crate) rules: Vec<CompiledRule>,
+    pub(crate) semantic_escalation: Option<SemanticEscalationRule>,
     pub(crate) needs_view: bool,
     pub(crate) prefilter: Option<RegexSet>,
     pub(crate) legacy: bool,
@@ -130,6 +135,7 @@ impl ValidatedPolicy {
             policy.id.clone(),
             policy.version.clone(),
             rules,
+            None,
             vec![],
             true,
         )?;
@@ -237,8 +243,13 @@ impl PackPolicy {
 
     /// Resolve dependencies, returning a fixed content-free structural reason token on failure.
     pub fn compile_detailed(self) -> Result<ExecutionPlan, DetailedError> {
-        if self.schema_version != 2 {
+        if self.schema_version != 2 && self.schema_version != 3 {
             return Err(Error::UnsupportedCapability.with_reason("unsupportedSchemaVersion"));
+        }
+        if self.schema_version == 2 && self.semantic_escalation.is_some() {
+            return Err(
+                Error::UnsupportedCapability.with_reason("semanticEscalationRequiresSchemaV3")
+            );
         }
         if self.definitions.len() > 64
             || self.packs.len() + self.mandatory.len() > 128
@@ -334,14 +345,15 @@ impl PackPolicy {
             }
             resolver.rules.retain(|r| r.detector != id);
         }
-        Self::finish(self.id, self.version, resolver)
+        Self::finish(self.id, self.version, resolver, self.semantic_escalation)
     }
     fn finish(
         id: String,
         version: String,
         r: Resolver<'_>,
+        semantic_escalation: Option<SemanticEscalationRule>,
     ) -> Result<ExecutionPlan, DetailedError> {
-        ExecutionPlan::build(id, version, r.rules, r.resolved, false)
+        ExecutionPlan::build(id, version, r.rules, semantic_escalation, r.resolved, false)
     }
 }
 
@@ -349,6 +361,11 @@ impl ExecutionPlan {
     /// Ordered resolved pack revisions, including dependencies.
     pub fn pack_ids(&self) -> &[String] {
         &self.packs
+    }
+
+    /// Returns true if this compiled plan configures a local LLM semantic escalation rule.
+    pub fn has_semantic_escalation(&self) -> bool {
+        self.semantic_escalation.is_some()
     }
 
     pub(crate) fn has_private_key(&self) -> bool {
@@ -384,15 +401,40 @@ impl ExecutionPlan {
                 })
             })
             .collect();
-        serde_json::json!({"schemaVersion":2,"id":self.id,"version":self.version,
-            "packs":self.packs,"rules":rules})
-        .to_string()
+        let schema_version = if self.semantic_escalation.is_some() {
+            3
+        } else {
+            2
+        };
+        let mut obj = serde_json::json!({
+            "schemaVersion": schema_version,
+            "id": self.id,
+            "version": self.version,
+            "packs": self.packs,
+            "rules": rules
+        });
+        if let Some(sem) = &self.semantic_escalation {
+            obj["semanticEscalation"] = serde_json::json!({
+                "id": sem.id,
+                "categories": sem.categories,
+                "required": sem.required,
+                "onMatch": sem.on_match,
+                "onUnavailable": sem.on_unavailable,
+                "onSafetyRefusal": sem.on_safety_refusal,
+                "privacyProfile": sem.privacy_profile,
+                "preRedactTier0": sem.pre_redact_tier0,
+                "maxInputBytes": sem.max_input_bytes,
+                "timeoutMs": sem.timeout_ms,
+            });
+        }
+        obj.to_string()
     }
 
     fn build(
         id: String,
         version: String,
         rules: Vec<PackRule>,
+        semantic_escalation: Option<SemanticEscalationRule>,
         packs: Vec<String>,
         legacy: bool,
     ) -> Result<Self, DetailedError> {
@@ -511,6 +553,9 @@ impl ExecutionPlan {
                 pattern_index,
             });
         }
+        if let Some(sem) = &semantic_escalation {
+            sem.validate_detailed(&ids)?;
+        }
         let prefilter = if prefilter.len() > 1 {
             // The set only eliminates impossible matches. If it exceeds its budget,
             // execute every individually validated scanner in policy order.
@@ -526,6 +571,7 @@ impl ExecutionPlan {
             id,
             version,
             rules: compiled,
+            semantic_escalation,
             packs,
             needs_view,
             prefilter,

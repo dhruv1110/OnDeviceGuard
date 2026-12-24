@@ -182,6 +182,35 @@ impl TextSession<'_> {
         job.0.pack_redaction().await
     }
 
+    /// Evaluates text using an optional host local LLM escalation callback, automatically
+    /// driving the two-phase pull/submit protocol and releasing the job on every exit path.
+    pub async fn evaluate_with_escalator<F, Fut>(
+        &self,
+        text: &str,
+        adapter_profile: crate::AdapterProfile,
+        escalator: F,
+    ) -> Result<crate::EvaluationResult<String>, Error>
+    where
+        F: FnOnce(crate::EscalationRequest) -> Fut,
+        Fut: std::future::Future<
+                Output = Result<crate::EscalationVerdict, crate::AdapterFailureReason>,
+            >,
+    {
+        let job = ManagedJob(self.start(text)?);
+        if let Some(req) = job.0.await_escalation(adapter_profile).await? {
+            let nonce = req.request_nonce.clone();
+            match escalator(req).await {
+                Ok(verdict) => {
+                    let _ = job.0.submit_escalation_verdict(verdict)?;
+                }
+                Err(reason) => {
+                    let _ = job.0.fail_escalation(&nonce, reason)?;
+                }
+            }
+        }
+        job.0.report().await
+    }
+
     /// Pass only the checked original on complete approval.
     pub async fn submit<T>(
         &self,

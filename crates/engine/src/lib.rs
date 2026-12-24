@@ -57,6 +57,7 @@
 mod detectors;
 mod developer_notice;
 mod engine;
+mod escalation;
 mod normalize;
 pub mod packs;
 mod stream;
@@ -64,7 +65,14 @@ mod types;
 pub use detectors::{luhn, valid_iban, valid_ssn};
 pub use developer_notice::take_developer_notice;
 pub use engine::{
-    CloseFuture, Diagnostics, EvaluationHandle, GuardEngine, ResultFuture, TextSnapshot,
+    CloseFuture, Diagnostics, EscalationFuture, EvaluationHandle, GuardEngine, ResultFuture,
+    TextSnapshot,
+};
+pub use escalation::{
+    AdapterFailureReason, AdapterProfile, CategoryVerdict, DEFAULT_MAX_PENDING_ESCALATIONS,
+    EscalationCancelToken, EscalationRequest, EscalationTrigger, EscalationVerdict,
+    MAX_ESCALATION_VERDICT_BYTES, MAX_PENDING_ESCALATIONS_LIMIT, SafetyRefusalBehavior,
+    SemanticCategory, SemanticEscalationRule, SubmitAck,
 };
 pub use normalize::normalize_allowlist_term;
 pub use packs::{ExecutionPlan, ValidatedPolicy};
