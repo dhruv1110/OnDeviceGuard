@@ -140,10 +140,11 @@ struct EscalationLexiconSuiteView: View {
                     throw GuardEscalatorFailure(.adapterError)
                 }
             )
+            let mismatchReasons = gated.coverage.compactMap(\.reason)
             items.append(CheckItem(
                 name: "4. Pull-Time StrictLocal Privacy Gate",
-                passed: gated.status == "incomplete" && gated.warnings.contains("adapterPolicyMismatch"),
-                detail: "status=\(gated.status) warnings=\(gated.warnings.joined(separator: ","))"
+                passed: gated.status == "incomplete" && mismatchReasons.contains("adapterPolicyMismatch"),
+                detail: "status=\(gated.status) reasons=\(mismatchReasons.joined(separator: ","))"
             ))
 
             // 5. Diagnostics bundle

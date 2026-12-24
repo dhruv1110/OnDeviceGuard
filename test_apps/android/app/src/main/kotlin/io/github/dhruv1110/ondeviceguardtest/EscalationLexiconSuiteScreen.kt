@@ -97,8 +97,9 @@ internal object EscalationLexiconSuiteScreen {
                                     "Benign text",
                                     GuardEscalator.managedServices { throw GuardEscalatorFailure(AdapterFailureReason.ADAPTER_ERROR) },
                                 )
-                                val gateOk = gated.status == "incomplete" && "adapterPolicyMismatch" in gated.warnings
-                                sb.appendLine("[${if (gateOk) "PASS" else "FAIL"}] 4. Pull-Time StrictLocal Gate (${gated.status}, ${gated.warnings})")
+                                val mismatchReasons = gated.coverage.mapNotNull { it.reason }
+                                val gateOk = gated.status == "incomplete" && "adapterPolicyMismatch" in mismatchReasons
+                                sb.appendLine("[${if (gateOk) "PASS" else "FAIL"}] 4. Pull-Time StrictLocal Gate (${gated.status}, $mismatchReasons)")
                             }
 
                             // 5. Diagnostics bundle

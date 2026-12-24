@@ -136,7 +136,9 @@ void main() {
     }
 
     // 2. Multilingual custom termList@v1 + Tier-0 block short-circuit + Local LLM fallback + StrictLocal gate
-    expect(await OnDeviceGuard.normalizeLexiconTerm('Sh1t!'), 'shit');
+    expect(await OnDeviceGuard.normalizeLexiconTerm('Sh1t'), 'shit');
+    expect(await OnDeviceGuard.normalizeLexiconTerm('F*u*c*k'), 'fuck');
+    expect(await OnDeviceGuard.normalizeLexiconTerm('Sh1t!'), 'shit!');
     final escPlan =
         GuardPlan.compose([
               GuardPacks.moderation.promptInjection.v1,
@@ -214,7 +216,10 @@ void main() {
         }),
       );
       expect(gated.status, GuardStatus.incomplete);
-      expect(gated.warnings, contains('adapterPolicyMismatch'));
+      expect(
+        gated.coverage.any((c) => c.reason == 'adapterPolicyMismatch'),
+        isTrue,
+      );
     } finally {
       await escSession.close();
     }
