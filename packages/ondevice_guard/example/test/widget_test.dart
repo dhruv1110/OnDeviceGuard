@@ -37,10 +37,10 @@ void main() {
       profile: 'strictLocal',
       detectors: [],
       ibanCountries: [],
-      models: false,
+      models: true,
       ocr: false,
       images: false,
-      streaming: false,
+      streaming: true,
     ),
   );
 

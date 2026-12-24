@@ -353,6 +353,35 @@ impl StreamSession {
         &self.id
     }
 
+    /// Returns the compiled plan backing this stream session.
+    pub fn plan(&self) -> &ExecutionPlan {
+        &self.plan
+    }
+
+    /// Encodes a streaming report in the local wire JSON format. Never log this string.
+    pub fn encode_report_json(&self, report: &EvaluationResult<String>) -> Result<String, Error> {
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Wire<'a> {
+            schema_version: u32,
+            packs: &'a [String],
+            can_submit: bool,
+            #[serde(flatten)]
+            report: &'a EvaluationResult<String>,
+        }
+        serde_json::to_string(&Wire {
+            schema_version: if self.plan.has_semantic_escalation() {
+                3
+            } else {
+                2
+            },
+            packs: self.plan.pack_ids(),
+            can_submit: report.can_submit(),
+            report,
+        })
+        .map_err(|_| Error::InternalFailure)
+    }
+
     /// Returns the configured emission trust model.
     pub fn emit_mode(&self) -> StreamEmitMode {
         self.config.emit_mode

@@ -227,6 +227,37 @@ enum GuardCancelAck: Int, CaseIterable {
   case alreadyTerminal = 1
 }
 
+enum GuardStreamEmitMode: Int, CaseIterable {
+  case redactInStream = 0
+  case holdOnMatch = 1
+}
+
+enum GuardUnboundedCustomMode: Int, CaseIterable {
+  case reject = 0
+  case bufferUntilFinish = 1
+}
+
+enum GuardAdapterProfile: Int, CaseIterable {
+  case strictLocal = 0
+  case managedServices = 1
+}
+
+enum GuardAdapterFailureReason: Int, CaseIterable {
+  case adapterUnavailable = 0
+  case adapterSafetyRefusal = 1
+  case adapterTimeout = 2
+  case adapterCanceled = 3
+  case adapterBusy = 4
+  case adapterMemoryLimit = 5
+  case adapterPolicyMismatch = 6
+  case adapterError = 7
+}
+
+enum GuardSubmitAck: Int, CaseIterable {
+  case accepted = 0
+  case alreadyTerminal = 1
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardLimits: Hashable, CustomStringConvertible {
   var maxInputBytes: Int64
@@ -797,6 +828,261 @@ struct GuardCreated: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct GuardStreamConfig: Hashable, CustomStringConvertible {
+  var emitMode: GuardStreamEmitMode
+  var perPushDeadlineMs: Int64
+  var maxSessionBytes: Int64
+  var maxHoldbackBytes: Int64
+  var maxInvisibleRunBytes: Int64
+  var maxGraphemeBytes: Int64
+  var unboundedCustomMode: GuardUnboundedCustomMode
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> GuardStreamConfig? {
+    let emitMode = pigeonVar_list[0] as! GuardStreamEmitMode
+    let perPushDeadlineMs = pigeonVar_list[1] as! Int64
+    let maxSessionBytes = pigeonVar_list[2] as! Int64
+    let maxHoldbackBytes = pigeonVar_list[3] as! Int64
+    let maxInvisibleRunBytes = pigeonVar_list[4] as! Int64
+    let maxGraphemeBytes = pigeonVar_list[5] as! Int64
+    let unboundedCustomMode = pigeonVar_list[6] as! GuardUnboundedCustomMode
+
+    return GuardStreamConfig(
+      emitMode: emitMode,
+      perPushDeadlineMs: perPushDeadlineMs,
+      maxSessionBytes: maxSessionBytes,
+      maxHoldbackBytes: maxHoldbackBytes,
+      maxInvisibleRunBytes: maxInvisibleRunBytes,
+      maxGraphemeBytes: maxGraphemeBytes,
+      unboundedCustomMode: unboundedCustomMode
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      emitMode,
+      perPushDeadlineMs,
+      maxSessionBytes,
+      maxHoldbackBytes,
+      maxInvisibleRunBytes,
+      maxGraphemeBytes,
+      unboundedCustomMode,
+    ]
+  }
+  static func == (lhs: GuardStreamConfig, rhs: GuardStreamConfig) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return GuardPigeonInternal.deepEquals(lhs.emitMode, rhs.emitMode) && GuardPigeonInternal.deepEquals(lhs.perPushDeadlineMs, rhs.perPushDeadlineMs) && GuardPigeonInternal.deepEquals(lhs.maxSessionBytes, rhs.maxSessionBytes) && GuardPigeonInternal.deepEquals(lhs.maxHoldbackBytes, rhs.maxHoldbackBytes) && GuardPigeonInternal.deepEquals(lhs.maxInvisibleRunBytes, rhs.maxInvisibleRunBytes) && GuardPigeonInternal.deepEquals(lhs.maxGraphemeBytes, rhs.maxGraphemeBytes) && GuardPigeonInternal.deepEquals(lhs.unboundedCustomMode, rhs.unboundedCustomMode)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("GuardStreamConfig")
+    GuardPigeonInternal.deepHash(value: emitMode, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: perPushDeadlineMs, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: maxSessionBytes, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: maxHoldbackBytes, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: maxInvisibleRunBytes, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: maxGraphemeBytes, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: unboundedCustomMode, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "GuardStreamConfig(emitMode: \(String(describing: emitMode)), perPushDeadlineMs: \(String(describing: perPushDeadlineMs)), maxSessionBytes: \(String(describing: maxSessionBytes)), maxHoldbackBytes: \(String(describing: maxHoldbackBytes)), maxInvisibleRunBytes: \(String(describing: maxInvisibleRunBytes)), maxGraphemeBytes: \(String(describing: maxGraphemeBytes)), unboundedCustomMode: \(String(describing: unboundedCustomMode)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct GuardStreamStep: Hashable, CustomStringConvertible {
+  var held: Bool
+  var text: String
+  var withheldUtf8: Int64
+  var emittedUtf8: Int64
+  var findingsCount: Int64
+  var hadPartialOutput: Bool
+  var reportJson: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> GuardStreamStep? {
+    let held = pigeonVar_list[0] as! Bool
+    let text = pigeonVar_list[1] as! String
+    let withheldUtf8 = pigeonVar_list[2] as! Int64
+    let emittedUtf8 = pigeonVar_list[3] as! Int64
+    let findingsCount = pigeonVar_list[4] as! Int64
+    let hadPartialOutput = pigeonVar_list[5] as! Bool
+    let reportJson: String? = nilOrValue(pigeonVar_list[6])
+
+    return GuardStreamStep(
+      held: held,
+      text: text,
+      withheldUtf8: withheldUtf8,
+      emittedUtf8: emittedUtf8,
+      findingsCount: findingsCount,
+      hadPartialOutput: hadPartialOutput,
+      reportJson: reportJson
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      held,
+      text,
+      withheldUtf8,
+      emittedUtf8,
+      findingsCount,
+      hadPartialOutput,
+      reportJson,
+    ]
+  }
+  static func == (lhs: GuardStreamStep, rhs: GuardStreamStep) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return GuardPigeonInternal.deepEquals(lhs.held, rhs.held) && GuardPigeonInternal.deepEquals(lhs.text, rhs.text) && GuardPigeonInternal.deepEquals(lhs.withheldUtf8, rhs.withheldUtf8) && GuardPigeonInternal.deepEquals(lhs.emittedUtf8, rhs.emittedUtf8) && GuardPigeonInternal.deepEquals(lhs.findingsCount, rhs.findingsCount) && GuardPigeonInternal.deepEquals(lhs.hadPartialOutput, rhs.hadPartialOutput) && GuardPigeonInternal.deepEquals(lhs.reportJson, rhs.reportJson)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("GuardStreamStep")
+    GuardPigeonInternal.deepHash(value: held, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: text, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: withheldUtf8, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: emittedUtf8, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: findingsCount, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: hadPartialOutput, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: reportJson, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "GuardStreamStep(held: \(String(describing: held)), text: \(String(describing: text)), withheldUtf8: \(String(describing: withheldUtf8)), emittedUtf8: \(String(describing: emittedUtf8)), findingsCount: \(String(describing: findingsCount)), hadPartialOutput: \(String(describing: hadPartialOutput)), reportJson: \(String(describing: reportJson)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct GuardStreamFinal: Hashable, CustomStringConvertible {
+  var emittedText: String
+  var held: Bool
+  var hadPartialOutput: Bool
+  var reportJson: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> GuardStreamFinal? {
+    let emittedText = pigeonVar_list[0] as! String
+    let held = pigeonVar_list[1] as! Bool
+    let hadPartialOutput = pigeonVar_list[2] as! Bool
+    let reportJson = pigeonVar_list[3] as! String
+
+    return GuardStreamFinal(
+      emittedText: emittedText,
+      held: held,
+      hadPartialOutput: hadPartialOutput,
+      reportJson: reportJson
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      emittedText,
+      held,
+      hadPartialOutput,
+      reportJson,
+    ]
+  }
+  static func == (lhs: GuardStreamFinal, rhs: GuardStreamFinal) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return GuardPigeonInternal.deepEquals(lhs.emittedText, rhs.emittedText) && GuardPigeonInternal.deepEquals(lhs.held, rhs.held) && GuardPigeonInternal.deepEquals(lhs.hadPartialOutput, rhs.hadPartialOutput) && GuardPigeonInternal.deepEquals(lhs.reportJson, rhs.reportJson)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("GuardStreamFinal")
+    GuardPigeonInternal.deepHash(value: emittedText, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: held, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: hadPartialOutput, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: reportJson, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "GuardStreamFinal(emittedText: \(String(describing: emittedText)), held: \(String(describing: held)), hadPartialOutput: \(String(describing: hadPartialOutput)), reportJson: \(String(describing: reportJson)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct GuardEscalationRequest: Hashable, CustomStringConvertible {
+  var schemaVersion: Int64
+  var evaluationId: String
+  var snapshotId: String
+  var requestNonce: String
+  var ruleId: String
+  var inputText: String
+  var requestedCategories: [String]
+  var deadlineRemainingMs: Int64
+  var requiredPrivacyProfile: GuardAdapterProfile
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> GuardEscalationRequest? {
+    let schemaVersion = pigeonVar_list[0] as! Int64
+    let evaluationId = pigeonVar_list[1] as! String
+    let snapshotId = pigeonVar_list[2] as! String
+    let requestNonce = pigeonVar_list[3] as! String
+    let ruleId = pigeonVar_list[4] as! String
+    let inputText = pigeonVar_list[5] as! String
+    let requestedCategories = pigeonVar_list[6] as! [String]
+    let deadlineRemainingMs = pigeonVar_list[7] as! Int64
+    let requiredPrivacyProfile = pigeonVar_list[8] as! GuardAdapterProfile
+
+    return GuardEscalationRequest(
+      schemaVersion: schemaVersion,
+      evaluationId: evaluationId,
+      snapshotId: snapshotId,
+      requestNonce: requestNonce,
+      ruleId: ruleId,
+      inputText: inputText,
+      requestedCategories: requestedCategories,
+      deadlineRemainingMs: deadlineRemainingMs,
+      requiredPrivacyProfile: requiredPrivacyProfile
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      schemaVersion,
+      evaluationId,
+      snapshotId,
+      requestNonce,
+      ruleId,
+      inputText,
+      requestedCategories,
+      deadlineRemainingMs,
+      requiredPrivacyProfile,
+    ]
+  }
+  static func == (lhs: GuardEscalationRequest, rhs: GuardEscalationRequest) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return GuardPigeonInternal.deepEquals(lhs.schemaVersion, rhs.schemaVersion) && GuardPigeonInternal.deepEquals(lhs.evaluationId, rhs.evaluationId) && GuardPigeonInternal.deepEquals(lhs.snapshotId, rhs.snapshotId) && GuardPigeonInternal.deepEquals(lhs.requestNonce, rhs.requestNonce) && GuardPigeonInternal.deepEquals(lhs.ruleId, rhs.ruleId) && GuardPigeonInternal.deepEquals(lhs.inputText, rhs.inputText) && GuardPigeonInternal.deepEquals(lhs.requestedCategories, rhs.requestedCategories) && GuardPigeonInternal.deepEquals(lhs.deadlineRemainingMs, rhs.deadlineRemainingMs) && GuardPigeonInternal.deepEquals(lhs.requiredPrivacyProfile, rhs.requiredPrivacyProfile)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("GuardEscalationRequest")
+    GuardPigeonInternal.deepHash(value: schemaVersion, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: evaluationId, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: snapshotId, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: requestNonce, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: ruleId, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: inputText, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: requestedCategories, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: deadlineRemainingMs, hasher: &hasher)
+    GuardPigeonInternal.deepHash(value: requiredPrivacyProfile, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "GuardEscalationRequest(schemaVersion: \(String(describing: schemaVersion)), evaluationId: \(String(describing: evaluationId)), snapshotId: \(String(describing: snapshotId)), requestNonce: \(String(describing: requestNonce)), ruleId: \(String(describing: ruleId)), inputText: \(String(describing: inputText)), requestedCategories: \(String(describing: requestedCategories)), deadlineRemainingMs: \(String(describing: deadlineRemainingMs)), requiredPrivacyProfile: \(String(describing: requiredPrivacyProfile)))"
+  }
+}
+
 private class GuardPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -837,23 +1123,61 @@ private class GuardPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 135:
-      return GuardLimits.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return GuardStreamEmitMode(rawValue: enumResultAsInt)
+      }
+      return nil
     case 136:
-      return GuardRule.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return GuardUnboundedCustomMode(rawValue: enumResultAsInt)
+      }
+      return nil
     case 137:
-      return GuardPolicy.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return GuardAdapterProfile(rawValue: enumResultAsInt)
+      }
+      return nil
     case 138:
-      return GuardFinding.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return GuardAdapterFailureReason(rawValue: enumResultAsInt)
+      }
+      return nil
     case 139:
-      return GuardCoverage.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return GuardSubmitAck(rawValue: enumResultAsInt)
+      }
+      return nil
     case 140:
-      return GuardResult.fromList(self.readValue() as! [Any?])
+      return GuardLimits.fromList(self.readValue() as! [Any?])
     case 141:
-      return GuardCapabilities.fromList(self.readValue() as! [Any?])
+      return GuardRule.fromList(self.readValue() as! [Any?])
     case 142:
-      return GuardDiagnostics.fromList(self.readValue() as! [Any?])
+      return GuardPolicy.fromList(self.readValue() as! [Any?])
     case 143:
+      return GuardFinding.fromList(self.readValue() as! [Any?])
+    case 144:
+      return GuardCoverage.fromList(self.readValue() as! [Any?])
+    case 145:
+      return GuardResult.fromList(self.readValue() as! [Any?])
+    case 146:
+      return GuardCapabilities.fromList(self.readValue() as! [Any?])
+    case 147:
+      return GuardDiagnostics.fromList(self.readValue() as! [Any?])
+    case 148:
       return GuardCreated.fromList(self.readValue() as! [Any?])
+    case 149:
+      return GuardStreamConfig.fromList(self.readValue() as! [Any?])
+    case 150:
+      return GuardStreamStep.fromList(self.readValue() as! [Any?])
+    case 151:
+      return GuardStreamFinal.fromList(self.readValue() as! [Any?])
+    case 152:
+      return GuardEscalationRequest.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -880,32 +1204,59 @@ private class GuardPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? GuardCancelAck {
       super.writeByte(134)
       super.writeValue(value.rawValue)
-    } else if let value = value as? GuardLimits {
+    } else if let value = value as? GuardStreamEmitMode {
       super.writeByte(135)
-      super.writeValue(value.toList())
-    } else if let value = value as? GuardRule {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? GuardUnboundedCustomMode {
       super.writeByte(136)
-      super.writeValue(value.toList())
-    } else if let value = value as? GuardPolicy {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? GuardAdapterProfile {
       super.writeByte(137)
-      super.writeValue(value.toList())
-    } else if let value = value as? GuardFinding {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? GuardAdapterFailureReason {
       super.writeByte(138)
-      super.writeValue(value.toList())
-    } else if let value = value as? GuardCoverage {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? GuardSubmitAck {
       super.writeByte(139)
-      super.writeValue(value.toList())
-    } else if let value = value as? GuardResult {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? GuardLimits {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? GuardCapabilities {
+    } else if let value = value as? GuardRule {
       super.writeByte(141)
       super.writeValue(value.toList())
-    } else if let value = value as? GuardDiagnostics {
+    } else if let value = value as? GuardPolicy {
       super.writeByte(142)
       super.writeValue(value.toList())
-    } else if let value = value as? GuardCreated {
+    } else if let value = value as? GuardFinding {
       super.writeByte(143)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardCoverage {
+      super.writeByte(144)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardResult {
+      super.writeByte(145)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardCapabilities {
+      super.writeByte(146)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardDiagnostics {
+      super.writeByte(147)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardCreated {
+      super.writeByte(148)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardStreamConfig {
+      super.writeByte(149)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardStreamStep {
+      super.writeByte(150)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardStreamFinal {
+      super.writeByte(151)
+      super.writeValue(value.toList())
+    } else if let value = value as? GuardEscalationRequest {
+      super.writeByte(152)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -946,6 +1297,15 @@ protocol GuardHostApi {
   func releaseJob(engineId: String, jobId: String) async throws
   func diagnostics(engineId: String) async throws -> GuardDiagnostics
   func close(engineId: String) async throws
+  func startStream(engineId: String, policyId: String, config: GuardStreamConfig?) async throws -> String
+  func pushStreamUtf8(engineId: String, streamId: String, bytes: FlutterStandardTypedData) async throws -> GuardStreamStep
+  func finishStream(engineId: String, streamId: String) async throws -> GuardStreamFinal
+  func cancelStream(engineId: String, streamId: String) async throws -> GuardCancelAck
+  func releaseStream(engineId: String, streamId: String) async throws
+  func setMaxPendingEscalations(engineId: String, maxPending: Int64) async throws
+  func awaitEscalation(engineId: String, jobId: String, adapterProfile: GuardAdapterProfile) async throws -> GuardEscalationRequest?
+  func submitEscalationVerdictJson(engineId: String, jobId: String, verdictJson: String) async throws -> GuardSubmitAck
+  func failEscalation(engineId: String, jobId: String, requestNonce: String, reason: GuardAdapterFailureReason) async throws -> GuardSubmitAck
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -1239,6 +1599,174 @@ class GuardHostApiSetup {
       }
     } else {
       closeChannel.setMessageHandler(nil)
+    }
+    let startStreamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.startStream\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      startStreamChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let policyIdArg = args[1] as! String
+        let configArg: GuardStreamConfig? = nilOrValue(args[2])
+        Task { @MainActor in
+          do {
+            let result = try await api.startStream(engineId: engineIdArg, policyId: policyIdArg, config: configArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      startStreamChannel.setMessageHandler(nil)
+    }
+    let pushStreamUtf8Channel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.pushStreamUtf8\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      pushStreamUtf8Channel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let streamIdArg = args[1] as! String
+        let bytesArg = args[2] as! FlutterStandardTypedData
+        Task { @MainActor in
+          do {
+            let result = try await api.pushStreamUtf8(engineId: engineIdArg, streamId: streamIdArg, bytes: bytesArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      pushStreamUtf8Channel.setMessageHandler(nil)
+    }
+    let finishStreamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.finishStream\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      finishStreamChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let streamIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.finishStream(engineId: engineIdArg, streamId: streamIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      finishStreamChannel.setMessageHandler(nil)
+    }
+    let cancelStreamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.cancelStream\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelStreamChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let streamIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.cancelStream(engineId: engineIdArg, streamId: streamIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      cancelStreamChannel.setMessageHandler(nil)
+    }
+    let releaseStreamChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.releaseStream\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      releaseStreamChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let streamIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            try await api.releaseStream(engineId: engineIdArg, streamId: streamIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      releaseStreamChannel.setMessageHandler(nil)
+    }
+    let setMaxPendingEscalationsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.setMaxPendingEscalations\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setMaxPendingEscalationsChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let maxPendingArg = args[1] as! Int64
+        Task { @MainActor in
+          do {
+            try await api.setMaxPendingEscalations(engineId: engineIdArg, maxPending: maxPendingArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      setMaxPendingEscalationsChannel.setMessageHandler(nil)
+    }
+    let awaitEscalationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.awaitEscalation\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      awaitEscalationChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let jobIdArg = args[1] as! String
+        let adapterProfileArg = args[2] as! GuardAdapterProfile
+        Task { @MainActor in
+          do {
+            let result = try await api.awaitEscalation(engineId: engineIdArg, jobId: jobIdArg, adapterProfile: adapterProfileArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      awaitEscalationChannel.setMessageHandler(nil)
+    }
+    let submitEscalationVerdictJsonChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.submitEscalationVerdictJson\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      submitEscalationVerdictJsonChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let jobIdArg = args[1] as! String
+        let verdictJsonArg = args[2] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.submitEscalationVerdictJson(engineId: engineIdArg, jobId: jobIdArg, verdictJson: verdictJsonArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      submitEscalationVerdictJsonChannel.setMessageHandler(nil)
+    }
+    let failEscalationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.failEscalation\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      failEscalationChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let jobIdArg = args[1] as! String
+        let requestNonceArg = args[2] as! String
+        let reasonArg = args[3] as! GuardAdapterFailureReason
+        Task { @MainActor in
+          do {
+            let result = try await api.failEscalation(engineId: engineIdArg, jobId: jobIdArg, requestNonce: requestNonceArg, reason: reasonArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      failEscalationChannel.setMessageHandler(nil)
     }
   }
 }

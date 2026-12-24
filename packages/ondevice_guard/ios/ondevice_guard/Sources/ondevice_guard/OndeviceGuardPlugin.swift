@@ -22,6 +22,7 @@ private final class Session {
     var snapshots: [String: TextSnapshot] = [:]
     var policies: [String: ValidatedPolicy] = [:]
     var jobs: [String: EvaluationHandle] = [:]
+    var streams: [String: StreamSession] = [:]
     var closing = false
 
     init(_ engine: GuardEngine) {
@@ -219,12 +220,128 @@ private actor GuardBridge: GuardHostApi {
     func close(engineId: String) async throws {
         guard let value = sessions[engineId] else { return }
         value.closing = true
+        value.streams.values.forEach { _ = $0.cancel() }
         await value.engine.shutdown()
+        value.streams.values.forEach { $0.release() }
         value.snapshots.values.forEach { $0.release() }
+        value.streams.removeAll()
         value.jobs.removeAll()
         value.snapshots.removeAll()
         value.policies.removeAll()
         sessions.removeValue(forKey: engineId)
+    }
+
+    func startStream(
+        engineId: String,
+        policyId: String,
+        config: GuardStreamConfig?
+    ) async throws -> String {
+        try safe {
+            let value = try session(engineId)
+            guard value.streams.count < 8 else { throw failure("ResourceLimit") }
+            guard let policy = value.policies[policyId] else { throw failure("InvalidReference") }
+            let stream = try value.engine.startStream(
+                policy: policy,
+                config: try config?.nativeValue()
+            )
+            let id = stream.id()
+            value.streams[id] = stream
+            return id
+        }
+    }
+
+    func pushStreamUtf8(
+        engineId: String,
+        streamId: String,
+        bytes: FlutterStandardTypedData
+    ) async throws -> GuardStreamStep {
+        try safe {
+            guard let stream = try session(engineId).streams[streamId] else {
+                throw failure("ReleasedReference")
+            }
+            return try stream.pushUtf8(bytes: bytes.data).flutterValue()
+        }
+    }
+
+    func finishStream(engineId: String, streamId: String) async throws -> GuardStreamFinal {
+        try safe {
+            guard let stream = try session(engineId).streams[streamId] else {
+                throw failure("ReleasedReference")
+            }
+            return try stream.finish().flutterValue()
+        }
+    }
+
+    func cancelStream(engineId: String, streamId: String) async throws -> GuardCancelAck {
+        try safe {
+            guard let stream = try session(engineId).streams[streamId] else {
+                throw failure("ReleasedReference")
+            }
+            return stream.cancel().flutterValue
+        }
+    }
+
+    func releaseStream(engineId: String, streamId: String) async throws {
+        try safe { try session(engineId).streams.removeValue(forKey: streamId)?.release() }
+    }
+
+    func setMaxPendingEscalations(engineId: String, maxPending: Int64) async throws {
+        try safe {
+            guard let count = UInt32(exactly: maxPending) else {
+                throw failure("InvalidConfiguration")
+            }
+            try session(engineId).engine.setMaxPendingEscalations(max: count)
+        }
+    }
+
+    func awaitEscalation(
+        engineId: String,
+        jobId: String,
+        adapterProfile: GuardAdapterProfile
+    ) async throws -> GuardEscalationRequest? {
+        let job = try safe { () -> EvaluationHandle in
+            guard let job = try session(engineId).jobs[jobId] else {
+                throw failure("ReleasedReference")
+            }
+            return job
+        }
+        do {
+            return try await job.awaitEscalation(adapterProfile: adapterProfile.nativeValue)?.flutterValue()
+        } catch let error as GuardError {
+            throw failure(error)
+        } catch {
+            throw failure("InternalFailure")
+        }
+    }
+
+    func submitEscalationVerdictJson(
+        engineId: String,
+        jobId: String,
+        verdictJson: String
+    ) async throws -> GuardSubmitAck {
+        try safe {
+            guard let job = try session(engineId).jobs[jobId] else {
+                throw failure("ReleasedReference")
+            }
+            return try job.submitEscalationVerdictJson(json: verdictJson).flutterValue
+        }
+    }
+
+    func failEscalation(
+        engineId: String,
+        jobId: String,
+        requestNonce: String,
+        reason: GuardAdapterFailureReason
+    ) async throws -> GuardSubmitAck {
+        try safe {
+            guard let job = try session(engineId).jobs[jobId] else {
+                throw failure("ReleasedReference")
+            }
+            return try job.failEscalation(
+                requestNonce: requestNonce,
+                reason: reason.nativeValue
+            ).flutterValue
+        }
     }
 
     func detach() async {

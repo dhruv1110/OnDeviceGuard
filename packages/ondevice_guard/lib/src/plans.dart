@@ -137,12 +137,13 @@ final class GuardPack {
   );
 }
 
-/// Immutable, composable v2 policy. Keep the document private.
+/// Immutable, composable v2/v3 policy. Keep the document private.
 final class GuardPlan {
   GuardPlan.compose(
     List<GuardPack> packs, {
     this.id = 'default',
     this.version = '1',
+    this.semanticEscalation,
   }) : _packs = List.unmodifiable(packs),
        _excluded = const [],
        _changes = const [];
@@ -152,22 +153,37 @@ final class GuardPlan {
     List<GuardPack>? packs,
     List<String>? exclude,
     List<Map<String, String>>? overrides,
+    GuardSemanticEscalationRule? semanticEscalation,
+    bool replaceSemanticEscalation = false,
   }) : id = base.id,
        version = base.version,
        _packs = List.unmodifiable(packs ?? base._packs),
        _excluded = List.unmodifiable(exclude ?? base._excluded),
-       _changes = List.unmodifiable(overrides ?? base._changes);
+       _changes = List.unmodifiable(overrides ?? base._changes),
+       semanticEscalation = replaceSemanticEscalation
+           ? semanticEscalation
+           : base.semanticEscalation;
 
   final String id;
   final String version;
   final List<GuardPack> _packs;
   final List<String> _excluded;
   final List<Map<String, String>> _changes;
+  final GuardSemanticEscalationRule? semanticEscalation;
+
+  /// True when this plan includes a `schemaVersion: 3` semantic escalation rule.
+  bool get hasSemanticEscalation => semanticEscalation != null;
 
   GuardPlan include(GuardPack pack) =>
       GuardPlan._(this, packs: [..._packs, pack]);
   GuardPlan exclude(String detector) =>
       GuardPlan._(this, exclude: [..._excluded, detector]);
+  GuardPlan withSemanticEscalation(GuardSemanticEscalationRule rule) =>
+      GuardPlan._(
+        this,
+        semanticEscalation: rule,
+        replaceSemanticEscalation: true,
+      );
   GuardPlan configure(
     String detector, {
     GuardAction? onMatch,
@@ -219,7 +235,7 @@ final class GuardPlan {
       collect(pack, 0);
     }
     final value = jsonEncode({
-      'schemaVersion': 2,
+      'schemaVersion': semanticEscalation != null ? 3 : 2,
       'id': id,
       'version': version,
       'packs': _packs.map((p) => p.id).toList(),
@@ -227,6 +243,8 @@ final class GuardPlan {
       'definitions': definitions.values.toList(),
       'exclude': _excluded,
       'overrides': _changes,
+      if (semanticEscalation != null)
+        'semanticEscalation': semanticEscalation!._toJson(),
     });
     if (value.length > 524288 || utf8.encode(value).length > 524288) {
       throw const GuardException(
@@ -245,6 +263,7 @@ final class GuardPlan {
         version != other.version ||
         !listEquals(_packs, other._packs) ||
         !listEquals(_excluded, other._excluded) ||
+        semanticEscalation != other.semanticEscalation ||
         _changes.length != other._changes.length) {
       return false;
     }
@@ -265,6 +284,7 @@ final class GuardPlan {
         (m) => Object.hash(m['detector'], m['onMatch'], m['onUnavailable']),
       ),
     ),
+    semanticEscalation,
   );
 }
 
@@ -492,6 +512,7 @@ final class GuardReport {
     required this.warnings,
     required this.elapsedMicros,
     required this.queueWaitMicros,
+    this.escalationMicros = 0,
   });
 
   @internal
@@ -509,6 +530,7 @@ final class GuardReport {
     required List<String> warnings,
     required int elapsedMicros,
     required int queueWaitMicros,
+    int escalationMicros = 0,
   }) {
     if (kReleaseMode) {
       throw UnsupportedError(
@@ -529,6 +551,7 @@ final class GuardReport {
       warnings: List<String>.unmodifiable(warnings),
       elapsedMicros: elapsedMicros,
       queueWaitMicros: queueWaitMicros,
+      escalationMicros: escalationMicros,
     );
   }
 
@@ -545,6 +568,7 @@ final class GuardReport {
   final List<GuardPackCoverage> coverage;
   final int elapsedMicros;
   final int queueWaitMicros;
+  final int escalationMicros;
 
   /// Fixed SDK categories matched in this report (content-free, no caller rule IDs).
   Set<String> get matchedCategories =>
@@ -600,6 +624,7 @@ final class GuardReport {
         warnings: warnings,
         elapsedMicros: ((data['elapsedMicros'] as num?) ?? 0).toInt(),
         queueWaitMicros: ((data['queueWaitMicros'] as num?) ?? 0).toInt(),
+        escalationMicros: ((data['escalationMicros'] as num?) ?? 0).toInt(),
       );
       if (data['schemaVersion'] == 2 &&
           r.evaluationId == job &&

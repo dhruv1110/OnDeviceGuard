@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kReleaseMode, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
@@ -24,13 +25,24 @@ export 'src/guard.g.dart'
         GuardCoverage,
         GuardResult,
         GuardCapabilities,
-        GuardDiagnostics;
+        GuardDiagnostics,
+        GuardStreamEmitMode,
+        GuardUnboundedCustomMode,
+        GuardAdapterProfile,
+        GuardAdapterFailureReason,
+        GuardSubmitAck,
+        GuardStreamConfig,
+        GuardStreamStep,
+        GuardStreamFinal,
+        GuardEscalationRequest;
 
 part 'src/errors.dart';
 part 'src/pack_ids.dart';
 part 'src/plans.dart';
 part 'src/highlight_controller.dart';
 part 'src/service.dart';
+part 'src/streaming.dart';
+part 'src/escalation.dart';
 part 'src/forms.dart';
 
 /// The supported, deterministic baseline. It does not detect every kind of PII.
@@ -150,6 +162,26 @@ final class OnDeviceGuard {
     return _api.diagnostics(_id);
   });
 
+  /// Starts a bounded streaming evaluation session for a validated policy or compiled plan.
+  Future<GuardStreamSession> startStream(
+    GuardValidatedPolicy policy, {
+    GuardStreamConfig? config,
+  }) => _guardCall(() async {
+    _checkOpen();
+    if (!identical(policy._owner, this)) {
+      throw const GuardException(GuardErrorCode.invalidReference);
+    }
+    policy._check();
+    final streamId = await _api.startStream(_id, policy._id, config);
+    return GuardStreamSession._(this, streamId);
+  });
+
+  /// Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+  Future<void> setMaxPendingEscalations(int maxPending) => _guardCall(() {
+    _checkOpen();
+    return _api.setMaxPendingEscalations(_id, maxPending);
+  });
+
   /// Idempotent; waits for worker quiescence and revokes artifact reads.
   Future<void> close() => _closing ??= _guardCall(() => _api.close(_id));
 }
@@ -214,6 +246,35 @@ final class GuardEvaluation {
     _check();
     _owner._checkOpen();
     return _owner._api.readRedactedText(_owner._id, id);
+  });
+
+  /// Awaits a Phase-2 semantic escalation request, enforcing [adapterProfile]
+  /// on pull before releasing input text.
+  Future<GuardEscalationRequest?> awaitEscalation(
+    GuardAdapterProfile adapterProfile,
+  ) => _guardCall(() {
+    _check();
+    return _owner._api.awaitEscalation(_owner._id, id, adapterProfile);
+  });
+
+  /// Validates and submits a JSON Phase-2 semantic escalation verdict.
+  Future<GuardSubmitAck> submitEscalationVerdictJson(String verdictJson) =>
+      _guardCall(() {
+        _check();
+        return _owner._api.submitEscalationVerdictJson(
+          _owner._id,
+          id,
+          verdictJson,
+        );
+      });
+
+  /// Reports a content-free adapter failure for a pending Phase-2 escalation.
+  Future<GuardSubmitAck> failEscalation(
+    String requestNonce,
+    GuardAdapterFailureReason reason,
+  ) => _guardCall(() {
+    _check();
+    return _owner._api.failEscalation(_owner._id, id, requestNonce, reason);
   });
 
   Future<void> release() => _released ??= _guardCall(

@@ -7,7 +7,9 @@ existence, credential validity or whether a key can be decoded.
 
 [Normalization and offsets](#normalization-and-offsets) ·
 [Decisions and artifacts](#decisions-and-artifacts) ·
-[Resource defaults](#resource-defaults)
+[Resource defaults](#resource-defaults) ·
+[Streaming holdback modes](#streaming-holdback-modes) ·
+[Local LLM semantic escalation](#local-llm-semantic-escalation)
 
 ## Built-in rules
 
@@ -87,4 +89,34 @@ The [pack guide](PACKS.md) and [versioned inventory](agents/capabilities.json) d
 
 Supported calling codes in this revision are 1, 7, 20, 27, 30, 31, 32, 33, 34, 36, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 51, 52, 54, 55, 56, 60, 61, 62, 63, 64, 65, 66, 81, 82, 84, 86, 90, 91, 92, 351, 353, 358, 380, 420, 852, 853, 880, 886, 966, 971, 972, 973 and 974. Local numbers, extension text, obfuscated digits and other regions may be missed.
 
-Regional and financial rules use the identifier view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No AI, screenshot text, image or semantic analysis is included.
+Regional and financial rules use the identifier view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No built-in neural weights, OCR or image analysis are bundled in the core binary.
+
+## Streaming holdback modes
+
+`StreamSession` (and the Swift `guardStream`, Kotlin `guardStream`, and Flutter `guardStream` / `guardLlmCall` wrappers) evaluates token-by-token streams incrementally inside Rust using dynamic prefix-automaton holdback. Clean prose flushes at extended-grapheme boundaries with minimal latency; candidate prefixes (such as a partial card number, IBAN, PEM header, or email address) stay withheld in Rust until confirmed safe, matched, or finalized at `finish()`.
+
+Two explicit emission trust models are supported via `StreamEmitMode`:
+
+| Mode | Prefix emission behavior | When a terminal hold fires | Best fit |
+| --- | --- | --- | --- |
+| `RedactInStream` (default) | Emits confirmed safe text and inline-redacted spans (`[REDACTED_...]`) as chunks arrive. | Holds on `block`, `needsReview`, incomplete coverage, cancellation, or limit/deadline exceeded. Sets `hadPartialOutput: true` if earlier chunks were already yielded. | Interactive chat UIs that can replace or retract a message bubble when `Held(hadPartialOutput: true)` arrives. |
+| `HoldOnMatch` | Emits confirmed safe prefix text until the first confirmed `redact`, `needsReview`, or `block` finding. | Holds immediately on the first match or failure without emitting the matched span; cancels the upstream token stream automatically. | Strict audit or non-retractable sinks where partial redacted output must not stream after a match. |
+
+Streaming invariants and limits:
+- Every chunk is validated as UTF-8 (`push_utf8` buffers 1–3 incomplete trailing UTF-8 sequence bytes across BPE token boundaries and rejects malformed UTF-8 immediately with `InvalidEncoding`).
+- Bounded defaults: `maxSessionBytes = 256 KiB`, `maxHoldbackBytes = 72 KiB` when `privateKey@v1` is active (else `16 KiB`), `maxInvisibleRunBytes = 1,024`, `maxGraphemeBytes = 256`, `perPushDeadlineMs = 1,000`, and at most 8 concurrent stream sessions per engine.
+- Unbounded `customRegex@v1` rules are rejected at `startStream` by default (`UnboundedCustomMode::Reject`), or explicitly buffered until `finish()` (`UnboundedCustomMode::BufferUntilFinish`).
+- On `Held`, `cancel()`, `release()`, or engine `shutdown()`, Rust immediately latches a terminal hold and zeroizes holdback buffers on a best-effort basis; the language wrappers cancel the upstream token stream immediately.
+
+## Local LLM semantic escalation
+
+Policies using `schemaVersion: 3` may declare an optional `semanticEscalation` rule that pairs deterministic Tier-0 rules with a caller-supplied on-device LLM harness (`GuardEscalator` in Swift, Kotlin, and Flutter) without bundling model weights or runtime dependencies into the core SDK.
+
+Fail-closed contract and boundaries:
+- **Deterministic Tier-0 first:** If a Tier-0 rule returns `block`, Phase 2 is skipped. When `preRedactTier0: true` (default), all Tier-0 matches (including `warn`) are replaced with placeholders before `inputText` is handed to the local model, and Phase 2 is skipped fail-closed (`tier0Incomplete`) if any required Tier-0 rule failed to complete.
+- **Pull-time `AdapterProfile` gate:** Policies declare `privacyProfile` (`strictLocal` by default, or `managedServices`). Rust checks the adapter's declared profile on pull *before* releasing `inputText`; a `managedServices` adapter (such as Android ML Kit GenAI / AICore) is rejected with `adapterPolicyMismatch` against a `strictLocal` policy. This is an accidental-misconfiguration guardrail, not cryptographic network isolation against a malicious host or adapter.
+- **Zero silent truncation:** Inputs exceeding `maxInputBytes` (1–32,768 UTF-8 bytes; default 8,192) fail closed with `semanticInputLimit` rather than truncating trailing content.
+- **Rust-enforced deadlines and concurrency:** The Rust worker thread enforces `timeoutMs` (100–15,000 ms; default 3,000 ms) via `recv_timeout` and bounds in-flight escalations (`1..=8`; default 2), freeing snapshots promptly even if a host adapter hangs.
+- **Strict verdict validation:** Verdicts are capped at 8 KiB, bound to a random 128-bit `requestNonce`, require exact category coverage (no missing, duplicate, or extra categories), and use a mutually exclusive `Discrete { flagged }` or `Scored { score }` union. Malformed JSON, nonce mismatches, or out-of-range scores fail closed.
+- **OS safety refusals:** Built-in vendor guardrails (e.g., Apple Foundation Models `guardrailViolation`) report `adapterSafetyRefusal`, handled explicitly via `onSafetyRefusal` (`needsReview` default, `block`, or `useOnUnavailable`) and never silently bypassed by `GuardEscalator.fallback(...)`.
+- **Honest limitations:** Semantic judgments depend entirely on the caller's chosen local model and prompt template. Per-request nonce delimiters (`buildIsolatedInput()`) and constrained decoding reduce formatting errors, but do **not** eliminate adaptive prompt injection or misclassification in small local LLMs. Always pair semantic escalation with deterministic Tier-0 rules. See [docs/recipes/README.md](recipes/README.md) for copy-paste harness integrations.

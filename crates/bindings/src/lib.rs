@@ -460,13 +460,13 @@ pub struct Capabilities {
     pub detectors: Vec<Detector>,
     /// Declared IBAN country subset.
     pub iban_countries: Vec<String>,
-    /// Whether model-based detection is implemented (false).
+    /// Whether local LLM semantic escalation is implemented (true).
     pub models: bool,
     /// Whether OCR is implemented (false).
     pub ocr: bool,
     /// Whether image inputs are implemented (false).
     pub images: bool,
-    /// Whether streaming inputs are implemented (false).
+    /// Whether streaming holdback evaluation is implemented (true).
     pub streaming: bool,
 }
 impl From<core::Capabilities> for Capabilities {
@@ -542,6 +542,233 @@ impl TextSnapshot {
 pub struct ValidatedPolicy {
     inner: Arc<core::ExecutionPlan>,
 }
+mapped_enum!(
+    /// Controls how confirmed matches affect streaming output emission.
+    StreamEmitMode {
+        /// Optimistic prefix-finalized redaction; holds on Block/NeedsReview/Incomplete.
+        RedactInStream,
+        /// Strict atomic policy release; holds on first confirmed Redact/NeedsReview/Block.
+        HoldOnMatch,
+    }
+);
+mapped_enum!(
+    /// Controls streaming admission for unbounded customRegex@v1 rules.
+    UnboundedCustomMode {
+        /// Reject unbounded custom regexes at start_stream with InvalidConfiguration.
+        Reject,
+        /// Admit unbounded custom regexes by holding all output until finish().
+        BufferUntilFinish,
+    }
+);
+mapped_enum!(
+    /// Declared operational privacy profile of a host local LLM harness adapter.
+    AdapterProfile {
+        /// Strictly local on-device harness with zero SDK/service network requests.
+        StrictLocal,
+        /// OS-managed local runtime (e.g. Android ML Kit GenAI / AICore).
+        ManagedServices,
+    }
+);
+mapped_enum!(
+    /// Closed, content-free failure vocabulary reported by host local LLM adapters.
+    AdapterFailureReason {
+        /// OS or local model runtime is unavailable on this device/OS version.
+        AdapterUnavailable,
+        /// OS/local model triggered its own built-in safety refusal on the input.
+        AdapterSafetyRefusal,
+        /// Host adapter exceeded its execution timeout.
+        AdapterTimeout,
+        /// Host adapter observed cancellation before producing a verdict.
+        AdapterCanceled,
+        /// Local LLM runtime is busy and rejected admission.
+        AdapterBusy,
+        /// Device memory ceiling prevented loading or running the local model.
+        AdapterMemoryLimit,
+        /// Adapter privacy profile did not satisfy the policy privacyProfile.
+        AdapterPolicyMismatch,
+        /// Unspecified local runtime or parsing failure.
+        AdapterError,
+    }
+);
+mapped_enum!(
+    /// Outcome of submitting or failing a pending Phase-2 semantic escalation.
+    SubmitAck {
+        /// Submission won the race and published the terminal evaluation result.
+        Accepted,
+        /// A terminal result already won (timeout, cancel, shutdown, or duplicate submit).
+        AlreadyTerminal,
+    }
+);
+
+/// Configuration for a bounded streaming evaluation session.
+#[derive(Clone, uniffi::Record)]
+pub struct StreamConfig {
+    /// Emission trust model (`RedactInStream` or `HoldOnMatch`).
+    pub emit_mode: StreamEmitMode,
+    /// Per-push cooperative scan deadline in milliseconds (1..=60,000; default 1,000).
+    pub per_push_deadline_ms: u32,
+    /// Maximum total UTF-8 bytes accepted across the stream.
+    pub max_session_bytes: u32,
+    /// Maximum retained unemitted holdback bytes.
+    pub max_holdback_bytes: u32,
+    /// Maximum consecutive stripped invisible/bidi bytes in identifier view.
+    pub max_invisible_run_bytes: u32,
+    /// Maximum UTF-8 bytes in a single extended grapheme cluster.
+    pub max_grapheme_bytes: u32,
+    /// Admission behavior for custom regexes without a bounded match length.
+    pub unbounded_custom_mode: UnboundedCustomMode,
+}
+impl From<StreamConfig> for core::StreamConfig {
+    fn from(x: StreamConfig) -> Self {
+        Self {
+            emit_mode: x.emit_mode.into(),
+            per_push_deadline_ms: x.per_push_deadline_ms,
+            max_session_bytes: x.max_session_bytes,
+            max_holdback_bytes: x.max_holdback_bytes,
+            max_invisible_run_bytes: x.max_invisible_run_bytes,
+            max_grapheme_bytes: x.max_grapheme_bytes,
+            unbounded_custom_mode: x.unbounded_custom_mode.into(),
+        }
+    }
+}
+
+/// Incremental outcome returned by `StreamSession.push_utf8` or `push_text`.
+/// Never log `text` or `report_json`.
+#[derive(Clone, uniffi::Record)]
+pub struct StreamStepResult {
+    /// True when the session latched a terminal hold; no further text will emit.
+    pub held: bool,
+    /// Newly confirmed safe or inline-redacted text prefix (empty when held).
+    pub text: String,
+    /// Unemitted bytes currently held back inside the session window.
+    pub withheld_utf8: u32,
+    /// Cumulative original UTF-8 bytes accounted as emitted so far.
+    pub emitted_utf8: u32,
+    /// Cumulative finalized findings recorded so far.
+    pub findings_count: u32,
+    /// True if any earlier step emitted nonempty prefix text before holding.
+    pub had_partial_output: bool,
+    /// Terminal local report JSON when `held == true`; None while streaming.
+    pub report_json: Option<String>,
+}
+
+/// Terminal outcome returned by `StreamSession.finish`. Never log `emitted_text` or `report_json`.
+#[derive(Clone, uniffi::Record)]
+pub struct StreamFinalResult {
+    /// Final flushed prefix/tail text (empty if held or already finished).
+    pub emitted_text: String,
+    /// Whether the session terminated in a held state.
+    pub held: bool,
+    /// True if any nonempty text was emitted prior to terminal completion or hold.
+    pub had_partial_output: bool,
+    /// Complete terminal local report JSON across the full logical stream.
+    pub report_json: String,
+}
+
+/// Immutable, nonce-bound escalation request pulled by a host local LLM adapter.
+/// Treat `input_text` as private; never log it.
+#[derive(Clone, uniffi::Record)]
+pub struct EscalationRequest {
+    /// Escalation request schema version, currently 1.
+    pub schema_version: u32,
+    /// Content-independent evaluation identifier.
+    pub evaluation_id: String,
+    /// Content-independent snapshot identifier.
+    pub snapshot_id: String,
+    /// Random 128-bit hex nonce binding the verdict to this escalation.
+    pub request_nonce: String,
+    /// Caller-configured semantic escalation rule identifier.
+    pub rule_id: String,
+    /// Bounded, optionally Tier-0 pre-redacted input text for local LLM evaluation.
+    pub input_text: String,
+    /// Closed camelCase list of semantic categories the verdict must judge.
+    pub requested_categories: Vec<String>,
+    /// Remaining timeout budget in milliseconds when pulled.
+    pub deadline_remaining_ms: u32,
+    /// Privacy profile required by the policy.
+    pub required_privacy_profile: AdapterProfile,
+}
+
+/// Bounded Rust-owned streaming evaluation session with dynamic prefix-automaton holdback.
+#[derive(uniffi::Object)]
+pub struct StreamSession {
+    inner: Arc<core::StreamSession>,
+}
+#[uniffi::export]
+impl StreamSession {
+    /// Random content-independent reference identifier.
+    pub fn id(&self) -> String {
+        self.inner.id().into()
+    }
+    /// Configured emission trust model.
+    pub fn emit_mode(&self) -> StreamEmitMode {
+        self.inner.emit_mode().into()
+    }
+    /// Pushes arbitrary UTF-8 bytes, buffering 1–3 incomplete trailing UTF-8 sequence bytes
+    /// across BPE token boundaries.
+    pub fn push_utf8(&self, bytes: Vec<u8>) -> Result<StreamStepResult, GuardError> {
+        self.map_step(self.inner.push_utf8(&bytes)?)
+    }
+    /// Pushes a valid UTF-8 text chunk.
+    pub fn push_text(&self, chunk: String) -> Result<StreamStepResult, GuardError> {
+        self.map_step(self.inner.push_text(&chunk)?)
+    }
+    /// Finalizes the stream, flushing any remaining held tail and returning terminal metadata.
+    pub fn finish(&self) -> Result<StreamFinalResult, GuardError> {
+        let fin = self.inner.finish()?;
+        let report_json = self.inner.encode_report_json(&fin.report)?;
+        Ok(StreamFinalResult {
+            emitted_text: fin.emitted_text,
+            held: fin.held,
+            had_partial_output: fin.had_partial_output,
+            report_json,
+        })
+    }
+    /// Competes with terminal completion, latching a canceled hold and zeroizing buffers.
+    pub fn cancel(&self) -> CancelAck {
+        self.inner.cancel().into()
+    }
+    /// Idempotently invalidates future operations and zeroizes retained buffers.
+    pub fn release(&self) {
+        self.inner.release();
+    }
+}
+impl StreamSession {
+    fn map_step(&self, step: core::StreamStep) -> Result<StreamStepResult, GuardError> {
+        match step {
+            core::StreamStep::Emit {
+                text,
+                withheld_utf8,
+                emitted_utf8,
+                findings_count,
+            } => Ok(StreamStepResult {
+                held: false,
+                text,
+                withheld_utf8,
+                emitted_utf8,
+                findings_count,
+                had_partial_output: false,
+                report_json: None,
+            }),
+            core::StreamStep::Held {
+                report,
+                had_partial_output,
+            } => {
+                let report_json = self.inner.encode_report_json(&report)?;
+                Ok(StreamStepResult {
+                    held: true,
+                    text: String::new(),
+                    withheld_utf8: 0,
+                    emitted_utf8: 0,
+                    findings_count: report.findings.len() as u32,
+                    had_partial_output,
+                    report_json: Some(report_json),
+                })
+            }
+        }
+    }
+}
+
 /// Admitted evaluation. Dropping a language task does not guarantee cancellation;
 /// cancel explicitly, await terminal metadata, then release retained resources.
 #[derive(uniffi::Object)]
@@ -592,6 +819,44 @@ impl EvaluationHandle {
     /// The returned host string is outside SDK zeroization and lifetime control.
     pub fn read_redacted_text(&self) -> Result<String, GuardError> {
         Ok(self.inner.read_redacted_text()?)
+    }
+    /// Awaits a Phase-2 semantic escalation request, enforcing `adapter_profile` on pull
+    /// before releasing `input_text`. Returns None if no escalation is needed or rejected.
+    pub async fn await_escalation(
+        &self,
+        adapter_profile: AdapterProfile,
+    ) -> Result<Option<EscalationRequest>, GuardError> {
+        let req = self.inner.await_escalation(adapter_profile.into()).await?;
+        Ok(req.map(|r| EscalationRequest {
+            schema_version: r.schema_version,
+            evaluation_id: r.evaluation_id,
+            snapshot_id: r.snapshot_id,
+            request_nonce: r.request_nonce,
+            rule_id: r.rule_id,
+            input_text: r.input_text,
+            requested_categories: r
+                .requested_categories
+                .into_iter()
+                .map(|c| c.id().to_owned())
+                .collect(),
+            deadline_remaining_ms: r.deadline_remaining_ms,
+            required_privacy_profile: r.required_privacy_profile.into(),
+        }))
+    }
+    /// Validates (max 8 KiB, strict schema) and submits a JSON semantic verdict.
+    pub fn submit_escalation_verdict_json(&self, json: String) -> Result<SubmitAck, GuardError> {
+        Ok(self.inner.submit_escalation_verdict_json(&json)?.into())
+    }
+    /// Reports a content-free adapter failure for a pending Phase-2 escalation.
+    pub fn fail_escalation(
+        &self,
+        request_nonce: String,
+        reason: AdapterFailureReason,
+    ) -> Result<SubmitAck, GuardError> {
+        Ok(self
+            .inner
+            .fail_escalation(&request_nonce, reason.into())?
+            .into())
     }
 }
 /// Bounded local engine with one worker. Await shutdown for worker exit;
@@ -671,6 +936,24 @@ impl GuardEngine {
                 .inner
                 .start_plan(&snapshot.inner, policy.inner.clone())?,
         }))
+    }
+    /// Starts a bounded streaming evaluation session for a validated policy or compiled plan.
+    /// Passing `None` uses `StreamConfig::default_for_plan` (72 KiB holdback if PrivateKey is active).
+    pub fn start_stream(
+        &self,
+        policy: Arc<ValidatedPolicy>,
+        config: Option<StreamConfig>,
+    ) -> Result<Arc<StreamSession>, GuardError> {
+        let cfg = config
+            .map(Into::into)
+            .unwrap_or_else(|| core::StreamConfig::default_for_plan(&policy.inner));
+        Ok(Arc::new(StreamSession {
+            inner: self.inner.start_stream(policy.inner.clone(), cfg)?,
+        }))
+    }
+    /// Configures maximum concurrent in-flight semantic escalations (1..=8; default 2).
+    pub fn set_max_pending_escalations(&self, max: u32) -> Result<(), GuardError> {
+        Ok(self.inner.set_max_pending_escalations(max)?)
     }
     /// Once polled, closes admission, cancels unfinished work, revokes artifact
     /// reads, and awaits worker exit. Idempotent; existing completed metadata is

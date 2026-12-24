@@ -10,7 +10,8 @@ for task-specific checks and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for so
 - Preserve bounded admission, content-free errors/diagnostics, explicit cancellation/release,
   and shutdown that waits for worker exit. Never log input, matches, policies or native exception text.
 - Regenerate UniFFI and Pigeon outputs with the pinned commands in the architecture guide.
-  `generated/TextAccess.swift`, `generated/PackAccess.swift` and `generated/NoticeAccess.swift` are handwritten exceptions.
+  `generated/TextAccess.swift`, `generated/PackAccess.swift`, `generated/StreamAccess.swift`,
+  `generated/EscalatorAccess.swift` and `generated/NoticeAccess.swift` are handwritten exceptions.
   Do not reformat generated bindings or change enum order as a cosmetic edit.
 - The canonical corpus is `fixtures/contract-v1.json`; its hash and Rust/Flutter copies are checked.
   Treat intentional contract changes as reviewed corpus/version changes, not fixture cleanup.

@@ -168,3 +168,124 @@ extension EvaluationResult {
         )
     }
 }
+
+extension GuardStreamEmitMode {
+    var nativeValue: StreamEmitMode {
+        switch self {
+        case .redactInStream: return .redactInStream
+        case .holdOnMatch: return .holdOnMatch
+        }
+    }
+}
+
+extension GuardUnboundedCustomMode {
+    var nativeValue: UnboundedCustomMode {
+        switch self {
+        case .reject: return .reject
+        case .bufferUntilFinish: return .bufferUntilFinish
+        }
+    }
+}
+
+extension GuardAdapterProfile {
+    var nativeValue: AdapterProfile {
+        switch self {
+        case .strictLocal: return .strictLocal
+        case .managedServices: return .managedServices
+        }
+    }
+}
+
+extension AdapterProfile {
+    var flutterValue: GuardAdapterProfile {
+        switch self {
+        case .strictLocal: return .strictLocal
+        case .managedServices: return .managedServices
+        }
+    }
+}
+
+extension GuardAdapterFailureReason {
+    var nativeValue: AdapterFailureReason {
+        switch self {
+        case .adapterUnavailable: return .adapterUnavailable
+        case .adapterSafetyRefusal: return .adapterSafetyRefusal
+        case .adapterTimeout: return .adapterTimeout
+        case .adapterCanceled: return .adapterCanceled
+        case .adapterBusy: return .adapterBusy
+        case .adapterMemoryLimit: return .adapterMemoryLimit
+        case .adapterPolicyMismatch: return .adapterPolicyMismatch
+        case .adapterError: return .adapterError
+        }
+    }
+}
+
+extension SubmitAck {
+    var flutterValue: GuardSubmitAck {
+        switch self {
+        case .accepted: return .accepted
+        case .alreadyTerminal: return .alreadyTerminal
+        }
+    }
+}
+
+extension GuardStreamConfig {
+    func nativeValue() throws -> StreamConfig {
+        func checked(_ value: Int64) throws -> UInt32 {
+            guard let result = UInt32(exactly: value) else {
+                throw PigeonError(code: "InvalidConfiguration", message: nil, details: nil)
+            }
+            return result
+        }
+        return try StreamConfig(
+            emitMode: emitMode.nativeValue,
+            perPushDeadlineMs: checked(perPushDeadlineMs),
+            maxSessionBytes: checked(maxSessionBytes),
+            maxHoldbackBytes: checked(maxHoldbackBytes),
+            maxInvisibleRunBytes: checked(maxInvisibleRunBytes),
+            maxGraphemeBytes: checked(maxGraphemeBytes),
+            unboundedCustomMode: unboundedCustomMode.nativeValue
+        )
+    }
+}
+
+extension StreamStepResult {
+    func flutterValue() -> GuardStreamStep {
+        GuardStreamStep(
+            held: held,
+            text: text,
+            withheldUtf8: Int64(withheldUtf8),
+            emittedUtf8: Int64(emittedUtf8),
+            findingsCount: Int64(findingsCount),
+            hadPartialOutput: hadPartialOutput,
+            reportJson: reportJson
+        )
+    }
+}
+
+extension StreamFinalResult {
+    func flutterValue() -> GuardStreamFinal {
+        GuardStreamFinal(
+            emittedText: emittedText,
+            held: held,
+            hadPartialOutput: hadPartialOutput,
+            reportJson: reportJson
+        )
+    }
+}
+
+extension EscalationRequest {
+    func flutterValue() -> GuardEscalationRequest {
+        GuardEscalationRequest(
+            schemaVersion: Int64(schemaVersion),
+            evaluationId: evaluationId,
+            snapshotId: snapshotId,
+            requestNonce: requestNonce,
+            ruleId: ruleId,
+            inputText: inputText,
+            requestedCategories: requestedCategories,
+            deadlineRemainingMs: Int64(deadlineRemainingMs),
+            requiredPrivacyProfile: requiredPrivacyProfile.flutterValue
+        )
+    }
+}

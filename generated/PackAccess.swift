@@ -85,6 +85,7 @@ public struct PackReport: Codable, Sendable, Equatable, CustomStringConvertible 
     public let warnings: [String]
     public let elapsedMicros: UInt64
     public let queueWaitMicros: UInt64
+    public let escalationMicros: UInt64
 
     public init(
         schemaVersion: UInt32 = 2,
@@ -100,7 +101,8 @@ public struct PackReport: Codable, Sendable, Equatable, CustomStringConvertible 
         coverage: [PackCoverage],
         warnings: [String],
         elapsedMicros: UInt64,
-        queueWaitMicros: UInt64 = 0
+        queueWaitMicros: UInt64 = 0,
+        escalationMicros: UInt64 = 0
     ) {
         self.schemaVersion = schemaVersion
         self.evaluationId = evaluationId
@@ -116,12 +118,13 @@ public struct PackReport: Codable, Sendable, Equatable, CustomStringConvertible 
         self.warnings = warnings
         self.elapsedMicros = elapsedMicros
         self.queueWaitMicros = queueWaitMicros
+        self.escalationMicros = escalationMicros
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, evaluationId, snapshotId, policyId, policyVersion
         case status, action, canSubmit, packs, findings, coverage, warnings
-        case elapsedMicros, queueWaitMicros
+        case elapsedMicros, queueWaitMicros, escalationMicros
     }
 
     public init(from decoder: Decoder) throws {
@@ -140,6 +143,7 @@ public struct PackReport: Codable, Sendable, Equatable, CustomStringConvertible 
         warnings = try c.decode([String].self, forKey: .warnings)
         elapsedMicros = try c.decode(UInt64.self, forKey: .elapsedMicros)
         queueWaitMicros = try c.decodeIfPresent(UInt64.self, forKey: .queueWaitMicros) ?? 0
+        escalationMicros = try c.decodeIfPresent(UInt64.self, forKey: .escalationMicros) ?? 0
     }
 
     /// Fixed SDK categories matched in this report (content-free, no caller rule IDs).
@@ -306,7 +310,7 @@ public struct PackOverrideSpec: Sendable, Equatable {
     }
 }
 
-/// Immutable fluent builder for schemaVersion 2 local policy JSON documents.
+/// Immutable fluent builder for schemaVersion 2/3 local policy JSON documents.
 public struct PackPolicyBuilder: Sendable, Equatable {
     public let id: String
     public let version: String
@@ -315,6 +319,7 @@ public struct PackPolicyBuilder: Sendable, Equatable {
     public let definitions: [PackDefinitionSpec]
     public let exclude: [String]
     public let overrides: [PackOverrideSpec]
+    public let semanticEscalation: SemanticEscalationRuleSpec?
 
     public init(
         id: String = "default",
@@ -323,7 +328,8 @@ public struct PackPolicyBuilder: Sendable, Equatable {
         packs: [String] = [],
         definitions: [PackDefinitionSpec] = [],
         exclude: [String] = [],
-        overrides: [PackOverrideSpec] = []
+        overrides: [PackOverrideSpec] = [],
+        semanticEscalation: SemanticEscalationRuleSpec? = nil
     ) {
         self.id = id
         self.version = version
@@ -332,19 +338,22 @@ public struct PackPolicyBuilder: Sendable, Equatable {
         self.definitions = definitions
         self.exclude = exclude
         self.overrides = overrides
+        self.semanticEscalation = semanticEscalation
     }
 
     public func addingMandatory(_ packId: String) -> PackPolicyBuilder {
         PackPolicyBuilder(
             id: id, version: version, mandatory: mandatory + [packId],
-            packs: packs, definitions: definitions, exclude: exclude, overrides: overrides
+            packs: packs, definitions: definitions, exclude: exclude, overrides: overrides,
+            semanticEscalation: semanticEscalation
         )
     }
 
     public func including(_ packId: String) -> PackPolicyBuilder {
         PackPolicyBuilder(
             id: id, version: version, mandatory: mandatory,
-            packs: packs + [packId], definitions: definitions, exclude: exclude, overrides: overrides
+            packs: packs + [packId], definitions: definitions, exclude: exclude, overrides: overrides,
+            semanticEscalation: semanticEscalation
         )
     }
 
@@ -353,14 +362,16 @@ public struct PackPolicyBuilder: Sendable, Equatable {
             id: id, version: version, mandatory: mandatory,
             packs: include ? packs + [definition.id] : packs,
             definitions: definitions + [definition],
-            exclude: exclude, overrides: overrides
+            exclude: exclude, overrides: overrides,
+            semanticEscalation: semanticEscalation
         )
     }
 
     public func excluding(_ detectorId: String) -> PackPolicyBuilder {
         PackPolicyBuilder(
             id: id, version: version, mandatory: mandatory,
-            packs: packs, definitions: definitions, exclude: exclude + [detectorId], overrides: overrides
+            packs: packs, definitions: definitions, exclude: exclude + [detectorId], overrides: overrides,
+            semanticEscalation: semanticEscalation
         )
     }
 
@@ -372,13 +383,22 @@ public struct PackPolicyBuilder: Sendable, Equatable {
         PackPolicyBuilder(
             id: id, version: version, mandatory: mandatory,
             packs: packs, definitions: definitions, exclude: exclude,
-            overrides: overrides + [PackOverrideSpec(detector: detectorId, onMatch: onMatch, onUnavailable: onUnavailable)]
+            overrides: overrides + [PackOverrideSpec(detector: detectorId, onMatch: onMatch, onUnavailable: onUnavailable)],
+            semanticEscalation: semanticEscalation
+        )
+    }
+
+    public func withSemanticEscalation(_ rule: SemanticEscalationRuleSpec) -> PackPolicyBuilder {
+        PackPolicyBuilder(
+            id: id, version: version, mandatory: mandatory,
+            packs: packs, definitions: definitions, exclude: exclude,
+            overrides: overrides, semanticEscalation: rule
         )
     }
 
     public func buildJson() throws -> String {
-        let obj: [String: Any] = [
-            "schemaVersion": 2,
+        var obj: [String: Any] = [
+            "schemaVersion": semanticEscalation != nil ? 3 : 2,
             "id": id,
             "version": version,
             "mandatory": mandatory,
@@ -387,6 +407,9 @@ public struct PackPolicyBuilder: Sendable, Equatable {
             "exclude": exclude,
             "overrides": overrides.map { $0.toJsonObject() },
         ]
+        if let semanticEscalation {
+            obj["semanticEscalation"] = semanticEscalation.toJsonObject()
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: obj) else {
             throw GuardError.InvalidPolicy(reason: "invalidJsonSyntax")
         }
@@ -447,7 +470,7 @@ public extension GuardEngine {
     }
 }
 
-private func actionWire(_ action: Action) -> String {
+internal func actionWire(_ action: Action) -> String {
     switch action {
     case .allow: return "allow"
     case .warn: return "warn"
@@ -457,7 +480,7 @@ private func actionWire(_ action: Action) -> String {
     }
 }
 
-private func unavailableWire(_ unavailable: Unavailable) -> String {
+internal func unavailableWire(_ unavailable: Unavailable) -> String {
     switch unavailable {
     case .recordWarning: return "recordWarning"
     case .needsReview: return "needsReview"

@@ -1,5 +1,7 @@
 package io.github.dhruv1110.ondevice_guard.lifecycle
 
+import io.github.dhruv1110.ondeviceguard.AdapterProfile
+import io.github.dhruv1110.ondeviceguard.EscalationRequest
 import io.github.dhruv1110.ondeviceguard.EvaluationHandle
 import io.github.dhruv1110.ondeviceguard.EvaluationResult
 import java.util.concurrent.atomic.AtomicBoolean
@@ -68,6 +70,9 @@ internal class OwnedEvaluation(val handle: EvaluationHandle) {
         suspend fun packReport(): String = owner.handle.packReport()
 
         suspend fun result(): EvaluationResult = owner.handle.result()
+
+        suspend fun awaitEscalation(adapterProfile: AdapterProfile): EscalationRequest? =
+            owner.handle.awaitEscalation(adapterProfile)
 
         override fun close() {
             if (closed.compareAndSet(false, true)) owner.finishResult()
