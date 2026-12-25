@@ -78,7 +78,7 @@ final List<FeatureSuite> registeredSuites = [
     id: 'catalog',
     group: 'Metadata & Compliance',
     title: 'Catalog, Diff & Notices',
-    subtitle: 'Search 41 detectors & algorithms, diff plans & inspect notices',
+    subtitle: 'Search 42 detectors & algorithms, diff plans & inspect notices',
     icon: Icons.menu_book,
     builder: (_) => const CatalogSuiteScreen(),
   ),

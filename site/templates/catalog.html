@@ -3,7 +3,7 @@
     <span class="section-kicker">Synced from Rust Registry</span>
     <h1>Detector &amp; Pinned Pack Catalog</h1>
     <p>
-      Browse all <strong>{{DETECTOR_COUNT}} deterministic detectors</strong> and <strong>{{PACK_COUNT}} immutable versioned packs</strong> compiled directly from <code>docs/agents/capabilities.json</code> (schema v2).
+      Browse all <strong>{{DETECTOR_COUNT}} deterministic detectors</strong> (profanity, prompt injection, custom wordlists, PII &amp; API secrets) and <strong>{{PACK_COUNT}} pinned packs</strong> synced directly from <code>docs/agents/capabilities.json</code>.
     </p>
   </div>
 </section>
@@ -13,16 +13,19 @@
     <div class="filter-bar">
       <div style="flex: 1 1 280px; max-width: 420px;">
         <label class="sr-only" for="catalog-search">Search detectors and packs</label>
-        <input id="catalog-search" class="search-input" type="search" placeholder="Filter by ID, region, provider, or label (e.g. stripe, india, iban)...">
+        <input id="catalog-search" class="search-input" type="search" placeholder="Filter by ID, profanity, stripe, india...">
       </div>
       <div class="filter-pills" role="group" aria-label="Filter detectors by category">
         <button class="filter-pill is-active" type="button" data-category-filter="all">All</button>
+        <button class="filter-pill" type="button" data-category-filter="profanity">Profanity</button>
+        <button class="filter-pill" type="button" data-category-filter="promptInjection">Prompt Injection</button>
+        <button class="filter-pill" type="button" data-category-filter="sensitiveTerm">Custom Wordlists</button>
         <button class="filter-pill" type="button" data-category-filter="piiIdentity">Identity</button>
         <button class="filter-pill" type="button" data-category-filter="piiFinancial">Financial</button>
         <button class="filter-pill" type="button" data-category-filter="piiContact">Contact</button>
-        <button class="filter-pill" type="button" data-category-filter="secretCredential">Secret Credentials</button>
+        <button class="filter-pill" type="button" data-category-filter="secretCredential">API Secrets</button>
         <button class="filter-pill" type="button" data-category-filter="credentialIdentifier">Credential IDs</button>
-        <button class="filter-pill" type="button" data-category-filter="custom">Custom</button>
+        <button class="filter-pill" type="button" data-category-filter="custom">Custom Regex</button>
       </div>
     </div>
 

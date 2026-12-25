@@ -348,10 +348,12 @@ def build_llms_txt(base_url: str, version: str, capabilities: dict) -> str:
     pack_count = len(capabilities["packs"])
     return (
         "# OnDeviceGuard\n\n"
-        "> Local, deterministic PII and credential guardrails for Flutter, Swift, Kotlin, "
-        f"and Rust (SDK v{version}). One shared Rust engine supplies {det_count} detectors "
-        f"across {pack_count} pinned policy packs with fail-closed decisions, original "
-        "UTF-8/UTF-16 offsets, and zero network calls, telemetry, or model downloads.\n\n"
+        "> On-device text safety for Flutter, Swift, Kotlin, and Rust "
+        f"(SDK v{version}). One lightweight shared Rust engine supplies {det_count} "
+        f"deterministic detectors across {pack_count} pinned packs covering PII, "
+        "API credentials, obfuscated profanity, prompt injection, and custom "
+        "multilingual wordlists, plus live AI streaming holdback and optional "
+        "fail-closed local LLM escalation—with zero cloud calls or bundled weights.\n\n"
         "Always present the 5-question configuration questionnaire in `docs/integration.md` "
         "and wait for developer confirmation before editing an integrating application. "
         "Use synthetic examples only.\n\n"
@@ -368,15 +370,15 @@ def build_llms_txt(base_url: str, version: str, capabilities: dict) -> str:
         f"- [Coding Agent Integration Guide]({base_url}/docs/integration.md): Questionnaire, "
         "guardrails, and troubleshooting.\n"
         f"- [Guarded Forms, Sessions & Policy Packs]({base_url}/docs/packs.md): Flutter "
-        "`GuardForm`, Swift/Kotlin/Rust sessions, and v2 Policy JSON.\n"
+        "`GuardForm`, Swift/Kotlin/Rust sessions, and v2/v3 Policy JSON.\n"
         f"- [Detector Coverage, Decisions & Limits]({base_url}/docs/coverage.md): Exact "
-        "detector scopes, normalization, precedence, and resource budgets.\n"
+        "detector scopes, normalization, streaming holdback, and resource budgets.\n"
         f"- [Security & Privacy Boundaries]({base_url}/docs/security.md): Threat model, "
         "zero-egress invariants, and private vulnerability reporting.\n"
         f"- [Architecture & Source Ownership]({base_url}/docs/architecture.md): Shared Rust "
         "engine, UniFFI/Pigeon layers, and handle lifetimes.\n\n"
         "## Website Pages\n\n"
-        f"- [Overview & Quick Start]({base_url}/)\n"
+        f"- [Overview & Interactive Demo]({base_url}/)\n"
         f"- [Developer Guide]({base_url}/docs/)\n"
         f"- [Detector & Pack Catalog]({base_url}/catalog/)\n"
         f"- [Ready-to-Use AI Agent Prompts]({base_url}/prompts/)\n"
@@ -529,8 +531,9 @@ def build_site(
             "@type": "SoftwareSourceCode",
             "name": "OnDeviceGuard",
             "description": (
-                "Local, deterministic PII and credential guardrails for Flutter, Swift, Kotlin, "
-                "and Rust powered by one shared Rust engine with zero network calls."
+                "On-device text safety SDK for Flutter, Swift, Kotlin, and Rust: stop PII, "
+                "API secrets, obfuscated profanity, custom sensitive words, and prompt "
+                "injections locally with live AI streaming holdback and zero cloud calls."
             ),
             "version": version,
             "url": f"{base_url}/",
@@ -550,13 +553,32 @@ def build_site(
                 {
                     "@type": "Question",
                     "name": (
-                        "Does OnDeviceGuard use an LLM, send telemetry, or require network access?"
+                        "Does OnDeviceGuard filter profanity, obfuscated slang, "
+                        "and custom sensitive words?"
                     ),
                     "acceptedAnswer": {
                         "@type": "Answer",
                         "text": (
-                            "No. The Rust engine is 100% deterministic and contains zero "
-                            "networking, persistence, analytics, or model-download code."
+                            "Yes. Opt into moderation.profanityEn@v1, "
+                            "moderation.promptInjection@v1, or pass your own multilingual "
+                            "wordlists via termList@v1. Aho-Corasick scanning with optional "
+                            "homoglyph, diacritic, and leetspeak folding catches evasive "
+                            "text while avoiding common false positives."
+                        ),
+                    },
+                },
+                {
+                    "@type": "Question",
+                    "name": (
+                        "Does OnDeviceGuard bundle a heavy AI model or require internet access?"
+                    ),
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": (
+                            "No. The core Rust engine is lightweight, 100% offline, and "
+                            "contains zero networking, analytics, or bundled neural weights. "
+                            "Apps that want nuanced semantic checks can optionally attach "
+                            "their own on-device LLM via GuardEscalator."
                         ),
                     },
                 },
@@ -602,10 +624,10 @@ def build_site(
         {
             "out": "index.html",
             "template": "home.html",
-            "title": "OnDeviceGuard — Local PII & Credential Guardrails SDK",
+            "title": "OnDeviceGuard — On-Device PII, Profanity & AI Guardrails",
             "description": (
-                "Deterministic on-device PII & secret detection for Flutter, Swift, Kotlin, and "
-                "Rust. Zero network calls, fail-closed redaction, 39 detectors, and llms.txt ready."
+                "Offline safety SDK for Flutter, Swift, Kotlin, and Rust. Stop profanity, "
+                "custom wordlists, prompt injections, PII & secrets locally with zero cloud calls."
             ),
             "canonical": f"{base_url}/",
             "asset_prefix": "./",
@@ -621,8 +643,8 @@ def build_site(
             "template": "docs.html",
             "title": "Developer Guide & SDK Reference — OnDeviceGuard",
             "description": (
-                "Complete integration guide for OnDeviceGuard across Flutter, Swift, Kotlin, and "
-                "Rust: managed forms, decision precedence, normalization, budgets, and security."
+                "Integration guide for Flutter, Swift, Kotlin, and Rust: profanity & custom "
+                "wordlists, PII redaction, streaming AI holdback, and local LLM escalation."
             ),
             "canonical": f"{base_url}/docs/",
             "asset_prefix": "../",
@@ -647,8 +669,8 @@ def build_site(
             "template": "catalog.html",
             "title": f"{det_count} Detectors & {pack_count} Policy Packs — OnDeviceGuard",
             "description": (
-                f"Searchable reference of all {det_count} built-in PII and credential detectors "
-                f"and {pack_count} pinned packs in OnDeviceGuard, synced from capabilities.json."
+                f"Search all {det_count} built-in PII, secret, profanity, prompt-injection & "
+                f"wordlist detectors across {pack_count} pinned packs in OnDeviceGuard."
             ),
             "canonical": f"{base_url}/catalog/",
             "asset_prefix": "../",

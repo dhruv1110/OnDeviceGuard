@@ -157,14 +157,18 @@ class _EscalationLexiconSuiteScreenState
             return GuardEscalationVerdict.forRequest(req, const []);
           }),
         );
+        final mismatchReasons = gated.coverage
+            .map((c) => c.reason)
+            .whereType<String>()
+            .toList();
         _results.add((
           name: '4. Pull-Time StrictLocal Privacy Gate',
           passed:
               !leakedToManaged &&
               gated.status == GuardStatus.incomplete &&
-              gated.warnings.contains('adapterPolicyMismatch'),
+              mismatchReasons.contains('adapterPolicyMismatch'),
           detail:
-              'leakedToManaged=$leakedToManaged, status=${gated.status.name}, warnings=${gated.warnings}',
+              'leakedToManaged=$leakedToManaged, status=${gated.status.name}, reasons=$mismatchReasons',
         ));
       } finally {
         await cascadeSession.close();
