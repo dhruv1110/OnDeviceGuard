@@ -24,6 +24,7 @@ final class GuardSemanticEscalationRule {
     this.onUnavailable = GuardUnavailable.needsReview,
     this.onSafetyRefusal = GuardSafetyRefusalBehavior.needsReview,
     this.threshold = 0.5,
+    this.compactModelJson,
     this.preRedactTier0 = true,
     this.maxInputBytes = 8192,
     this.timeoutMs = 3000,
@@ -36,6 +37,9 @@ final class GuardSemanticEscalationRule {
   final GuardAction onMatch;
   final GuardUnavailable onUnavailable;
   final GuardSafetyRefusalBehavior onSafetyRefusal;
+
+  /// Optional local model from the offline trainer. Rust validates it at compilation.
+  final String? compactModelJson;
   final double threshold;
   final bool preRedactTier0;
   final int maxInputBytes;
@@ -50,6 +54,8 @@ final class GuardSemanticEscalationRule {
     'onUnavailable': onUnavailable.name,
     'onSafetyRefusal': onSafetyRefusal.name,
     'threshold': threshold,
+    if (compactModelJson != null)
+      'trigger': {'type': 'compactCascade', 'model': compactModelJson!},
     'preRedactTier0': preRedactTier0,
     'maxInputBytes': maxInputBytes,
     'timeoutMs': timeoutMs,
@@ -67,6 +73,7 @@ final class GuardSemanticEscalationRule {
           onUnavailable == other.onUnavailable &&
           onSafetyRefusal == other.onSafetyRefusal &&
           threshold == other.threshold &&
+          compactModelJson == other.compactModelJson &&
           preRedactTier0 == other.preRedactTier0 &&
           maxInputBytes == other.maxInputBytes &&
           timeoutMs == other.timeoutMs &&
@@ -81,6 +88,7 @@ final class GuardSemanticEscalationRule {
     onUnavailable,
     onSafetyRefusal,
     threshold,
+    compactModelJson,
     preRedactTier0,
     maxInputBytes,
     timeoutMs,

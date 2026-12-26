@@ -209,3 +209,14 @@ corpus through the actual Flutter/native stack on a device or simulator.
 release regressions. Source tests do not replace built-consumer tests, final APK ABI/alignment checks,
 fresh compliance/security evidence, the scoped privacy probe or physical-device qualification.
 Use [CONTRIBUTING.md](../CONTRIBUTING.md) for the appropriate commands and CI lanes.
+
+
+## Optional semantic cascade
+
+[The classifier](../crates/engine/src/cascade.rs) validates the model once at plan
+compilation and runs bounded CPU inference during the worker's first phase.
+[The engine](../crates/engine/src/engine.rs) applies the same coverage, action and
+artifact rules to local and host verdicts. The Swift, Kotlin and Dart builders
+carry the opaque model through the existing schema 3 policy document. No wire
+enums or generated bindings change. [Evaluation tools](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md) run outside
+the distributed runtime.

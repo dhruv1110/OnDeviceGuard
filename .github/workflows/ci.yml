@@ -63,7 +63,7 @@ jobs:
                       text=True,
                   ).splitlines()
               if event == "pull_request":
-                  cd_prefixes = (".github/", "tools/", "release/", "third_party/")
+                  cd_prefixes = ("test_apps/", ".github/", "tools/", "release/", "third_party/")
                   cd_exact = {"packages/ondevice_guard/example/android/app/src/main/AndroidManifest.xml"}
                   run_full = any(f.startswith(cd_prefixes) or f in cd_exact for f in files)
               else:
@@ -128,6 +128,14 @@ jobs:
           tools/cargo.sh fmt --all -- --check
           tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
           tools/cargo.sh test --workspace --locked
+          tools/cargo.sh run --locked -p ondevice-guard-core --example stream_leak_bench
+          python3 tools/bench/synthetic.py
+          python3 tools/bench/challenge.py .local/bench/challenge.jsonl
+          tools/cargo.sh build --locked -p ondevice-guard-core --example guardbench
+          for precision in int8 fp16; do
+            python3 tools/bench/train.py .local/bench/train.jsonl .local/bench/calibration.jsonl ".local/bench/$precision.json" --precision "$precision"
+            python3 tools/bench/regression.py target/debug/examples/guardbench ".local/bench/$precision.json" .local/bench
+          done
           RUSTDOCFLAGS="-D warnings" tools/cargo.sh doc --workspace --no-deps --locked
           python3 -m unittest discover -s tools -p 'test_*.py'
 
@@ -154,6 +162,13 @@ jobs:
           cd example
           flutter pub get --enforce-lockfile
           dart format --output=none --set-exit-if-changed lib test integration_test
+          flutter analyze
+          flutter test
+
+      - name: Check the Flutter manual test app
+        working-directory: test_apps/flutter
+        run: |
+          flutter pub get
           flutter analyze
           flutter test
 
@@ -270,6 +285,7 @@ jobs:
       - name: Verify Swift consumer, core privacy probe and release compiler caches
         run: |
           swift test
+          xcodebuild -project test_apps/ios/OnDeviceGuardTestApp.xcodeproj -scheme OnDeviceGuardTestApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
           python3 tools/run_privacy_probe.py
           python3 - <<'PYCODE'
           import pathlib, shutil
@@ -355,6 +371,7 @@ jobs:
           assert len(zips) == 1
           extract_zip(zips[0], pathlib.Path("artifacts/maven"))
           PY
+          test_apps/android/gradlew -p test_apps/android :app:assembleDebug --no-daemon
           cd packages/ondevice_guard/example
           flutter pub get --enforce-lockfile
           for attempt in 1 2 3; do

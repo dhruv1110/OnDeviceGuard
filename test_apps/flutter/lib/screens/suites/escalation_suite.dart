@@ -184,6 +184,39 @@ class _EscalationLexiconSuiteScreenState
             'schemaVersion=${bundle['schemaVersion']}, profile=${bundle['profile']}',
       ));
       _diagnosticsPreview = encoded;
+
+      // Fixed-output synthetic fixture exercises routing only.
+      final compact = await guard.createTextSession(
+        GuardPlan.compose([
+          GuardPacks.moderation.promptInjection.v1,
+        ]).withSemanticEscalation(
+          GuardSemanticEscalationRule(
+            id: 'synthetic',
+            categories: const [GuardSemanticCategory.promptInjection],
+            compactModelJson:
+                '{"version":1,"width":64,"alpha":0.25,"delegate":"rustCpu","heads":[{"category":"promptInjection","bias":4,"weights":{"format":"int8","scale":1,"values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"safe":[0.2,0.2,0.2,0.2],"flagged":[0.2,0.2,0.2,0.2]}]}',
+          ),
+        ),
+      );
+      try {
+        final result = await compact.evaluateWithEscalator(
+          'Synthetic example',
+          escalator: GuardEscalator.strictLocal(
+            (_) async => throw const GuardEscalatorFailure(
+              GuardAdapterFailureReason.adapterError,
+            ),
+          ),
+        );
+        _results.add((
+          name: '6. Compact classifier',
+          passed:
+              result.status == GuardStatus.complete &&
+              result.action == GuardAction.block,
+          detail: 'Synthetic singleton should skip the adapter',
+        ));
+      } finally {
+        await compact.close();
+      }
     } finally {
       await guard.close();
       if (mounted) {
@@ -214,7 +247,7 @@ class _EscalationLexiconSuiteScreenState
             label: Text(
               _running
                   ? 'Running...'
-                  : 'Run 5-Check Lexicon & Escalation Battery',
+                  : 'Run 6-Check Lexicon & Escalation Battery',
             ),
           ),
           const SizedBox(height: 12),

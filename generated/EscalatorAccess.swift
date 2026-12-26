@@ -20,13 +20,18 @@ public enum SafetyRefusalBehavior: String, Codable, Sendable, Equatable {
 }
 
 /// Policy configuration for an optional Phase-2 local LLM semantic escalation rule (`schemaVersion: 3`).
-public struct SemanticEscalationRuleSpec: Sendable, Equatable {
+public struct SemanticEscalationRuleSpec: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String { "SemanticEscalationRuleSpec" }
+    public var debugDescription: String { description }
+
     public let id: String
     public let categories: [SemanticCategory]
     public let required: Bool
     public let onMatch: Action
     public let onUnavailable: Unavailable
     public let onSafetyRefusal: SafetyRefusalBehavior
+    /// Local model document from the offline trainer. Validated by Rust.
+    public let compactModelJson: String?
     public let threshold: Double
     public let preRedactTier0: Bool
     public let maxInputBytes: UInt32
@@ -41,6 +46,7 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable {
         onUnavailable: Unavailable = .needsReview,
         onSafetyRefusal: SafetyRefusalBehavior = .needsReview,
         threshold: Double = 0.5,
+        compactModelJson: String? = nil,
         preRedactTier0: Bool = true,
         maxInputBytes: UInt32 = 8_192,
         timeoutMs: UInt32 = 3_000,
@@ -53,6 +59,7 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable {
         self.onUnavailable = onUnavailable
         self.onSafetyRefusal = onSafetyRefusal
         self.threshold = threshold
+        self.compactModelJson = compactModelJson
         self.preRedactTier0 = preRedactTier0
         self.maxInputBytes = maxInputBytes
         self.timeoutMs = timeoutMs
@@ -60,7 +67,7 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable {
     }
 
     internal func toJsonObject() -> [String: Any] {
-        [
+        var object: [String: Any] = [
             "id": id,
             "categories": categories.map(\.rawValue),
             "required": required,
@@ -73,6 +80,10 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable {
             "timeoutMs": timeoutMs,
             "privacyProfile": adapterProfileWire(privacyProfile),
         ]
+        if let compactModelJson {
+            object["trigger"] = ["type": "compactCascade", "model": compactModelJson]
+        }
+        return object
     }
 }
 

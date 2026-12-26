@@ -109,6 +109,10 @@ Streaming invariants and limits:
 - Unbounded `customRegex@v1` rules are rejected at `startStream` by default (`UnboundedCustomMode::Reject`), or explicitly buffered until `finish()` (`UnboundedCustomMode::BufferUntilFinish`).
 - On `Held`, `cancel()`, `release()`, or engine `shutdown()`, Rust immediately latches a terminal hold and zeroizes holdback buffers on a best-effort basis; the language wrappers cancel the upstream token stream immediately.
 
+Document-level semantic policies require a snapshot. Starting a stream with one returns
+`InvalidConfiguration` before releasing text. Use a separate deterministic policy for
+the stream and evaluate a completed snapshot before committing the document.
+
 ## Local LLM semantic escalation
 
 Policies using `schemaVersion: 3` may declare an optional `semanticEscalation` rule that pairs deterministic Tier-0 rules with a caller-supplied on-device LLM harness (`GuardEscalator` in Swift, Kotlin, and Flutter) without bundling model weights or runtime dependencies into the core SDK.
@@ -121,3 +125,25 @@ Fail-closed contract and boundaries:
 - **Strict verdict validation:** Verdicts are capped at 8 KiB, bound to a random 128-bit `requestNonce`, require exact category coverage (no missing, duplicate, or extra categories), and use a mutually exclusive `Discrete { flagged }` or `Scored { score }` union. Malformed JSON, nonce mismatches, or out-of-range scores fail closed.
 - **OS safety refusals:** Built-in vendor guardrails (e.g., Apple Foundation Models `guardrailViolation`) report `adapterSafetyRefusal`, handled explicitly via `onSafetyRefusal` (`needsReview` default, `block`, or `useOnUnavailable`) and never silently bypassed by `GuardEscalator.fallback(...)`.
 - **Honest limitations:** Semantic judgments depend entirely on the caller's chosen local model and prompt template. Per-request nonce delimiters (`buildIsolatedInput()`) and constrained decoding reduce formatting errors, but do **not** eliminate adaptive prompt injection or misclassification in small local LLMs. Always pair semantic escalation with deterministic Tier-0 rules. See [docs/recipes/README.md](recipes/README.md) for copy-paste harness integrations.
+
+
+### Experimental compact classifier
+
+Set `compactModelJson` on the semantic rule in Dart, Kotlin or Swift to the UTF-8
+contents of a reviewed model file. At the Rust boundary this selects
+`trigger: {"type":"compactCascade","model":"<serialized model>"}`. Ordinary rules
+continue to call the host adapter. The model is private policy data and is never
+included in plan descriptions, diagnostics or the shipped SDK.
+
+The portable CPU classifier runs on the same bounded, optionally scrubbed input
+that would be offered to the host. Each requested category must have exactly one
+matching head in request order. A singleton prediction for every category completes
+the semantic rule in Rust. Flagged predictions use the existing on-match action and
+`compactClassifier` evidence. Empty or ambiguous sets and inputs under three bytes
+require the full host check. Invalid models fail policy compilation. A missing,
+canceled or failed required host check cannot approve a submission.
+
+Calibration is specific to the trained weights, quantization, input preparation,
+category and delegate. Use disjoint representative training, calibration and evaluation
+data. A model trained on synthetic examples is suitable only for testing plumbing.
+The model document is limited to 256 KiB within the existing 512 KiB policy limit.

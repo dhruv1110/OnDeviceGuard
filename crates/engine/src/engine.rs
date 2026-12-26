@@ -357,36 +357,12 @@ impl EvaluationHandle {
                 sem,
             ) {
                 Ok(flagged) => {
-                    let processed = pending
-                        .partial_result
-                        .coverage
-                        .first()
-                        .map(|c| c.processed_utf8_bytes)
-                        .unwrap_or(0);
-                    if !flagged.is_empty() {
-                        pending.partial_result.action =
-                            pending.partial_result.action.combine(sem.on_match);
-                        for cat in flagged {
-                            pending.partial_result.findings.push(Finding {
-                                start_utf8: 0,
-                                end_utf8: 0,
-                                start_utf16: 0,
-                                end_utf16: 0,
-                                detector: "semanticEscalation@v1".into(),
-                                rule_id: sem.id.clone(),
-                                category: cat.id().into(),
-                                evidence: "semanticEscalation".into(),
-                            });
-                        }
-                    }
-                    pending.partial_result.coverage.push(Coverage {
-                        rule_id: sem.id.clone(),
-                        detector: "semanticEscalation@v1".into(),
-                        required: sem.required,
-                        state: CoverageState::Completed,
-                        processed_utf8_bytes: processed,
-                        reason: None,
-                    });
+                    apply_semantic_success(
+                        sem,
+                        &mut pending.partial_result,
+                        flagged,
+                        "semanticEscalation",
+                    );
                 }
                 Err(()) => {
                     apply_semantic_failure(
@@ -1309,6 +1285,42 @@ enum Phase1Outcome {
     Canceled,
 }
 
+fn apply_semantic_success(
+    sem: &SemanticEscalationRule,
+    result: &mut EvaluationResult<String>,
+    flagged: Vec<SemanticCategory>,
+    evidence: &str,
+) {
+    let processed = result
+        .coverage
+        .first()
+        .map(|c| c.processed_utf8_bytes)
+        .unwrap_or(0);
+    if !flagged.is_empty() {
+        result.action = result.action.combine(sem.on_match);
+        for cat in flagged {
+            result.findings.push(Finding {
+                start_utf8: 0,
+                end_utf8: 0,
+                start_utf16: 0,
+                end_utf16: 0,
+                detector: "semanticEscalation@v1".into(),
+                rule_id: sem.id.clone(),
+                category: cat.id().into(),
+                evidence: evidence.into(),
+            });
+        }
+    }
+    result.coverage.push(Coverage {
+        rule_id: sem.id.clone(),
+        detector: "semanticEscalation@v1".into(),
+        required: sem.required,
+        state: CoverageState::Completed,
+        processed_utf8_bytes: processed,
+        reason: None,
+    });
+}
+
 fn apply_semantic_failure(
     sem: &SemanticEscalationRule,
     result: &mut EvaluationResult<String>,
@@ -1474,6 +1486,40 @@ fn evaluate_phase1(
             completed.artifact = None;
         }
         return Phase1Outcome::Completed(Box::new(completed));
+    }
+
+    if let Some(classifier) = &job.policy.classifier {
+        let started = Instant::now();
+        let decision = classifier.classify(&escalation_input);
+        completed.result.elapsed_micros = completed
+            .result
+            .elapsed_micros
+            .saturating_add(started.elapsed().as_micros() as u64);
+        if job.canceled.load(Ordering::Acquire) {
+            return Phase1Outcome::Canceled;
+        }
+        if job.interrupted(&owner.limits) {
+            apply_semantic_failure(
+                sem,
+                &mut completed.result,
+                CoverageState::LimitExceeded,
+                "deadlineExceeded",
+                unavailable_to_action(sem.on_unavailable),
+            );
+            completed.result.status = Status::Incomplete;
+            completed.result.action = completed.result.action.combine(Action::NeedsReview);
+            completed.artifact = None;
+            return Phase1Outcome::Completed(Box::new(completed));
+        }
+        if let Some(flagged) = decision {
+            apply_semantic_success(sem, &mut completed.result, flagged, "compactClassifier");
+            if completed.result.status != Status::Complete
+                || completed.result.action != Action::Redact
+            {
+                completed.artifact = None;
+            }
+            return Phase1Outcome::Completed(Box::new(completed));
+        }
     }
 
     // Case E: Enter AwaitingEscalation, release JobData.text snapshot immediately,

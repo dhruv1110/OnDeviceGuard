@@ -19,12 +19,20 @@ Decision: complete / redact
 Your app calls the SDK before sending or saving text and uses the evaluated copy.
 OnDeviceGuard does not intercept your app's networking or storage.
 
-**Published SDK: [0.1.0-beta.3](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.3).**
+**GitHub release [0.1.0-beta.3](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.3).**
 Use it for integration evaluation; production accuracy and physical-device
 qualification require separate evidence. See [qualification](docs/QUALIFICATION.md).
 
 [Website](https://dhruv1110.github.io/OnDeviceGuard/) · [What it offers](#what-it-offers) · [Adopt the SDK](#adopt-the-sdk) ·
 [Run locally](#run-locally) · [Contribute](#contributing) · [Docs](#documentation)
+
+## Release and source availability
+
+The beta.3 GitHub release includes policy packs, managed text sessions and guarded forms.
+The checkout also includes streaming, moderation and wordlists, diagnostic export,
+local LLM callbacks and an experimental compact classifier. Build matching native
+artifacts from source to try these additions. See the [release notes](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/NEXT_RELEASE.md)
+and [offline evaluation guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md).
 
 ## Choose your integration
 
@@ -77,10 +85,13 @@ queued jobs and a one-second cooperative deadline including queue wait.
 
 ## Adopt the SDK
 
-SDK version: **0.1.0-beta.3**. The published Flutter package, Maven artifact and Swift release
-use prebuilt native binaries; consumer builds do not invoke Rust. Keep package
-and native artifact versions aligned. Use the [local build path](#run-locally)
-when developing this checkout.
+The latest verified GitHub tag is **0.1.0-beta.3**. The [pub.dev](https://pub.dev/packages/ondevice_guard),
+[Maven Central](https://repo.maven.apache.org/maven2/io/github/dhruv1110/ondevice-guard/maven-metadata.xml)
+and [Rust](https://index.crates.io/on/de/ondevice-guard-core) indexes returned
+**0.1.0-beta.2** at the last check. Check availability before pinning. The registry
+examples below target the low-level API. Use the [local build path](#run-locally)
+for the full source catalog and managed forms. Keep package and native artifact
+versions aligned.
 
 Mobile targets are **iOS 15+** and **Android API 24+**, with Android limited to
 **arm64-v8a / x86_64**. Flutter web and desktop plugins are not provided; the
@@ -92,7 +103,7 @@ macOS arm64 native slice is used for tests. The validated producer uses Flutter
 From your Flutter app:
 
 ```sh
-flutter pub add ondevice_guard:0.1.0-beta.3
+flutter pub add ondevice_guard:0.1.0-beta.2
 ```
 
 In `android/app/build.gradle.kts`, merge these settings into the existing block:
@@ -183,7 +194,7 @@ and ABI settings above, and add:
 
 ```kotlin
 dependencies {
-    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.3")
+    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.2")
 }
 ```
 

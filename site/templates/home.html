@@ -329,7 +329,7 @@
       <span class="section-kicker">Quick Start</span>
       <h2>Add to your app in minutes</h2>
       <p>
-        Published packages include prebuilt native iOS &amp; Android binaries. Pick your language to see PII, profanity, and custom wordlist protection in action.
+        The install commands show registry or GitHub versions. The moderation examples use the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify">source build</a> and matching native artifacts.
       </p>
     </div>
 
@@ -346,10 +346,10 @@
           <div>
             <div class="code-block">
               <div class="code-header">
-                <span class="code-lang">Install · pub.dev (v{{SDK_VERSION}})</span>
+                <span class="code-lang">Install · pub.dev · low-level API (v{{REGISTRY_VERSION}})</span>
                 <button class="copy-btn" type="button" data-copy-target="code-flutter-install"><span data-copy-label>Copy</span></button>
               </div>
-              <pre><code id="code-flutter-install" data-lang="bash">flutter pub add ondevice_guard:{{SDK_VERSION}}</code></pre>
+              <pre><code id="code-flutter-install" data-lang="bash">flutter pub add ondevice_guard:{{REGISTRY_VERSION}}</code></pre>
             </div>
             <div class="code-block">
               <div class="code-header">
@@ -382,12 +382,15 @@ final config = GuardConfig(
         GuardPacks.moderation.all.v1, // profanity + prompt injection
         GuardPacks.financial.all.v1,  // payment cards + IBANs
         GuardPacks.contact.all.v1,    // email + phone
-      ],
-      customRules: [
-        GuardPackRule.termList(
-          id: 'brandTerms',
-          terms: ['Project Apollo', 'गोपनीय', '机密'],
-          action: GuardAction.block,
+        GuardPack.define(
+          id: 'com.example.chat', version: 1,
+          rules: [
+            GuardPackRule.termList(
+              id: 'brandTerms',
+              terms: ['Project Apollo', 'गोपनीय', '机密'],
+              onMatch: GuardAction.block,
+            ),
+          ],
         ),
       ],
     ),
@@ -415,7 +418,7 @@ final config = GuardConfig(
           </div>
           <div class="code-block">
             <div class="code-header">
-              <span class="code-lang">Swift · Moderation, Wordlists &amp; PII Session</span>
+              <span class="code-lang">Swift · Source moderation session</span>
               <button class="copy-btn" type="button" data-copy-target="code-swift-usage"><span data-copy-label>Copy</span></button>
             </div>
             <pre><code id="code-swift-usage" data-lang="swift">import OnDeviceGuard
@@ -444,12 +447,12 @@ func submitChat(
               <button class="copy-btn" type="button" data-copy-target="code-kotlin-install"><span data-copy-label>Copy</span></button>
             </div>
             <pre><code id="code-kotlin-install" data-lang="kotlin">dependencies {
-    implementation("io.github.dhruv1110:ondevice-guard:{{SDK_VERSION}}")
+    implementation("io.github.dhruv1110:ondevice-guard:{{REGISTRY_VERSION}}")
 }</code></pre>
           </div>
           <div class="code-block">
             <div class="code-header">
-              <span class="code-lang">Kotlin · Moderation, Wordlists &amp; PII Session</span>
+              <span class="code-lang">Kotlin · Source moderation session</span>
               <button class="copy-btn" type="button" data-copy-target="code-kotlin-usage"><span data-copy-label>Copy</span></button>
             </div>
             <pre><code id="code-kotlin-usage" data-lang="kotlin">import io.github.dhruv1110.ondeviceguard.*

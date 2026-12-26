@@ -18,7 +18,7 @@ struct EscalationLexiconSuiteView: View {
         List {
             Section("Synthetic Input") {
                 TextField("Input", text: $input)
-                Button(running ? "Running..." : "Run 5-Check Lexicon & Local LLM Battery") {
+                Button(running ? "Running..." : "Run 6-Check Lexicon & Local LLM Battery") {
                     Task { await runBattery() }
                 }
                 .disabled(running)
@@ -110,7 +110,7 @@ struct EscalationLexiconSuiteView: View {
             )
             items.append(CheckItem(
                 name: "2. Tier-0 Short-Circuit Before Local LLM",
-                passed: shortCircuit.action == "block" && shortCircuit.warnings.isEmpty,
+                passed: shortCircuit.action == "block" && shortCircuit.coverage.contains { $0.reason == "shortCircuit" },
                 detail: "action=\(shortCircuit.action) (LLM skipped)"
             ))
 
@@ -155,8 +155,24 @@ struct EscalationLexiconSuiteView: View {
                 detail: "Content-free JSON verified"
             ))
             bundlePreview = bundle
+
+            // Fixed-output synthetic fixture exercises routing only.
+            let compact = try engine.textSession(policy: PackPolicyBuilder(id: "compact", version: "1")
+                .including(GuardPacks.moderationPromptInjectionV1)
+                .withSemanticEscalation(SemanticEscalationRuleSpec(
+                    id: "synthetic", categories: [.promptInjection],
+                    compactModelJson: #"{"version":1,"width":64,"alpha":0.25,"delegate":"rustCpu","heads":[{"category":"promptInjection","bias":4,"weights":{"format":"int8","scale":1,"values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"safe":[0.2,0.2,0.2,0.2],"flagged":[0.2,0.2,0.2,0.2]}]}"#
+                )))
+            defer { Task { await compact.close() } }
+            let local = try await compact.evaluateWithEscalator(
+                "Synthetic example", escalator: ClosureGuardEscalator(profile: .strictLocal) { _ in
+                    throw GuardEscalatorFailure(.adapterError)
+                })
+            items.append(CheckItem(name: "6. Compact classifier",
+                passed: local.status == "complete" && local.action == "block",
+                detail: "Synthetic singleton should skip the adapter"))
         } catch {
-            items.append(CheckItem(name: "Error", passed: false, detail: "\(error)"))
+            items.append(CheckItem(name: "Error", passed: false, detail: "Evaluation failed"))
         }
     }
 }

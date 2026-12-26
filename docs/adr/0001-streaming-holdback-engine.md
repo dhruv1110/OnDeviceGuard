@@ -1,6 +1,6 @@
 # ADR-001: Sound Dynamic Prefix-Automaton Streaming Holdback Engine (`GuardrailStreamSession`)
 
-- **Status:** Proposed (Revised — v2 after 3-panel adversarial review)
+- **Status:** Streaming implemented. Comparative verification continues.
 - **Date:** 2026-12-13
 - **Target Release:** `0.2.0`
 - **Owning Boundary:** `crates/engine` (incremental normalization, prefix-automaton holdback, latch state machine, decisions, zeroization); `crates/bindings` + native/Flutter adapters (transport, micro-batching, and idiomatic stream wrappers only)

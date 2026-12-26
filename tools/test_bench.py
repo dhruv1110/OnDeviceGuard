@@ -1,0 +1,91 @@
+"""Portable offline checks for the benchmark inputs and model exporter."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from bench.synthetic import generate
+from bench.train import features, train
+
+
+class CompactModelTests(unittest.TestCase):
+    def test_calibration_uses_the_selected_encoding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generate(root)
+            for precision in ("int8", "fp16"):
+                model = json.loads(
+                    train(root / "train.jsonl", root / "calibration.jsonl", precision, 128, 0.1)
+                )
+                self.assertEqual(model["delegate"], "rustCpu")
+                head = model["heads"][0]
+                self.assertEqual(head["weights"]["format"], precision)
+                for label in ("flagged", "safe"):
+                    self.assertEqual(len(head[label]), 16)
+                    self.assertTrue(all(0 <= s <= 1 for s in head[label]))
+
+    def test_regression_splits_and_gate(self):
+        from bench.challenge import generate as challenge
+        from bench.regression import verify
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generate(root)
+            challenge(root / "challenge.jsonl")
+            seen = set()
+            for path in sorted(root.glob("*.jsonl")):
+                for line in path.read_text().splitlines():
+                    text = json.loads(line)["text"].casefold()
+                    self.assertNotIn(text, seen)
+                    seen.add(text)
+        result = dict(count=8, tp=3, tn=5, fp=0, fn=0, escalations=0, incomplete=0)
+        verify(result, 3, 5, 0)
+        for change in [dict(fp=1, tn=4), dict(fn=1, tp=2), dict(incomplete=1, tn=4)]:
+            with self.assertRaises(ValueError):
+                verify({**result, **change}, 3, 5, 0)
+
+    def test_features_are_binary_and_case_insensitive(self):
+        self.assertEqual(features("aaa", 64), features("AAAAA", 64))
+
+    def test_rejects_overlap_and_underpowered_split(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generate(root)
+            with self.assertRaises(ValueError):
+                train(root / "train.jsonl", root / "train.jsonl", "int8", 128, 0.1)
+            with self.assertRaises(ValueError):
+                train(root / "train.jsonl", root / "calibration.jsonl", "int8", 128, 0.01)
+
+
+class ReceiptTests(unittest.TestCase):
+    def test_only_consistent_aggregate_counts_are_accepted(self):
+        from bench.receipt import validate
+
+        report = dict(
+            schemaVersion=1,
+            platform="macos",
+            arch="aarch64",
+            tier1=True,
+            preRedact=True,
+            requestedLlm="disabled",
+            count=3,
+            tp=1,
+            fp=0,
+            tn=1,
+            fn=0,
+            incomplete=1,
+            escalations=1,
+            p50Us=1,
+            p95Us=2,
+        )
+        validate(report)
+        for edit in (
+            dict(input="synthetic"),
+            dict(count=2),
+            dict(tp=True),
+            dict(escalations=4),
+            dict(p95Us=0),
+        ):
+            with self.assertRaises(ValueError):
+                validate({**report, **edit})

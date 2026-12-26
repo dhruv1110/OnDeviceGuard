@@ -1159,6 +1159,10 @@ impl crate::GuardEngine {
         if !self.shared.open.load(Ordering::Acquire) {
             return Err(Error::Closed);
         }
+        // Document-level decisions require a complete snapshot and a host pull.
+        if plan.has_semantic_escalation() {
+            return Err(Error::InvalidConfiguration);
+        }
         config.validate(&self.shared.limits)?;
         let mut buffer_until_finish = false;
         for rule in &plan.rules {

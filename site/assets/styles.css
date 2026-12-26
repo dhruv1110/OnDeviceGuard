@@ -2047,3 +2047,12 @@ tbody tr:hover {
     transform: none;
   }
 }
+
+
+.release-note {
+  padding-block: 0.85rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  border-bottom: 1px solid currentColor;
+}
+.release-note:empty { display: none; }

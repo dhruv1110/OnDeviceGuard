@@ -12,6 +12,13 @@ support form under the edit icon.
 
 Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
+## Source preview
+
+Streaming, moderation, diagnostic export, local LLM callbacks and the optional
+`compactModelJson` classifier require matching native artifacts from this checkout.
+The 0.1.0-beta.3 GitHub artifacts predate these features.
+See [classifier limits and behavior](doc/COVERAGE.md#experimental-compact-classifier).
+
 ## Choose a workflow
 
 | Goal | Guide |
@@ -71,8 +78,8 @@ The baseline covers Luhn card candidates, IBAN structures for AT/BE/CH/DE/DK/ES/
 US SSN structures; selected GitHub PAT shapes; base64-shaped PEM private-key
 blocks. These are candidate checks, not issuance or credential validation.
 Custom Rust regex rules are supported. Email, names, addresses, phones, medical
-facts and arbitrary secrets are outside default coverage. Models, OCR, images
-and streaming are not included.
+facts and arbitrary secrets are outside default coverage. The core ships without model weights, OCR or image processing.
+Streaming requires a deterministic policy.
 
 Results include per-rule coverage and half-open original UTF-8/UTF-16 ranges,
 conservatively expanded to graphemes. Snapshots are immutable copies with random
@@ -90,7 +97,7 @@ For the pinned Flutter 3.44.6 toolchain, also set `disable-abi-filtering=true` i
 the application's `android/gradle.properties`; this preserves the application's
 explicit selection instead of Flutter adding its default ABIs. Verify the final APK.
 SPM and CocoaPods consume the included XCFramework. Android uses the pinned
-Maven artifact `io.github.dhruv1110:ondevice-guard:0.1.0-beta.3`.
+Maven artifact `io.github.dhruv1110:ondevice-guard` at the plugin version.
 Local testing can set `ONDEVICE_GUARD_MAVEN_REPOSITORY` to a staged Maven repository.
 
 For source contributions and tests that mock the native transport, follow the repository's

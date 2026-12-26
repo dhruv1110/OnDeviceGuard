@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import email.utils
 import hashlib
 import io
 import json
@@ -10,6 +11,7 @@ import pathlib
 import stat
 import subprocess
 import tarfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -101,20 +103,53 @@ def http(url, *, method="GET", data=None, headers=None, missing=False, limit=MAX
         },
         method=method,
     )
-    try:
-        with urllib.request.build_opener(SafeRedirect()).open(request, timeout=90) as response:
-            require(urllib.parse.urlsplit(response.geturl()).scheme == "https", "Unsafe redirect")
-            value = response.read(limit + 1)
-            require(len(value) <= limit, "Remote response exceeded its bound")
-            return value
-    except urllib.error.HTTPError as error:
-        status = error.code
-        error.close()
-        if missing and status == 404:
+    # Only replay body-free reads. An upload may have been accepted before
+    # the client saw an error. Its existing checkpoint must handle recovery.
+    retries = 3 if method == "GET" and data is None else 0
+    opener = urllib.request.build_opener(SafeRedirect())
+    for attempt in range(retries + 1):
+        try:
+            with opener.open(request, timeout=90) as response:
+                require(
+                    urllib.parse.urlsplit(response.geturl()).scheme == "https", "Unsafe redirect"
+                )
+                value = response.read(limit + 1)
+                require(len(value) <= limit, "Remote response exceeded its bound")
+                return value
+        except urllib.error.HTTPError as error:
+            status = error.code
+            retry_after = error.headers.get("Retry-After") if error.headers else None
+            error.close()
+            if missing and status == 404:
+                return None
+            if status != 429 or attempt == retries:
+                raise ValueError(f"Registry request failed (HTTP {status})") from None
+            delay = registry_delay(retry_after, attempt)
+            if delay is None:
+                raise ValueError("Registry read rate limited (HTTP 429). Retry later.") from None
+            time.sleep(delay)
+        except (OSError, TimeoutError):
+            raise ValueError("Registry request unavailable") from None
+    raise ValueError("Registry read retries exhausted")
+
+
+def registry_delay(header, attempt):
+    """Honor Retry-After without letting a registry stall a release indefinitely."""
+    delay = 5 * 2**attempt
+    if header is not None:
+        try:
+            value = header.strip()
+            if value.isascii() and value.isdecimal():
+                requested = int(value)
+            else:
+                date = email.utils.parsedate_to_datetime(value)
+                if date.tzinfo is None:
+                    return None
+                requested = date.timestamp() - time.time()
+            delay = max(delay, requested)
+        except (OverflowError, OSError, ValueError, TypeError):
             return None
-        raise ValueError(f"Registry request failed (HTTP {status})") from None
-    except (OSError, TimeoutError):
-        raise ValueError("Registry request unavailable") from None
+    return delay if delay <= 60 else None
 
 
 def safe_name(name):

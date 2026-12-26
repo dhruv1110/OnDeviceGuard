@@ -583,3 +583,98 @@ fn engine_close_cancels_pending_escalations_without_hanging() {
     assert_eq!(job_submit_clean(&job, &req), SubmitAck::AlreadyTerminal);
     job.release();
 }
+
+fn compact_plan(bias: f64, fp16: bool, samples: usize) -> String {
+    let weights = if fp16 {
+        serde_json::json!({"format":"fp16","bits":vec![0;64]})
+    } else {
+        serde_json::json!({"format":"int8","scale":0.01,"values":vec![0;64]})
+    };
+    let model = serde_json::json!({"version":1,"width":64,"delegate":"rustCpu","alpha":0.1,
+        "heads":[{"category":"promptInjection","bias":bias,"weights":weights,
+        "safe":vec![0.2;samples],"flagged":vec![0.2;samples]}]});
+    semantic_plan_json(serde_json::json!({"categories":["promptInjection"],
+        "trigger":{"type":"compactCascade","model":model.to_string()}}))
+}
+
+#[test]
+fn compact_singletons_preserve_tier_zero_and_artifact_gates() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    for (bias, fp16, action) in [(4.0, true, Action::Block), (-4.0, false, Action::Redact)] {
+        let plan = engine.compile_plan(&compact_plan(bias, fp16, 12)).unwrap();
+        assert!(!plan.describe().contains("weights"));
+        assert!(matches!(
+            engine.start_stream(plan.clone(), StreamConfig::default_for_plan(&plan)),
+            Err(Error::InvalidConfiguration)
+        ));
+        let snap = engine.capture_text("Card 4111 1111 1111 1111").unwrap();
+        let job = engine.start_plan(&snap, plan).unwrap();
+        snap.release();
+        assert!(
+            wait(job.await_escalation(AdapterProfile::StrictLocal))
+                .unwrap()
+                .is_none()
+        );
+        let report = wait(job.report()).unwrap();
+        assert_eq!((report.status, report.action), (Status::Complete, action));
+        assert_eq!(
+            report.coverage.last().unwrap().state,
+            CoverageState::Completed
+        );
+        if action == Action::Block {
+            assert!(job.read_redacted_text().is_err());
+            assert_eq!(
+                report.findings.last().unwrap().evidence,
+                "compactClassifier"
+            );
+        } else {
+            assert_eq!(
+                job.read_redacted_text().unwrap(),
+                "Card [REDACTED_PAYMENT_CARD]"
+            );
+        }
+        job.release();
+    }
+    wait(engine.close());
+}
+
+#[test]
+fn compact_uncertainty_keeps_privacy_and_failure_gates() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    for (bias, n) in [(0.0, 12), (5.0, 2)] {
+        let plan = engine.compile_plan(&compact_plan(bias, false, n)).unwrap();
+        for profile in [AdapterProfile::ManagedServices, AdapterProfile::StrictLocal] {
+            let snap = engine.capture_text("Card 4111 1111 1111 1111").unwrap();
+            let job = engine.start_plan(&snap, plan.clone()).unwrap();
+            snap.release();
+            let req = wait(job.await_escalation(profile)).unwrap();
+            if profile == AdapterProfile::ManagedServices {
+                assert!(req.is_none());
+            } else {
+                let request = req.unwrap();
+                assert_eq!(request.input_text, "Card [REDACTED_PAYMENT_CARD]");
+                job.fail_escalation(
+                    &request.request_nonce,
+                    AdapterFailureReason::AdapterUnavailable,
+                )
+                .unwrap();
+            }
+            let report = wait(job.report()).unwrap();
+            assert_eq!(
+                (report.status, report.action),
+                (Status::Incomplete, Action::NeedsReview)
+            );
+            assert!(job.read_redacted_text().is_err());
+            job.release();
+        }
+    }
+    let good = compact_plan(1.0, true, 12);
+    for bad in [
+        good.replace("rustCpu", "gpu"),
+        good.replace("fp16", "fp32"),
+        compact_plan(1.0, false, 0),
+    ] {
+        assert!(engine.compile_plan(&bad).is_err());
+    }
+    wait(engine.close());
+}

@@ -18,6 +18,7 @@ VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-beta
 VERSION_FILES = (
     "Cargo.toml",
     "Cargo.lock",
+    "fuzz/Cargo.lock",
     "Package.swift",
     "packages/ondevice_guard/pubspec.yaml",
     "packages/ondevice_guard/example/pubspec.lock",
@@ -27,6 +28,7 @@ VERSION_FILES = (
 )
 MAVEN_VERSION = r"io\.github\.dhruv1110:ondevice-guard:([^`\s\"')]+)"
 VERSION_SLOTS = {
+    "fuzz/Cargo.lock": (r'(?m)^name = "ondevice-guard-core"\nversion = "([^"\r\n]+)"$',),
     "Cargo.toml": (r'(?ms)^\[workspace\.package\]\n(?:(?!^\[).)*?^version = "([^"\r\n]+)"$',),
     "Package.swift": (r'(?m)^let releaseVersion = "([^"\r\n]+)"$',),
     "packages/ondevice_guard/pubspec.yaml": (r"(?m)^version: ([^\r\n]+)$",),
@@ -138,14 +140,19 @@ def synchronize(version: str, root: pathlib.Path = ROOT, *, notes=None):
     # Validate everything before making the first edit.
     for path, text in replacements.items():
         path.write_text(text)
+    history = changelog.read_text()
+    authored = re.match(r"(?s)## Unreleased\n\n(.*?)(?=\n## |\Z)", history)
+    if authored:
+        history = history[authored.end() :].lstrip()
     changelog.write_text(
         f"## {version}\n\n"
+        + (authored[1].strip() + "\n\n" if authored else "")
         + (
             notes
             or f"- See [release notes](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v{version}) for changes and qualification scope."
         )
         + "\n\n"
-        + changelog.read_text()
+        + history
     )
 
 

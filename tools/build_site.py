@@ -173,6 +173,21 @@ def dart_pack_const(pack_id: str) -> str:
     return f"GuardPacks.{group}.{member}.v{version}"
 
 
+def registry_version(version: str) -> str:
+    # The beta.3 GitHub release exists, but the three registry indexes list beta.2.
+    return "0.1.0-beta.2" if version == "0.1.0-beta.3" else version
+
+
+def source_notice(version: str) -> str:
+    if version != "0.1.0-beta.3":
+        return ""
+    return (
+        "Source preview. Streaming, moderation, custom wordlists, diagnostics export, "
+        "local LLM escalation and experimental compact classification require a source "
+        "build. GitHub beta.3 includes forms and policy packs. Registry beta.2 supports the low-level API."
+    )
+
+
 def build_prompts(base_url: str, version: str) -> dict[str, str]:
     universal = "\n".join(
         [
@@ -208,14 +223,16 @@ def build_prompts(base_url: str, version: str) -> dict[str, str]:
 
     flutter = "\n".join(
         [
-            f"Add OnDeviceGuard Flutter SDK (ondevice_guard:{version}) to this Flutter app.",
+            "Add OnDeviceGuard to this Flutter app.",
             "",
             f"Read {base_url}/agents.txt, {base_url}/docs/packs.md, "
             f"and {base_url}/capabilities.json.",
             "Ask the 5-question configuration interview first and wait for confirmation.",
             "",
             "Implementation requirements:",
-            f"- Add `ondevice_guard: {version}` to pubspec.yaml.",
+            "- Use the source package and matching locally built native artifacts."
+            if source_notice(version)
+            else f"- Add `ondevice_guard: {version}` to pubspec.yaml.",
             "- Set iOS deployment target >= 15.0 and Android minSdk >= 24 with",
             '  `ndk { abiFilters += listOf("arm64-v8a", "x86_64") }` in build.gradle.kts',
             "  plus `disable-abi-filtering=true` in android/gradle.properties.",
@@ -240,8 +257,10 @@ def build_prompts(base_url: str, version: str) -> dict[str, str]:
             "- Swift (iOS 15+): add SPM dependency `https://github.com/dhruv1110/OnDeviceGuard`",
             f'  at exact version "{version}". Use `engine.textSession(packs:)` or',
             "  `textSession(document:)`, close sessions, and `await engine.shutdown()`.",
-            f"- Kotlin (Android API 24+): add `io.github.dhruv1110:ondevice-guard:{version}`",
-            "  from Maven Central with arm64-v8a / x86_64 ABI filters. Call suspending",
+            "- Kotlin (Android API 24+): stage matching Maven artifacts locally"
+            if source_notice(version)
+            else f"- Kotlin (Android API 24+): add `io.github.dhruv1110:ondevice-guard:{version}`",
+            "  with arm64-v8a / x86_64 ABI filters. Call suspending",
             "  `engine.shutdown()` and then `engine.destroy()` in nested finally blocks.",
             "- Call `cancel()` explicitly when abandoning pending jobs; fail closed on",
             "  incomplete, canceled, or thrown results. Test with synthetic inputs only.",
@@ -266,10 +285,10 @@ def build_prompts(base_url: str, version: str) -> dict[str, str]:
     )
 
     return {
-        "universal": universal,
-        "flutter": flutter,
-        "native": native,
-        "custom_pack": custom_pack,
+        "universal": (source_notice(version) + "\n\n" + universal).strip(),
+        "flutter": (source_notice(version) + "\n\n" + flutter).strip(),
+        "native": (source_notice(version) + "\n\n" + native).strip(),
+        "custom_pack": (source_notice(version) + "\n\n" + custom_pack).strip(),
     }
 
 
@@ -348,8 +367,9 @@ def build_llms_txt(base_url: str, version: str, capabilities: dict) -> str:
     pack_count = len(capabilities["packs"])
     return (
         "# OnDeviceGuard\n\n"
+        f"{source_notice(version)}\n\n"
         "> On-device text safety for Flutter, Swift, Kotlin, and Rust "
-        f"(SDK v{version}). One lightweight shared Rust engine supplies {det_count} "
+        f"(SDK v{version}). The source checkout supplies {det_count} "
         f"deterministic detectors across {pack_count} pinned packs covering PII, "
         "API credentials, obfuscated profanity, prompt injection, and custom "
         "multilingual wordlists, plus live AI streaming holdback and optional "
@@ -393,17 +413,18 @@ def build_agents_txt(base_url: str, version: str, capabilities: dict, root: path
     return (
         "# OnDeviceGuard - Autonomous Coding Agent Integration Manifest\n\n"
         f"SDK-Version: {version}\n"
+        f"{source_notice(version)}\n"
         f"Canonical-Site: {base_url}/\n"
         f"Capabilities-JSON: {base_url}/capabilities.json\n"
         f"Full-Context-Markdown: {base_url}/llms-full.txt\n"
         f"Skill-File: {base_url}/skill.md\n"
         f"Catalog-Size: {det_count} detectors, {pack_count} pinned packs (schema v2)\n\n"
         "## Package Coordinates\n\n"
-        f"- Flutter (pub.dev): `ondevice_guard: {version}` (iOS 15+, Android API 24+ "
+        f"- Flutter (pub.dev): `ondevice_guard: {registry_version(version)}` (iOS 15+, Android API 24+ "
         "arm64-v8a/x86_64, `disable-abi-filtering=true` in android/gradle.properties for "
         "Flutter 3.44.6+)\n"
         f"- Swift (SPM): `{swift_pkg}`\n"
-        f"- Kotlin / Android (Maven Central): `io.github.dhruv1110:ondevice-guard:{version}`\n"
+        f"- Kotlin / Android (Maven Central): `io.github.dhruv1110:ondevice-guard:{registry_version(version)}`\n"
         "- Rust Core: `ondevice-guard-core` (`crates/engine`, pinned Rust 1.100.1)\n\n"
         "## Non-Negotiable Integration Invariants\n\n"
         "1. Ask the 5-question configuration questionnaire below before writing app code.\n"
@@ -428,6 +449,7 @@ def build_agents_txt(base_url: str, version: str, capabilities: dict, root: path
 def build_llms_full_txt(base_url: str, version: str, capabilities: dict, root: pathlib.Path) -> str:
     sections = [
         f"# OnDeviceGuard Complete Reference (SDK v{version})\n\n"
+        f"{source_notice(version)}\n\n"
         f"Canonical website: {base_url}/\n"
         "Repository: https://github.com/dhruv1110/OnDeviceGuard\n"
         "License: MIT OR Apache-2.0\n",
@@ -515,6 +537,8 @@ def build_site(
     shared_tokens = {
         "BASE_URL": base_url,
         "SDK_VERSION": version,
+        "REGISTRY_VERSION": registry_version(version),
+        "SOURCE_NOTICE": html.escape(source_notice(version)),
         "DETECTOR_COUNT": det_count,
         "PACK_COUNT": pack_count,
         "UNIVERSAL_PROMPT": html.escape(prompts["universal"]),

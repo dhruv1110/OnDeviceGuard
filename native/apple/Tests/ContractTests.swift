@@ -199,6 +199,14 @@ extension ContractTests {
         await engine.shutdown()
     }
 
+    func testSemanticRuleDescriptionsOmitPolicyAndModel() {
+        let rule = SemanticEscalationRuleSpec(
+            id: "private-rule", categories: [.promptInjection], compactModelJson: "private-model"
+        )
+        XCTAssertEqual(String(describing: rule), "SemanticEscalationRuleSpec")
+        XCTAssertEqual(String(reflecting: rule), "SemanticEscalationRuleSpec")
+    }
+
     func testLocalLlmEscalationAndFallbackCombinator() async throws {
         let engine = try GuardEngine(limits: nil)
         do {

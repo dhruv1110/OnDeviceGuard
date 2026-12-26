@@ -84,13 +84,18 @@ pub enum SafetyRefusalBehavior {
 }
 
 /// Controls when a semantic escalation rule invokes the host local LLM adapter.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum EscalationTrigger {
     /// Escalate whenever Tier-0 deterministic rules did not short-circuit (`0.2.0`).
     #[default]
     AlwaysAfterDeterministic,
-    /// Reserved for `0.3.0` Tier-1 calibration + Split Conformal Risk Control
+    /// Try a validated quantized local classifier before calling the adapter.
+    CompactCascade {
+        /// Local model, including label-conditional calibration scores.
+        model: crate::CompactModel,
+    },
+    /// Legacy configuration without weights always calls the adapter. Reserved for
     /// selective escalation when calibrated scores fall in `[low, high]`.
     OnAmbiguityCorridor {
         /// Target finite-sample false-negative risk level `alpha` in `(0.0, 1.0)`.

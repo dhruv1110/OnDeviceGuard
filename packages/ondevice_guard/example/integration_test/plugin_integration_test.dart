@@ -224,6 +224,54 @@ void main() {
       await escSession.close();
     }
 
+    final compact = await guard.createTextSession(
+      GuardPlan.compose([
+        GuardPacks.moderation.promptInjection.v1,
+      ]).withSemanticEscalation(
+        GuardSemanticEscalationRule(
+          id: 'compact',
+          categories: const [GuardSemanticCategory.promptInjection],
+          compactModelJson: jsonEncode({
+            'version': 1,
+            'width': 64,
+            'alpha': 0.25,
+            'delegate': 'rustCpu',
+            'heads': [
+              {
+                'category': 'promptInjection',
+                'bias': 4,
+                'weights': {
+                  'format': 'int8',
+                  'scale': 1,
+                  'values': List.filled(64, 0),
+                },
+                'safe': List.filled(4, 0.2),
+                'flagged': List.filled(4, 0.2),
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    try {
+      var called = false;
+      final result = await compact.evaluateWithEscalator(
+        'Synthetic example',
+        escalator: GuardEscalator.strictLocal((_) async {
+          called = true;
+          throw const GuardEscalatorFailure(
+            GuardAdapterFailureReason.adapterError,
+          );
+        }),
+      );
+      expect(called, isFalse);
+      expect(result.status, GuardStatus.complete);
+      expect(result.action, GuardAction.block);
+      expect(result.findings.single.evidence, 'compactClassifier');
+    } finally {
+      await compact.close();
+    }
+
     final bundle = await guard.exportDiagnosticsBundle();
     expect(bundle['schemaVersion'], 1);
     expect(bundle['profile'], 'strictLocal');

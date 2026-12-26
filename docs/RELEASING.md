@@ -27,7 +27,7 @@ One launch coordinates four focused, zero-polling workflows:
      ever exposing release credentials to third-party builds.
    - `commit-and-dispatch` (`ubuntu-24.04`, `environment: release`, zero builds) writes the
      GitHub-Verified candidate commit on `release/<version>` via Git Data API (synchronizing
-     the 8 build manifests/lockfiles and `CHANGELOG.md`), updates the lock with
+     the SDK manifests, workspace and fuzz lockfiles and `CHANGELOG.md`), updates the lock with
      `candidateCommit`, dispatches `ci.yml` (`release_candidate=true`), and exits immediately
      with zero polling.
 2. **Qualify that exact commit (`ci.yml`).**
@@ -87,7 +87,7 @@ CD explicitly selects the tracked **hosted** profile for beta and stable version
 Physical-device qualification is not performed or implied. The standalone preparation
 verifier still defaults to its separate `physical` profile. Preparation tools never upload;
 GitHub mutations live in `cd_release.py` and registry/release uploads in `publish_release.py`.
-Any pull request to `main` touching `.github/**`, `tools/**`, `release/**`, `third_party/**`,
+Any pull request to `main` touching `test_apps/**`, `.github/**`, `tools/**`, `release/**`, `third_party/**`,
 or `packages/ondevice_guard/example/android/app/src/main/AndroidManifest.xml` automatically
 runs full qualification inside `ci.yml` without release credentials.
 
