@@ -295,3 +295,50 @@ within either class. This compares counts. Individual errors may move
 between examples. The command exits unsuccessfully if that comparison
 fails **or** if the absolute budgets fail. Use the latter to keep a model
 with better recall but an unacceptable miss rate out of production.
+
+## Train a sparse head
+
+After [preparing disjoint data](#evaluate-a-supplemental-training-set),
+keep the previous recall heads and use fresh output names.
+
+```sh
+d=.local/expanded
+for fmt in int8 fp16; do
+  python3 tools/bench/train.py "$d/train.jsonl" "$d/calibration.jsonl" "$d/sparse-$fmt.json" --width 4096 --epochs 12 --precision "$fmt" --sparse
+done
+```
+
+`--sparse` includes recall fitting. It multiplies each fitted weight by
+`((1 + document_count) / 10) ** 0.25` using training documents only.
+It keeps the top fifth by magnitude including ties and rounds to 31 positive
+and 31 negative levels plus zero. The trainer then encodes INT8 or FP16 and
+recalculates both calibration arrays. The JSON schema is unchanged. The
+engine skips exact zeros using a presence bitmap only when it saves space.
+Training changes predictions. Lossless storage alone must preserve them.
+
+Run the [paired comparison](#compare-recall-with-a-baseline) with
+`sparse-int8.json` as the model and `recall-int8.json` as the baseline,
+then repeat for FP16. Inspect changes per sample privately since the
+aggregate gate allows swaps. Report only totals. Repeat on independent
+data before shipping. No combination studied here achieved zero misses.
+
+## Review detector annotations
+
+The [exact-span runner](#check-detector-spans-by-workflow) includes a
+`spanReview` object in the aggregate report. Each reference span on a
+complete document lands in one bucket, in this order.
+
+1. Exact UTF-8 and UTF-16 agreement, square brackets alone outside the
+   detection, or another overlap.
+2. An unmatched email without an at-sign, card failing the ASCII digit
+   length or Luhn check, IBAN outside the v1 validator, or phone without
+   an initial plus sign.
+3. Any other unmatched reference.
+
+Separate counters track detected spans with no reference overlap and
+distinguish a repeated labeled value. These hints do not establish that
+a label is wrong. A phone without a plus can be valid. A missing card
+annotation can also be an unrelated number. Keep invalid ranges and
+overlapping references out of the affected split with their exclusion
+counts recorded. Review disagreements independently before publishing a
+new label revision. Never normalize away failures in the original run.

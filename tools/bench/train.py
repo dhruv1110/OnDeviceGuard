@@ -74,7 +74,24 @@ def fit(training, width, epochs, seed, recall):
     return weights, bias
 
 
-def train(train_file, calibration_file, precision, width, alpha, epochs=12, *, recall=False):
+def sparse_weights(weights, training):
+    # Favor trigrams supported by multiple training documents. Each feature
+    # appears at most once per row. Never use calibration rows for selection.
+    counts = [0] * len(weights)
+    for active, _ in training:
+        for index in active:
+            counts[index] += 1
+    adjusted = [w * ((n + 1) / 10) ** 0.25 for w, n in zip(weights, counts)]
+    cutoff = sorted(map(abs, adjusted))[4 * len(weights) // 5]
+    scale = max(max(map(abs, adjusted)) / 31, 1e-12)
+    # Keep the strongest fifth, including ties. Round both encodings to
+    # the same symmetric grid before the final format-specific calibration.
+    return [round(x / scale) * scale if abs(x) >= cutoff else 0.0 for x in adjusted]
+
+
+def train(
+    train_file, calibration_file, precision, width, alpha, epochs=12, *, recall=False, sparse=False
+):
     if (
         precision not in ("int8", "fp16")
         or not 1 <= epochs <= 100
@@ -86,7 +103,7 @@ def train(train_file, calibration_file, precision, width, alpha, epochs=12, *, r
     seen = set()
     training = rows(train_file, seen, width)
     calibration = rows(calibration_file, seen, width)
-    if recall:
+    if recall or sparse:
         # Average logits, not probabilities. Export just one head, then quantize
         # and calibrate that exact head using the unchanged disjoint split.
         weights = [0.0] * width
@@ -100,6 +117,8 @@ def train(train_file, calibration_file, precision, width, alpha, epochs=12, *, r
         bias /= 3
     else:
         weights, bias = fit(training, width, epochs, 42, False)
+    if sparse:
+        weights = sparse_weights(weights, training)
     if precision == "int8":
         scale = max(max(map(abs, weights)) / 127, 1e-12)
         codes = [round(x / scale) for x in weights]
@@ -141,6 +160,11 @@ def main():
         action="store_true",
         help="Average three positive-weighted fits before quantization",
     )
+    parser.add_argument(
+        "--sparse",
+        action="store_true",
+        help="Use recall training with frequency weighting and magnitude pruning",
+    )
     args = parser.parse_args()
     try:
         data = train(
@@ -151,6 +175,7 @@ def main():
             args.alpha,
             args.epochs,
             recall=args.recall,
+            sparse=args.sparse,
         )
         with args.output.open("x") as file:
             file.write(data)

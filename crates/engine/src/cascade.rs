@@ -92,29 +92,72 @@ enum Weights {
 }
 
 impl Weights {
-    fn validate(self, width: usize) -> Option<Self> {
+    fn validate(mut self, width: usize) -> Option<CompiledWeights> {
         let valid = match &self {
             Self::Int8 { scale, values } => {
                 *scale > 0.0 && *scale <= 512.0 && values.len() == width
             }
             Self::Fp16 { bits } => bits.len() == width && bits.iter().all(|&v| half(v).is_some()),
         };
-        valid.then_some(self)
+        if !valid {
+            return None;
+        }
+        let mask = match &mut self {
+            Self::Int8 { values, .. } => compact(values),
+            Self::Fp16 { bits } => compact(bits),
+        };
+        Some(CompiledWeights { values: self, mask })
     }
+}
 
+// Keep the wire format and dense heads unchanged. A mask bit denotes a stored
+// coefficient. Silently dropping even a small nonzero would break calibration.
+fn compact<T: Default + PartialEq>(weights: &mut Vec<T>) -> Option<Box<[u64]>> {
+    let count = weights.iter().filter(|v| **v != T::default()).count();
+    if (weights.len() - count) * size_of::<T>() <= weights.len() / 8 {
+        return None;
+    }
+    let mut mask = vec![0u64; weights.len() / 64];
+    let mut index = 0;
+    weights.retain(|v| {
+        let keep = *v != T::default();
+        if keep {
+            mask[index / 64] |= 1 << (index % 64);
+        }
+        index += 1;
+        keep
+    });
+    weights.shrink_to_fit();
+    Some(mask.into_boxed_slice())
+}
+
+struct CompiledWeights {
+    values: Weights,
+    mask: Option<Box<[u64]>>,
+}
+
+impl CompiledWeights {
     // Decode only active weights, in exactly the order used during calibration.
     fn logit(&self, bias: f64, active: &[u64]) -> Option<f64> {
         let mut sum = bias;
+        let mut base = 0;
         for (word_index, &word) in active.iter().enumerate() {
-            let mut remaining = word;
+            let mask = match &self.mask {
+                Some(words) => *words.get(word_index)?,
+                None => u64::MAX,
+            };
+            let mut remaining = word & mask;
             while remaining != 0 {
-                let index = word_index * 64 + remaining.trailing_zeros() as usize;
-                sum += match self {
-                    Self::Int8 { scale, values } => f64::from(*values.get(index)?) * scale,
-                    Self::Fp16 { bits } => half(*bits.get(index)?)?,
+                // Count stored coefficients below the active bit within this word.
+                let lower = (1u64 << remaining.trailing_zeros()) - 1;
+                let index = base + (mask & lower).count_ones() as usize;
+                sum += match &self.values {
+                    Weights::Int8 { scale, values } => f64::from(*values.get(index)?) * scale,
+                    Weights::Fp16 { bits } => half(*bits.get(index)?)?,
                 };
                 remaining &= remaining - 1;
             }
+            base += mask.count_ones() as usize;
         }
         Some(sum)
     }
@@ -143,7 +186,7 @@ fn quantile(mut scores: Vec<f64>, alpha: f64) -> Option<f64> {
 
 struct Head {
     category: SemanticCategory,
-    weights: Weights,
+    weights: CompiledWeights,
     bias: f64,
     safe: f64,
     unsafe_cut: f64,
@@ -240,6 +283,39 @@ mod tests {
         let mut bits = vec![0; 64];
         bits[63] = 0x7c00;
         assert!(Weights::Fp16 { bits }.validate(64).is_none());
+    }
+
+    #[test]
+    fn sparse_storage_preserves_index_order_empty_words_and_subnormals() {
+        let mut values = vec![0; 256];
+        let mut bits = vec![0; 256];
+        for i in [0, 63, 64, 75, 192, 255] {
+            values[i] = -2;
+            bits[i] = 1;
+        }
+        let a = Weights::Int8 {
+            scale: 0.25,
+            values,
+        }
+        .validate(256)
+        .unwrap();
+        let b = Weights::Fp16 { bits }.validate(256).unwrap();
+        assert!(a.mask.is_some() && b.mask.is_some());
+        for i in 0..256 {
+            let mut active = [0u64; 4];
+            active[i / 64] |= 1 << (i % 64);
+            let present = matches!(i, 0 | 63 | 64 | 75 | 192 | 255);
+            assert_eq!(
+                a.logit(0.0, &active),
+                Some(if present { -0.5 } else { 0.0 })
+            );
+            assert_eq!(
+                b.logit(0.0, &active),
+                Some(if present { 2f64.powi(-24) } else { 0.0 })
+            );
+        }
+        let empty = Weights::Fp16 { bits: vec![0; 64] }.validate(64).unwrap();
+        assert_eq!(empty.logit(-1.0, &[u64::MAX]), Some(-1.0));
     }
 
     #[test]

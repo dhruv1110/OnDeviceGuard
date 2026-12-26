@@ -48,6 +48,36 @@ class CompactModelTests(unittest.TestCase):
             self.assertEqual(head["safe"], sorted(scores[False]))
             self.assertEqual(head["flagged"], sorted(scores[True]))
 
+    def test_sparse_heads_are_recalibrated_after_export(self):
+        import struct
+
+        from bench.train import probability
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generate(root)
+            for fmt in ("int8", "fp16"):
+                args = (root / "train.jsonl", root / "calibration.jsonl", fmt, 1024, 0.1)
+                raw = train(*args, sparse=True)
+                self.assertTrue(raw == train(*args, sparse=True))
+                head = json.loads(raw)["heads"][0]
+                encoded = head["weights"]
+                if fmt == "int8":
+                    weights = [n * encoded["scale"] for n in encoded["values"]]
+                else:
+                    weights = [
+                        struct.unpack(">e", n.to_bytes(2, "big"))[0] for n in encoded["bits"]
+                    ]
+                self.assertGreater(weights.count(0), 750)
+                self.assertLess(weights.count(0), 1024)
+                scores = {False: [], True: []}
+                for line in args[1].read_text().splitlines():
+                    row = json.loads(line)
+                    p = probability(weights, head["bias"], features(row["text"], 1024))
+                    scores[row["flagged"]].append(1 - p if row["flagged"] else p)
+                self.assertEqual(head["safe"], sorted(scores[False]))
+                self.assertEqual(head["flagged"], sorted(scores[True]))
+
     def test_regression_splits_and_gate(self):
         from bench.challenge import generate as challenge
         from bench.regression import verify

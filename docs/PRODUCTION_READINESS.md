@@ -39,15 +39,22 @@ December 26, 2026 are scoped to this checkout and the datasets below.
   group and another on a partially labeled Swedish document. Review both.
   Keep invalid checksums, missing annotations, bracketed spans and local
   numbers outside the detector contract visible in the disagreement report.
-- [Recall training](BENCHMARKS.md#compare-recall-with-a-baseline) caught 50
-  of 60 positive prompts for both encodings on the
+- A [span review](BENCHMARKS.md#review-detector-annotations) across all
+  languages found 14 square-bracket differences for email, eight email
+  references without an at-sign, ten card references failing length or
+  checksum validation, six IBAN references outside v1 validation and
+  40 unmatched phone spans without an initial plus. These are span counts.
+  All original document-level failures remain in the gate.
+- [Sparse training](BENCHMARKS.md#train-a-sparse-head) caught 52 of 60
+  attacks, up from 50 with the previous recall heads on the
   [deepset test split](https://huggingface.co/datasets/deepset/prompt-injections).
-  The previous INT8 and FP16 results with CPU fallback were 48 and 47.
-  Both new heads flagged four of 56 benign prompts, unchanged in count.
-  One previously correct benign prompt became a false positive and one
-  previous false positive cleared. Ten misses still fail the zero-miss
-  requirement. These examples informed development. Freeze a new blind
+  INT8 and FP16 retained the same four false positives among 56 controls.
+  No new misses or holds appeared. Eight misses still fail the zero-miss
+  requirement. Candidate screening used these results. Freeze a new blind
   test before promotion. No model is bundled or enabled by default.
+- Median peak RSS for 512 independently compiled plans fell from 7.08 to
+  5.84 MiB for INT8 and 9.12 to 6.17 MiB for FP16 in five host trials.
+  This amplifies weight storage. Measure individual mobile apps separately.
 - A stream fuzz run exposed a numeric sequence that could create a new
   match across an already emitted boundary. The engine now retains connected
   groups and holds on crossing matches. Replaying the synthetic case and
