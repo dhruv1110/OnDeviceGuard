@@ -57,6 +57,50 @@ class BuildSiteTests(unittest.TestCase):
             self.assertNotIn("captureText", kotlin)
             self.assertLess(page.index('id="doc-flutter-low"'), page.index('id="doc-flutter-form"'))
 
+    def test_native_examples_match_the_guide_and_readme(self):
+        import html
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            readme = (build_site.ROOT / "README.md").read_text()
+            for language in ("swift", "kotlin", "rust"):
+                for path, target in (
+                    ("index.html", f"code-{language}-usage"),
+                    ("docs/index.html", f"doc-{language}"),
+                ):
+                    page = (out / path).read_text()
+                    code = page.split(f'id="{target}"', 1)[1].split("</code>", 1)[0]
+                    raw = html.unescape(re.sub(r"<[^>]+>", "", code.split(">", 1)[1]))
+                    self.assertIn(f"```{language}\n{raw}\n```", readme)
+
+    def test_moved_guide_links_preserve_destinations(self):
+        base = "https://example.invalid/subpath"
+        text = "[setup](#flutter) [packs](PACKS.md#native-sessions) [app](../README.md#flutter)"
+        links = build_site.rewrite_md_links(text, base, "docs/LOCAL_AI.md")
+        self.assertIn(f"({base}/docs/local-ai.md#flutter)", links)
+        self.assertIn(f"({base}/docs/packs.md#native-sessions)", links)
+        self.assertIn(
+            "(https://github.com/dhruv1110/OnDeviceGuard/blob/main/README.md#flutter)", links
+        )
+
+    def test_validator_rejects_invalid_anchors_and_copy_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            index = out / "index.html"
+            page = index.read_text()
+            for element, error in (
+                ('<a href="docs/#missing">Guide</a>', "Missing anchor"),
+                ('<button data-copy-target="missing">Copy</button>', "Missing anchor"),
+                ('<p id="quick-start">Extra</p>', "Duplicate element ID"),
+            ):
+                with self.subTest(element=element):
+                    index.write_text(page.replace("</body>", element + "</body>"))
+                    with self.assertRaisesRegex(ValueError, error):
+                        build_site.validate_site(output_dir=out)
+
     def test_source_preview_is_distinct_from_beta(self):
         notice = build_site.source_notice("0.1.0-beta.3")
         self.assertIn("local LLM", notice)

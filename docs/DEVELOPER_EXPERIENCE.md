@@ -26,6 +26,23 @@ wordlist example. The home page and developer guide now use the same
 standalone function as the README. The guide keeps wide examples and tables
 scrollable inside their own containers on phones.
 
+## Follow-up checks
+
+The [README](../README.md#adopt-the-sdk) and site now share one example per
+platform. The Kotlin beta.2 example compiled with JVM target 17. Targeting
+1.8 failed because the example uses inline calls compiled for 17. The Swift
+example type-checked against the beta.3 generated module. Dart analysis
+passed for the pub.dev helper, source form, policy builder and
+[model-free moderation example](LOCAL_AI.md#try-the-built-in-checks).
+A local Rust consumer confirmed the expected card, clean and moderation
+results and loaded the builder's default JSON.
+
+The guide now links directly to each platform and includes troubleshooting.
+The browser checks covered widths from 320 to 1,280 CSS pixels. They verified
+that the guide links reach the right headings, code targets contain text,
+and keyboard navigation switches platform tabs. The browser illustrations
+use simulated decisions. They provide no model accuracy or latency evidence.
+
 ## How the research informed the changes
 
 - Developers can struggle to identify why an API exists and how calls fit
@@ -47,7 +64,8 @@ scrollable inside their own containers on phones.
 2. Run clean consumer checks for every quick start during release
    qualification. Pin the dependency, compile the pasted code, test a match
    and a clean control, reject a failed check and close the engine.
-3. Provide troubleshooting by error category. When busy, keep the action
+3. Check whether the [troubleshooting guide](../README.md#troubleshoot-a-first-check)
+   resolves common failures. When busy, keep the action
    held and coalesce previews. After an edit, discard the stale result.
    On a missing native symbol, compare package and binary versions before
    rebuilding. On incomplete coverage, inspect rule availability and

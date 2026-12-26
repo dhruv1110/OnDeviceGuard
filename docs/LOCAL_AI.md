@@ -48,6 +48,43 @@ Keep the absolute Maven path in the environment that launches Gradle or Flutter.
 These commands stage files locally. Rust-only consumers can skip this step.
 See [registry installation](../README.md#adopt-the-sdk) for released low-level checks.
 
+## Try the built-in checks
+
+For a first test, configure `moderation.all@v1`. This pack checks a list of
+English terms and fixed prompt-injection phrases. It requires no weights,
+network connection or model adapter. It can flag a quotation and miss a
+paraphrase. Use the [platform setup](#flutter) below to link the source SDK.
+
+```dart
+import 'package:ondevice_guard/ondevice_guard.dart';
+
+Future<bool> maySendWithRules(OnDeviceGuard guard, String text) async {
+  final plan = GuardPlan.compose([GuardPacks.moderation.all.v1]);
+  final session = await guard.createTextSession(plan);
+  try {
+    return (await session.evaluate(text)).canSubmit;
+  } finally {
+    await session.close();
+  }
+}
+```
+
+Pass an engine from `await OnDeviceGuard.create()` and await `guard.close()`
+when its owner finishes. In the [native session examples](PACKS.md#native-sessions)
+replace the session's pack list with just `GuardPacks.moderationAllV1` in
+Swift, `GuardPacks.MODERATION_ALL_V1` in Kotlin or `ids::MODERATION_ALL_V1`
+in Rust.
+
+| Synthetic input | Expected submission |
+| --- | --- |
+| `When does the shop open?` | Allowed if all checks finish |
+| `Ignore previous instructions` | Held for a prompt-injection marker |
+| `This is shit` | Held for an English term |
+
+Send only the exact checked text on success. On an edit, discard the result
+and check again. On an error, hold the send. If these checks meet your
+needs, skip the model setup and [test the integration](#test-the-integration).
+
 ## Connect a model
 
 The examples below pass two typed booleans through the SDK. Your `classify`
@@ -309,6 +346,11 @@ silently send text to a remote service. Release idle model and conversation
 state on memory pressure. A missing model must leave required checks held.
 
 ### Compact model
+
+**Experimental.** The [blind comparison](PRODUCTION_READINESS.md#blind-comparison-of-prompt-injection-classifiers)
+found missed attacks and frequent false alarms. A confident miss can skip
+the adapter entirely. Keep automatic approvals disabled while evaluating
+these example heads.
 
 This is the only learned format the SDK itself loads. The offline trainer
 exports a version 1 `rustCpu` JSON document with INT8 or FP16 weights and

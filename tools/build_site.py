@@ -8,6 +8,7 @@ import datetime as dt
 import html
 import json
 import pathlib
+import posixpath
 import re
 import shutil
 import subprocess
@@ -182,9 +183,8 @@ def source_notice(version: str) -> str:
     if version != "0.1.0-beta.3":
         return ""
     return (
-        "Registry beta.2 supports single text checks. GitHub beta.3 adds forms and packs. "
-        "Build from source for streaming, moderation, diagnostics export, local LLM "
-        "adapters and experimental classification."
+        "Registry beta.2 checks text. GitHub beta.3 adds forms and packs. "
+        "Streaming, moderation and local LLM adapters require a source build."
     )
 
 
@@ -391,6 +391,7 @@ def build_llms_txt(base_url: str, version: str, capabilities: dict) -> str:
         "guardrails, and troubleshooting.\n"
         f"- [Guarded Forms, Sessions & Policy Packs]({base_url}/docs/packs.md): Flutter "
         "`GuardForm`, Swift/Kotlin/Rust sessions, and v2/v3 Policy JSON.\n"
+        f"- [Local moderation and model setup]({base_url}/docs/local-ai.md)\n"
         f"- [Detector Coverage, Decisions & Limits]({base_url}/docs/coverage.md): Exact "
         "detector scopes, normalization, streaming holdback, and resource budgets.\n"
         f"- [Security & Privacy Boundaries]({base_url}/docs/security.md): Threat model, "
@@ -458,11 +459,13 @@ def build_llms_full_txt(base_url: str, version: str, capabilities: dict, root: p
     for heading, rel_path in [
         ("Coding Agent Integration Guide", "docs/agents/INTEGRATION.md"),
         ("Guarded Forms, Sessions & Policy Packs", "docs/PACKS.md"),
+        ("Local moderation and model setup", "docs/LOCAL_AI.md"),
         ("Detector Coverage, Decisions & Resource Budgets", "docs/COVERAGE.md"),
         ("Security & Privacy Boundaries", "SECURITY.md"),
         ("Architecture & Source Ownership", "docs/ARCHITECTURE.md"),
     ]:
         body = (root / rel_path).read_text(encoding="utf-8").strip()
+        body = rewrite_md_links(body, base_url, rel_path)
         sections.append(f"---\n\n## Source: {heading} ({rel_path})\n\n{body}\n")
 
     det_lines = [
@@ -491,22 +494,47 @@ def build_llms_full_txt(base_url: str, version: str, capabilities: dict, root: p
     return "\n".join(sections)
 
 
-def rewrite_md_links(text: str, base_url: str) -> str:
-    replacements = {
-        "(INTEGRATION.md)": f"({base_url}/docs/integration.md)",
-        "(capabilities.json)": f"({base_url}/capabilities.json)",
-        "(agents/capabilities.json)": f"({base_url}/capabilities.json)",
-        "(../PACKS.md)": f"({base_url}/docs/packs.md)",
-        "(PACKS.md)": f"({base_url}/docs/packs.md)",
-        "(COVERAGE.md": f"({base_url}/docs/coverage.md",
-        "(docs/COVERAGE.md)": f"({base_url}/docs/coverage.md)",
-        "(../SECURITY.md)": f"({base_url}/docs/security.md)",
-        "(SECURITY.md)": f"({base_url}/docs/security.md)",
-    }
-    out = text
-    for old, new in replacements.items():
-        out = out.replace(old, new)
-    return out
+MD_MIRRORS = {
+    "docs/agents/INTEGRATION.md": "docs/integration.md",
+    "docs/PACKS.md": "docs/packs.md",
+    "docs/LOCAL_AI.md": "docs/local-ai.md",
+    "docs/COVERAGE.md": "docs/coverage.md",
+    "SECURITY.md": "docs/security.md",
+    "docs/ARCHITECTURE.md": "docs/architecture.md",
+    "docs/agents/SKILL.md": "skill.md",
+}
+
+
+def rewrite_md_links(text: str, base_url: str, source: str) -> str:
+    """Resolve links relative to the source file before moving or combining guides."""
+
+    def replace(match: re.Match) -> str:
+        ref = urllib.parse.urlsplit(match[1])
+        if ref.scheme or ref.netloc or ref.path.startswith("/"):
+            return match[0]
+        path = (
+            posixpath.normpath(posixpath.join(posixpath.dirname(source), ref.path))
+            if ref.path
+            else source
+        )
+        if path == "docs/agents/capabilities.json":
+            url = f"{base_url}/capabilities.json"
+        elif path in MD_MIRRORS:
+            url = f"{base_url}/{MD_MIRRORS[path]}"
+        else:
+            url = f"https://github.com/dhruv1110/OnDeviceGuard/blob/main/{path}"
+        return f"]({urllib.parse.urlunsplit(('', '', url, ref.query, ref.fragment))})"
+
+    return re.sub(r"\]\(([^)\s]+)\)", replace, text)
+
+
+def example(markdown: str, language: str, marker: str) -> str:
+    """Use the same copyable example on GitHub and the site."""
+    blocks = re.findall(rf"^```{language}\n(.*?)\n```$", markdown, re.M | re.S)
+    matches = [block for block in blocks if marker in block]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one {language} example containing {marker}")
+    return html.escape(matches[0], quote=False)
 
 
 def build_site(
@@ -534,20 +562,15 @@ def build_site(
     templates_dir = root / "site/templates"
     base_tpl = (templates_dir / "base.html").read_text(encoding="utf-8")
 
-    # Publish the same complete function tested by a fresh registry consumer.
     readme = (root / "README.md").read_text(encoding="utf-8")
-    examples = [
-        code
-        for code in re.findall(r"```dart\n(.*?)\n```", readme, re.S)
-        if "Future<String?> prepareTextForSubmission(" in code
-    ]
-    if (
-        len(examples) != 1
-        or "import 'package:ondevice_guard/ondevice_guard.dart';" not in examples[0]
-    ):
-        raise ValueError("Missing standalone Flutter quick start")
+    local_ai = (root / "docs/LOCAL_AI.md").read_text(encoding="utf-8")
     shared_tokens = {
-        "FLUTTER_FIRST_CHECK": html.escape(examples[0], quote=False),
+        "FLUTTER_FIRST_CHECK": example(readme, "dart", "Future<String?> prepareTextForSubmission("),
+        "SWIFT_FIRST_CHECK": example(readme, "swift", "func submitChat("),
+        "KOTLIN_FIRST_CHECK": example(readme, "kotlin", "suspend fun prepareText("),
+        "RUST_FIRST_CHECK": example(readme, "rust", "async fn submit_chat("),
+        "ANDROID_CONFIG": example(readme, "kotlin", "ndk { abiFilters"),
+        "MODERATION_CHECK": example(local_ai, "dart", "Future<bool> maySendWithRules("),
         "BASE_URL": base_url,
         "SDK_VERSION": version,
         "REGISTRY_VERSION": registry_version(version),
@@ -610,7 +633,7 @@ def build_site(
                     "acceptedAnswer": {
                         "@type": "Answer",
                         "text": (
-                            "No. The core Rust engine is lightweight, 100% offline, and "
+                            "The Rust engine runs locally and "
                             "contains zero networking, analytics, or bundled neural weights. "
                             "Apps that want nuanced semantic checks can optionally attach "
                             "their own on-device LLM via GuardEscalator in the source build."
@@ -636,8 +659,8 @@ def build_site(
                     "acceptedAnswer": {
                         "@type": "Answer",
                         "text": (
-                            "No. Published packages ship with prebuilt iOS XCFramework and Android "
-                            "arm64-v8a/x86_64 native binaries."
+                            "Released mobile packages include binaries. The source preview requires Rust. Supported Android ABIs are "
+                            "arm64-v8a and x86_64."
                         ),
                     },
                 },
@@ -814,24 +837,11 @@ def build_site(
         build_agents_txt(base_url, version, capabilities, root), encoding="utf-8"
     )
     shutil.copyfile(root / "docs/agents/capabilities.json", output_dir / "capabilities.json")
-    (output_dir / "skill.md").write_text(
-        rewrite_md_links((root / "docs/agents/SKILL.md").read_text(encoding="utf-8"), base_url),
-        encoding="utf-8",
-    )
-
-    # Raw Markdown mirrors for clean AI retrieval
-    md_mirrors = {
-        "docs/integration.md": "docs/agents/INTEGRATION.md",
-        "docs/packs.md": "docs/PACKS.md",
-        "docs/coverage.md": "docs/COVERAGE.md",
-        "docs/security.md": "SECURITY.md",
-        "docs/architecture.md": "docs/ARCHITECTURE.md",
-    }
-    for dest_rel, src_rel in md_mirrors.items():
+    for src_rel, dest_rel in MD_MIRRORS.items():
         dest = output_dir / dest_rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         raw = (root / src_rel).read_text(encoding="utf-8")
-        dest.write_text(rewrite_md_links(raw, base_url), encoding="utf-8")
+        dest.write_text(rewrite_md_links(raw, base_url, src_rel), encoding="utf-8")
 
     # SEO: robots.txt & sitemap.xml
     (output_dir / "robots.txt").write_text(
@@ -868,6 +878,7 @@ class _SEOParser(HTMLParser):
         self.metas: dict[str, str] = {}
         self.links: list[tuple[str, str, str]] = []
         self.refs: list[str] = []
+        self.ids: set[str] = set()
         self.in_ld = False
         self.ld_buf = ""
         self.ld_blocks: list[str] = []
@@ -875,6 +886,11 @@ class _SEOParser(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attr_map = {k.lower(): (v or "") for k, v in attrs}
         t = tag.lower()
+        if element_id := attr_map.get("id"):
+            _require(element_id not in self.ids, f"Duplicate element ID {element_id}")
+            self.ids.add(element_id)
+        if copy_target := attr_map.get("data-copy-target"):
+            self.refs.append("#" + copy_target)
         if t == "h1":
             self.h1_count += 1
         elif t == "title":
@@ -922,24 +938,26 @@ def _require(condition: bool, message: str) -> None:
 
 
 def _check_internal_ref(
-    ref: str, page_path: pathlib.Path, output_dir: pathlib.Path, base_url: str
+    ref: str,
+    page_path: pathlib.Path,
+    output_dir: pathlib.Path,
+    base_url: str,
+    anchors: dict[pathlib.Path, set[str]],
 ) -> None:
-    if not ref or ref.startswith(("#", "mailto:", "tel:")):
+    if not ref or ref.startswith(("mailto:", "tel:")):
         return
-    if ref.startswith(("http://", "https://")):
-        if not ref.startswith(base_url + "/") and ref != base_url:
+    parsed = urllib.parse.urlsplit(ref)
+    if parsed.scheme or parsed.netloc:
+        url = parsed._replace(query="", fragment="").geturl()
+        if url != base_url and not url.startswith(base_url + "/"):
             return
-        rel = ref[len(base_url) :].lstrip("/")
-        target = output_dir / rel if rel else output_dir / "index.html"
+        target = output_dir / url[len(base_url) :].lstrip("/")
+    elif not parsed.path:
+        target = page_path
+    elif parsed.path.startswith("/"):
+        target = output_dir / parsed.path.lstrip("/")
     else:
-        parsed = urllib.parse.urlsplit(ref)
-        path_part = parsed.path
-        if not path_part:
-            return
-        if path_part.startswith("/"):
-            target = output_dir / path_part.lstrip("/")
-        else:
-            target = (page_path.parent / path_part).resolve()
+        target = (page_path.parent / parsed.path).resolve()
 
     if target.is_dir():
         target = target / "index.html"
@@ -947,6 +965,11 @@ def _check_internal_ref(
         target.is_file(),
         f"Broken internal reference '{ref}' in {page_path.relative_to(output_dir)}",
     )
+    if parsed.fragment and target.suffix == ".html":
+        _require(
+            urllib.parse.unquote(parsed.fragment) in anchors.get(target.resolve(), set()),
+            f"Missing anchor '{ref}' in {page_path.relative_to(output_dir)}",
+        )
 
 
 def validate_site(
@@ -978,6 +1001,7 @@ def validate_site(
         "capabilities.json",
         "skill.md",
         "docs/integration.md",
+        "docs/local-ai.md",
         "docs/packs.md",
         "docs/coverage.md",
         "docs/security.md",
@@ -993,7 +1017,9 @@ def validate_site(
         "Built capabilities.json drifted from docs/agents/capabilities.json",
     )
 
-    # Validate every HTML page
+    # Collect all destinations before resolving cross-page fragments.
+    anchors = {}
+    references = {}
     for html_file in sorted(output_dir.rglob("*.html")):
         content = html_file.read_text(encoding="utf-8")
         _require(
@@ -1043,8 +1069,12 @@ def validate_site(
                 f"Invalid JSON-LD block in {rel_name}",
             )
 
-        for ref in parser.refs:
-            _check_internal_ref(ref, html_file, output_dir, base_url)
+        anchors[html_file.resolve()] = parser.ids
+        references[html_file] = parser.refs
+
+    for html_file, refs in references.items():
+        for ref in refs:
+            _check_internal_ref(ref, html_file, output_dir, base_url, anchors)
 
     # Validate sitemap.xml
     tree = ET.fromstring((output_dir / "sitemap.xml").read_text(encoding="utf-8"))

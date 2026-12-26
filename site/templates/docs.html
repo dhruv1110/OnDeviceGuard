@@ -3,33 +3,46 @@
     <span class="section-kicker">Developer Guide</span>
     <h1>Add your first text check</h1>
     <p>
-      Choose a build, try a synthetic card number and check what your app saves. Start with one field before connecting a form or stream.
+      Try a test card and a clean message. Choose whether a match should produce a redacted copy or pause the save for edits.
     </p>
+    <nav class="platform-jumps" aria-label="Jump to a platform">
+      <a href="#flutter-guide">Flutter</a><a href="#swift-guide">Swift</a>
+      <a href="#kotlin-guide">Kotlin</a><a href="#rust-guide">Rust</a>
+    </nav>
   </div>
 </section>
 
 <div class="container docs-layout">
   <aside class="toc" aria-label="On this page">
-    <p class="toc-title">On this page</p>
-    <ul>
-      <li><a href="#platform-targets">Platform Targets</a></li>
-      <li><a href="#flutter-guide">Flutter Integration</a></li>
-      <li><a href="#native-guide">Swift, Kotlin &amp; Rust</a></li>
-      <li><a href="#local-moderation">Local AI setup</a></li>
-      <li><a href="#streaming-and-llm">Streaming, Lexicons &amp; Local LLM</a></li>
-      <li><a href="#field-submission">Whole forms</a></li>
-      <li><a href="#decisions">Decisions &amp; Artifacts</a></li>
-      <li><a href="#normalization">Normalization &amp; Offsets</a></li>
-      <li><a href="#budgets">Resource Defaults</a></li>
-      <li><a href="#security">Security &amp; Qualification</a></li>
-    </ul>
+    <details open>
+      <summary class="toc-title">On this page</summary>
+      <ul>
+        <li><a href="#platform-targets">Choose a build</a></li>
+        <li><a href="#flutter-guide">Flutter</a></li>
+        <li><a href="#swift-guide">Swift</a></li>
+        <li><a href="#kotlin-guide">Kotlin</a></li>
+        <li><a href="#rust-guide">Rust</a></li>
+        <li><a href="#decisions">Handle the result</a></li>
+        <li><a href="#field-submission">Forms and contact fields</a></li>
+        <li><a href="#local-moderation">Profanity and prompt injection</a></li>
+        <li><a href="#streaming-and-llm">Streams and word lists</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#normalization">Text and offsets</a></li>
+        <li><a href="#budgets">Resource limits</a></li>
+        <li><a href="#security">Privacy and testing</a></li>
+      </ul>
+    </details>
   </aside>
 
   <article class="prose">
-    <h2 id="platform-targets">Platform Targets &amp; Versions</h2>
-    <p>
-      Use registry <strong>{{REGISTRY_VERSION}}</strong> for a single text check. GitHub <strong>{{SDK_VERSION}}</strong> adds packs, sessions and guarded forms. For whole-form submission, streaming or moderation, <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify">build the source checkout</a> with matching native libraries. Keep each package and its binaries on the same version.
-    </p>
+    <h2 id="platform-targets">Choose a build</h2>
+    <p>Install the package for your platform below. Keep the wrapper and native library on the same version.</p>
+    <ul>
+      <li><strong>Redact a copy.</strong> The Flutter and Kotlin examples use registry v{{REGISTRY_VERSION}}. Save the returned value only after review.</li>
+      <li><strong>Ask for edits.</strong> Swift uses GitHub v{{SDK_VERSION}}. Rust uses a local checkout. A match prevents the send callback from running.</li>
+      <li><strong>Check a whole form, stream or AI prompt.</strong> These examples need the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#prepare-the-checkout">source build and matching binaries</a>.</li>
+    </ul>
+    <details class="guide-details"><summary>Supported platforms and build tools</summary>
     <div class="table-wrap">
       <table>
         <thead>
@@ -43,7 +56,7 @@
         <tbody>
           <tr>
             <td><strong>Flutter</strong></td>
-            <td><code>ondevice_guard:{{REGISTRY_VERSION}}</code> (pub.dev)</td>
+            <td><code>ondevice_guard: {{REGISTRY_VERSION}}</code> (pub.dev)</td>
             <td>iOS 15+ · Android API 24+ (<code>arm64-v8a</code>, <code>x86_64</code>)</td>
             <td>Flutter 3.44.6 / Dart 3.12.2 / Java 21</td>
           </tr>
@@ -69,27 +82,154 @@
       </table>
     </div>
 
-    <div class="callout callout-warn">
-      <strong>Android ABI requirement:</strong> Restrict <code>ndk.abiFilters</code> to <code>arm64-v8a</code> and <code>x86_64</code>. With Flutter 3.44.6+, also add <code>disable-abi-filtering=true</code> to <code>android/gradle.properties</code> so explicit ABI filtering is preserved.
-    </div>
+    </details>
 
-    <h2 id="flutter-guide">Flutter Integration</h2>
-    <p>Run <code>flutter pub add ondevice_guard:{{REGISTRY_VERSION}}</code>. Set the iOS deployment target to 15.0 or higher. For Android, <a href="{{ASSET_PREFIX}}#quick-start">copy the Gradle settings</a> and set minSdk to at least 24.</p>
-    <h3>1. Try a single field with pub.dev</h3>
+    <h2 id="flutter-guide">Flutter · return a copy for review</h2>
+    <p>Run this command in your Flutter app. Target iOS 15 or later, or Android API 24 or later. The plugin supports mobile apps only.</p>
     <div class="code-block">
       <div class="code-header">
-        <span class="code-lang">Dart · Explicit Snapshot, Evaluation &amp; Release Lifecycle</span>
+        <span class="code-lang">Flutter package</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-install" aria-label="Copy Flutter package"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-install" data-lang="bash">flutter pub add ondevice_guard:{{REGISTRY_VERSION}}</code></pre>
+    </div>
+    <h3 id="android-setup">Android setup for Flutter and Kotlin</h3>
+    <p>Merge these settings into your app module. Keep a higher minimum SDK if you already use one. Only arm64-v8a and x86_64 are supported.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">app/build.gradle.kts</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-gradle" aria-label="Copy app/build.gradle.kts"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-gradle" data-lang="kotlin">{{ANDROID_CONFIG}}</code></pre>
+    </div>
+    <p>For Flutter 3.44.6, also add <code>disable-abi-filtering=true</code> to <code>android/gradle.properties</code> to preserve the ABI filters.</p>
+    <h3>Check a message before saving</h3>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Dart · Check one field</span>
         <button class="copy-btn" type="button" data-copy-target="doc-flutter-low"><span data-copy-label>Copy</span></button>
       </div>
       <pre><code id="doc-flutter-low" data-lang="dart">{{FLUTTER_FIRST_CHECK}}</code></pre>
     </div>
 
     <p>Call <code>await prepareTextForSubmission('Card 4111 1111 1111 1111.')</code> from a button. Expect <code>Card [REDACTED_PAYMENT_CARD].</code> A clean input like <code>Order ready</code> passes unchanged. Save only the returned value. On null, error or an edit while waiting, hold the submission and check again.</p>
-    <h3>2. Check a form with the source build</h3>
-    <p>Use the current checkout for this example. A match holds the form for edits. Save only inside <code>onReady</code>. The callback receives the checked values.</p>
+    <div id="native-guide"></div>
+    <h2 id="swift-guide">Swift · hold a match for edits</h2>
+    <p>Target iOS 15 or later. In Xcode, add the package below at the exact version shown and link the <code>OnDeviceGuard</code> product to your target.</p>
     <div class="code-block">
       <div class="code-header">
-        <span class="code-lang">Dart · GuardScope + GuardForm + GuardedTextFormField</span>
+        <span class="code-lang">Package.swift dependency</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-swift-install" aria-label="Copy Package.swift dependency"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-swift-install" data-lang="swift">.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "{{SDK_VERSION}}")</code></pre>
+    </div>
+    <p>Create <code>try GuardEngine(limits: nil)</code> once. Pass it and your send callback to this function. The engine owner must call <code>await engine.shutdown()</code> on success and error.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Swift · Submit a message</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-swift" aria-label="Copy Swift · Submit a message"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-swift" data-lang="swift">{{SWIFT_FIRST_CHECK}}</code></pre>
+    </div>
+    <p>Call <code>try await submitChat(engine: engine, text: message, send: send)</code>. Expect <code>false</code> for <code>Card 4111 1111 1111 1111.</code> and one callback for <code>Order ready</code>. Hold on error.</p>
+
+    <h2 id="kotlin-guide">Kotlin · return a copy for review</h2>
+    <p>Target JVM 17 for both Java and Kotlin. Enable <code>mavenCentral()</code>, apply the <a href="#android-setup">Android settings</a> and add the dependency below to your app module.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Gradle dependency</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-kotlin-install" aria-label="Copy Gradle dependency"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-kotlin-install" data-lang="kotlin">dependencies {
+    implementation("io.github.dhruv1110:ondevice-guard:{{REGISTRY_VERSION}}")
+}</code></pre>
+    </div>
+    <p>Create <code>GuardEngine(null)</code> once. Its owner must await <code>engine.shutdown()</code> before <code>engine.destroy()</code>. Use nested <code>finally</code> blocks so disposal runs even on error.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Kotlin · Check one field</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-kotlin" aria-label="Copy Kotlin · Check one field"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-kotlin" data-lang="kotlin">{{KOTLIN_FIRST_CHECK}}</code></pre>
+    </div>
+    <p>Call <code>prepareText(engine, "Card 4111 1111 1111 1111.")</code> from a coroutine. Expect <code>Card [REDACTED_PAYMENT_CARD].</code> A clean <code>Order ready</code> passes unchanged. Hold on null, error or an edit.</p>
+
+    <h2 id="rust-guide">Rust · hold a match for edits</h2>
+    <p>Use Rust 1.100.1. Adjust the path to your checkout. No mobile build is required.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Cargo.toml</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-rust-install" aria-label="Copy Cargo.toml"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-rust-install" data-lang="toml">[dependencies]
+ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
+    </div>
+    <p>Create <code>GuardEngine::new(ondevice_guard_core::Limits::default())?</code>. Await <code>engine.close()</code> on every exit path.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Rust · Submit a message</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-rust" aria-label="Copy Rust · Submit a message"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-rust" data-lang="rust">{{RUST_FIRST_CHECK}}</code></pre>
+    </div>
+    <p>Call <code>submit_chat(&amp;engine, message, send).await</code>. Expect <code>Ok(false)</code> for <code>Card 4111 1111 1111 1111.</code> and one callback for <code>Order ready</code>. Hold on <code>Err</code>.</p>
+
+    <div class="callout">
+      <strong>Explicit cancellation:</strong> Dropping a Future, Task, or coroutine does not guarantee cancellation. Call <code>cancel()</code> explicitly and await the terminal result before releasing handles.
+    </div>
+
+    <h2 id="decisions">Handle the result</h2>
+    <p>
+      When rules disagree, the strongest decision wins. From strongest to weakest, the actions are <code>block</code>, <code>needsReview</code>, <code>redact</code>, <code>warn</code> and <code>allow</code>. A <code>complete</code> status means every required rule finished. Checks can still miss sensitive data. After any edit, check the new text before sending.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Evaluation Outcome</th>
+            <th>Managed <code>submit</code></th>
+            <th>Redacted copy</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>complete / allow</code> (full coverage, 0 warnings, 0 findings)</td>
+            <td>Passes checked original to <code>onReady</code></td>
+            <td>None (original approved)</td>
+          </tr>
+          <tr>
+            <td><code>complete / redact</code></td>
+            <td>Holds for user correction</td>
+            <td>Readable via <code>readRedactedText()</code> until release/shutdown</td>
+          </tr>
+          <tr>
+            <td><code>warn</code>, <code>block</code>, or <code>needsReview</code></td>
+            <td>Holds submission</td>
+            <td>None</td>
+          </tr>
+          <tr>
+            <td><code>incomplete</code>, <code>canceled</code>, failed, or exception</td>
+            <td>Holds submission (fail closed)</td>
+            <td>None</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="field-submission">Check a whole form before saving</h2>
+    <p>The source SDK adds <code>session.submitFields</code> in Flutter, Swift and Kotlin
+      and <code>submit_fields</code> in Rust. Specify the expected field names to hold
+      incomplete forms. Each value is checked independently under the same policy.
+      Save only the snapshot supplied to the callback, which runs once after all
+      values pass. A warning, match or failed check holds the entire submission.</p>
+    <p>Use up to 512 fields and 1 MiB of values per session call. Check the final
+      text separately if joining inputs could create a new match.</p>
+
+    <details class="guide-details"><summary>Show the complete Flutter form</summary>
+    <p>Use the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#flutter">Flutter source dependency</a> for this example. A match holds the form for edits. Save only inside <code>onReady</code>. The callback receives the checked values.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Dart · Hold a form for edits</span>
         <button class="copy-btn" type="button" data-copy-target="doc-flutter-form"><span data-copy-label>Copy</span></button>
       </div>
       <pre><code id="doc-flutter-form" data-lang="dart">import 'package:flutter/material.dart';
@@ -134,88 +274,52 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
     );</code></pre>
     </div>
 
-    <h2 id="native-guide">Swift, Kotlin &amp; Rust Sessions</h2>
-    <p>
-      Start with the <a href="{{ASSET_PREFIX}}#quick-start">platform examples</a>. The source SDK exposes <code>textSession</code> in Swift and Kotlin and <code>text_session</code> in Rust. Reuse a session for a workflow. Await engine shutdown on every exit path. In Kotlin, dispose native wrappers with <code>use</code> or <code>destroy()</code> and await <code>shutdown()</code> before disposing the engine.
-    </p>
-    <div class="callout">
-      <strong>Explicit cancellation:</strong> Dropping a Future, Task, or coroutine does not guarantee cancellation. Call <code>cancel()</code> explicitly and await the terminal result before releasing handles.
-    </div>
-
+    </details>
     <h3 id="contact-checks">Check a phone number or email address</h3>
     <p>In the source build, select <code>contact.all@v2</code> for Unicode domain labels, escaped underscores and explicitly labeled local phone numbers. Try <code>Phone: 202-555-0104x12</code> and expect <code>Phone: [REDACTED_PHONE_NUMBER]</code> from a redaction request.</p>
     <p>For plus-prefixed numbers only, use <code>contact.internationalPhone@v2</code>. Existing v1 selections keep their original behavior. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/PACKS.md#choose-contact-checks">contact coverage and overrides</a> before switching.</p>
 
     <h2 id="local-moderation">Check profanity and prompt injection</h2>
     <p><strong>Try it without downloads.</strong> In a source build, create a text session with <code>moderation.all@v1</code>. Evaluate “Ignore previous instructions” and inspect the finding. Try “When does the shop open?” as a control. Send only if the report permits submission.</p>
+    <p>For Flutter, pass an engine from <code>await OnDeviceGuard.create()</code> to the example below. Try <code>This is shit</code> and expect <code>false</code>. Hold on exception. Close the engine when finished.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Dart · Built-in checks without a model</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-moderation" aria-label="Copy Dart · Built-in checks without a model"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-moderation" data-lang="dart">{{MODERATION_CHECK}}</code></pre>
+    </div>
+    <h3>When context matters</h3>
     <p><strong>Use a model for context.</strong> Ask for <code>profanity</code> and <code>promptInjection</code> in one semantic rule. Your adapter must return both answers. A word-list block stops the model call, so leave out the blocking word list when the model needs to judge a quotation.</p>
     <p>Follow the setup for <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#flutter">Flutter</a>, <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#swift">Swift</a>, <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#kotlin">Kotlin</a> or <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#rust">Rust</a>.</p>
     <p><strong>Choose who installs the model.</strong> Apple manages its on-device model. Android AICore offers Gemini Nano on eligible devices. For LiteRT-LM or llama.cpp your app supplies the runtime and verified file. OnDeviceGuard never downloads weights. <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#get-a-model">Compare options and verify a download</a>.</p>
 
-    <h2 id="streaming-and-llm">Source features for streams, wordlists and local models</h2>
+    <div class="callout callout-warn"><strong>Experimental classifier.</strong> The sample trainer covers prompt injection only. Both compact models missed attacks and flagged many ordinary messages in <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/PRODUCTION_READINESS.md#blind-comparison-of-prompt-injection-classifiers">blind testing</a>. A confident miss can skip the adapter.</div>
+
+    <h2 id="streaming-and-llm">Streams and word lists</h2>
     <ul>
-      <li><strong>Stream output safely.</strong> Use <code>guardStream</code> to delay text that might be part of a match. Choose <code>RedactInStream</code> to replace matches or <code>HoldOnMatch</code> to stop delivery. Treat a held or interrupted stream as incomplete.</li>
+      <li><strong>Check a streamed reply.</strong> Use <code>guardStream</code> to delay text that might be part of a match. Choose <code>RedactInStream</code> to replace matches or <code>HoldOnMatch</code> to stop delivery. Treat a held or interrupted stream as incomplete.</li>
       <li><strong>Filter words and phrases.</strong> Opt into <code>moderation.profanityEn@v1</code> or add your own <code>termList@v1</code>. Test benign messages in each language before changing the matching options.</li>
-      <li><strong>Add a model only if needed.</strong> The experimental classifier can miss attacks. If a required model is unavailable, hold the operation. Review the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md">evaluation guide</a> before connecting an adapter.</li>
     </ul>
+    <p>Use a separate deterministic policy for <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/COVERAGE.md#streaming-holdback-modes">streaming</a>. Review <a href="{{ASSET_PREFIX}}catalog/">available packs</a> or <a href="{{ASSET_PREFIX}}#policy-composer">build a policy</a> with synthetic terms.</p>
 
-    <h2 id="field-submission">Check a whole form before saving</h2>
-    <p>The source SDK adds <code>session.submitFields</code> in Flutter, Swift and Kotlin
-      and <code>submit_fields</code> in Rust. Specify the expected field names to hold
-      incomplete forms. Each value is checked independently under the same policy.
-      Save only the snapshot supplied to the callback, which runs once after all
-      values pass. A warning, match or failed check holds the entire submission.</p>
-    <p>Use up to 512 fields and 1 MiB of values per session call. Check the final
-      text separately if joining inputs could create a new match.</p>
-
-    <h2 id="decisions">Decisions, Precedence &amp; Artifact Gating</h2>
-    <p>
-      Decision precedence is strictly <code>block &gt; needsReview &gt; redact &gt; warn &gt; allow</code>. A <code>complete</code> status means every required rule finished—not that all possible sensitive information in the world was found.
-    </p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Evaluation Outcome</th>
-            <th>Managed <code>submit</code></th>
-            <th>Low-Level Redacted Artifact</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><code>complete / allow</code> (full coverage, 0 warnings, 0 findings)</td>
-            <td>Passes checked original to <code>onReady</code></td>
-            <td>None (original approved)</td>
-          </tr>
-          <tr>
-            <td><code>complete / redact</code></td>
-            <td>Holds for user correction</td>
-            <td>Readable via <code>readRedactedText()</code> until release/shutdown</td>
-          </tr>
-          <tr>
-            <td><code>warn</code>, <code>block</code>, or <code>needsReview</code></td>
-            <td>Holds submission</td>
-            <td>None</td>
-          </tr>
-          <tr>
-            <td><code>incomplete</code>, <code>canceled</code>, failed, or exception</td>
-            <td>Holds submission (fail closed)</td>
-            <td>None (never approves or leaks)</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <h2 id="normalization">Normalization, Allowlists &amp; Original Offsets</h2>
+    <h2 id="troubleshooting">Troubleshooting</h2>
     <ul>
-      <li><strong>Identifier view:</strong> Per-extended-grapheme NFKC, ASCII uppercase, and removal of invisible directional/zero-width characters (<code>U+200B–200F</code>, <code>U+202A–202E</code>, <code>U+2066–2069</code>, <code>U+FEFF</code>). Used for cards, IBANs, and regional IDs.</li>
-      <li><strong>Lexicon view:</strong> Dedicated per-grapheme NFKC, invisible stripping, Unicode lowercase, and optional curated Cyrillic/Greek homoglyph, combining-diacritic, inline <code>*</code>, and leetspeak folding (ignoring purely numeric/symbol tokens). Used exclusively for moderation and <code>termList@v1</code> rules.</li>
-      <li><strong>Original view:</strong> Credentials, contacts, and custom Rust regex rules scan exact original text.</li>
-      <li><strong>Half-open spans:</strong> Both UTF-8 byte ranges and UTF-16 code-unit ranges are returned, conservatively expanded to original grapheme boundaries for safe UI highlighting.</li>
-      <li><strong>Allowlists:</strong> Exact, case-sensitive matches scoped to one rule only; another rule may still block an allowlisted value.</li>
+      <li><strong>Missing method or native symbol.</strong> Compare the installed package and linked binaries. Rebuild source-only features together from one commit.</li>
+      <li><strong>Android library fails to load.</strong> Check the <a href="#android-setup">ABI filters</a> and your emulator architecture.</li>
+      <li><strong>Busy or canceled check.</strong> Keep the submission on hold. Combine rapid previews and check the latest text when capacity returns.</li>
+      <li><strong>No model callback.</strong> Check for an earlier block, an unsupported privacy profile, a compact prediction or the 8,192-byte default input limit. <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#test-the-integration">Test with a synthetic request</a>.</li>
     </ul>
 
-    <h2 id="budgets">Default Resource Budgets</h2>
+    <h2 id="normalization">Text matching and offsets</h2>
+    <ul>
+      <li>Card and ID checks normalize text before matching. Contact and credential checks scan the original text. Word lists can optionally match disguised spellings.</li>
+      <li>Highlight using the original offsets. A span includes the start and excludes the end. Use UTF-8 byte offsets in Rust and UTF-16 code units in Dart and Kotlin.</li>
+      <li>An allowlist entry applies only to its own rule and is case-sensitive. Other rules can still block the same value.</li>
+    </ul>
+    <p>See <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/COVERAGE.md#normalization-and-offsets">normalization and offsets</a> for Unicode handling and limitations.</p>
+
+    <h2 id="budgets">Default resource limits</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -235,12 +339,8 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
       </table>
     </div>
 
-    <h2 id="security">Security, Privacy &amp; Qualification</h2>
-    <p>
-      Runtime diagnostics are an explicit allowlist (<code>diagnostics()</code>, <code>exportDiagnosticsBundle()</code>, and report <code>toSafeLogMap()</code>—versions, aggregate counts/timings, retained byte/snapshot counts, closing state). Never log raw inputs, findings, policy specs, reports, or platform exception strings. Apple distributions include <code>PrivacyInfo.xcprivacy</code> declaring system timing reason <code>35F9.1</code> for deadline measurement (no tracking or data collection).
-    </p>
-    <p>
-      This SDK is in beta (<code>{{SDK_VERSION}}</code>). Hosted CI runs macOS/iOS simulator privacy probes, AddressSanitizer/ThreadSanitizer checks, and 16 KB Android emulator runtime checks; physical-device qualification and production accuracy evaluation for your specific domain remain separate steps. Report security vulnerabilities privately via <a href="https://github.com/dhruv1110/OnDeviceGuard/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub Private Vulnerability Reporting</a>.
-    </p>
+    <h2 id="security">Privacy and testing</h2>
+    <p>Use aggregate counts, timings and SDK error codes to diagnose failures. Keep input, findings, policies, full reports and native exception messages out of logs. Review the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/SECURITY.md">privacy boundaries</a> for your app and any model adapters.</p>
+    <p>Before shipping, test a match, a benign message and a failed check on each target device. Confirm the last case cannot save or send. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/QUALIFICATION.md">beta qualification</a> and <a href="https://github.com/dhruv1110/OnDeviceGuard/security/advisories/new">report vulnerabilities privately</a>.</p>
   </article>
 </div>

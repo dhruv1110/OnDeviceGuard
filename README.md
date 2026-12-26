@@ -39,53 +39,31 @@ the language package and its native binaries on the same version.
 
 ## Choose your integration
 
-For a phone field in the current source checkout, use
-[`contact.all@v2`](docs/PACKS.md#choose-contact-checks) to check Unicode
-domain labels and numbers explicitly labeled as phones. For example,
-`Phone: 202-555-0104x12` redacts to `Phone: [REDACTED_PHONE_NUMBER]`.
-Use `contact.internationalPhone@v2` for plus-prefixed numbers only.
-Existing v1 selections retain their coverage.
+For your first check, follow the installation and example for
+[Flutter](#flutter), [Swift](#swift), [Kotlin](#kotlin--android) or [Rust](#rust).
+Each example uses the same synthetic card and a clean control. Decide whether
+your app should offer a redacted copy or ask the user to edit a match.
 
-**[Use local AI for profanity and prompt injection](docs/LOCAL_AI.md)** ·
-[Flutter](docs/LOCAL_AI.md#flutter) · [Swift](docs/LOCAL_AI.md#swift) ·
-[Kotlin](docs/LOCAL_AI.md#kotlin) · [Rust](docs/LOCAL_AI.md#rust)
+| Next task in the source checkout | Guide |
+| --- | --- |
+| Hold a form until every field passes | [Flutter form](docs/PACKS.md#flutter-quick-start) · [Whole-form submission](docs/PACKS.md#submit-multiple-fields) |
+| Check email addresses and labeled phone numbers | [Choose contact checks](docs/PACKS.md#choose-contact-checks) |
+| Filter profanity or flag prompt injection without downloading a model | [Start with word lists](docs/LOCAL_AI.md#try-the-built-in-checks) |
+| Use local AI to judge context | [Model setup and downloads](docs/LOCAL_AI.md#get-a-model) · [Flutter](docs/LOCAL_AI.md#flutter) · [Swift](docs/LOCAL_AI.md#swift) · [Kotlin](docs/LOCAL_AI.md#kotlin) · [Rust](docs/LOCAL_AI.md#rust) |
+| Redact a streamed reply or stop on a match | [Streaming modes](docs/COVERAGE.md#streaming-holdback-modes) |
+| Set up a coding assistant | [Integration questions and examples](docs/agents/INTEGRATION.md) |
 
-Start with `moderation.all@v1` for an offline check without downloads.
-For context, the source SDK can ask your app’s model about `profanity`
-and `promptInjection` in one request. See [model selection and installation](docs/LOCAL_AI.md#get-a-model).
-
-The following examples target the **source checkout**. For a registry install, skip to [Adopt the SDK](#adopt-the-sdk).
-
-The source SDK can [check a whole form](docs/PACKS.md#submit-multiple-fields)
-before a single save in Flutter, Swift, Kotlin or Rust. Specify the expected
-field names to catch omitted inputs. See the [production readiness plan](docs/PRODUCTION_READINESS.md)
-for outstanding work and acceptance criteria.
-
-| Using | Start here | What happens on a match |
-| --- | --- | --- |
-| Guarded forms and policy packs | [Guarded forms and policy packs](docs/PACKS.md) | Managed submit holds for user edits; managed `redact` returns a redacted copy only on `complete/redact`. |
-| Streaming LLM guardrails | [Coverage: Streaming holdback modes](docs/COVERAGE.md#streaming-holdback-modes) | Dynamic Rust holdback redacts inline (`RedactInStream`) or holds and cancels upstream streams (`HoldOnMatch`). |
-| Local LLM semantic escalation | [Local LLM harness recipes](docs/recipes/README.md) | Tier-0 blocks short-circuit; clean/pre-redacted text escalates fail-closed via `GuardEscalator` (0 KB bundled weights). |
-| Low-level snapshot & redaction API | [Install and check text](#adopt-the-sdk) | Explicit handle lifecycle returning a redacted copy on `complete/redact`. |
-| A coding agent | [Configuration questions and examples](docs/agents/INTEGRATION.md) | Confirm the integration requirements before coding. |
-
-An existing controller-backed field inside a `GuardForm` can inherit the form policy with one line.
-
-```dart
-TextField(controller: title).guarded(name: 'title')
-```
-
-Declare every input you intend to protect and write only inside the guarded
-callback. [See a complete form](docs/PACKS.md#flutter-quick-start) or
-[try the demo](packages/ondevice_guard/example/README.md).
+For example, select `contact.all@v2` to redact `Phone: 202-555-0104x12`
+to `Phone: [REDACTED_PHONE_NUMBER]`. Use `contact.internationalPhone@v2`
+for plus-prefixed numbers only.
 
 ## What it offers
 
-- **Local, deterministic Tier-0 checks.** Built-in candidate rules, opt-in regional/credential/moderation packs (`moderation.promptInjection@v1`, `moderation.profanityEn@v1`), bounded multilingual Aho-Corasick lexicons (`termList@v1` with optional homoglyph/leetspeak folding), and bounded custom Rust regex rules—with zero bundled model weights, analytics, or runtime downloads.
-- **Real-time streaming holdback.** Wrap live LLM token streams (`guardStream` / `guardLlmCall`) with dynamic prefix-automaton holdback and automatic upstream cancellation.
-- **Fail-closed local LLM escalation (`schemaVersion: 3`).** Connect Apple Foundation Models, Android ML Kit GenAI / AICore, LiteRT-LM, or `llama.cpp` via the zero-dependency `GuardEscalator` callback and `fallback([...])` combinator, with pull-time `StrictLocal` privacy gating, `preRedactTier0` scrubbing, and Rust-enforced timeouts.
-- **Decisions, offsets & content-free diagnostics.** Results report per-rule coverage, original UTF-8/UTF-16 spans, safe log maps (`toSafeLogMap()`), and allowlisted diagnostics bundles (`exportDiagnosticsBundle()`).
-- **Explicit resource ownership.** Immutable input snapshots, bounded admission, cancellation, releasable handles, and shutdown that waits for the worker.
+The Rust engine checks text locally. Your app chooses the rules, handles the
+decision and controls every save or send. It can highlight matches using
+the original UTF-8 and UTF-16 offsets. See [coverage and limits](docs/COVERAGE.md)
+for the exact formats and [production readiness](docs/PRODUCTION_READINESS.md)
+for known misses and false alarms.
 
 The default policy checks five types of candidates.
 
@@ -95,18 +73,15 @@ The default policy checks five types of candidates.
 - **GitHub personal access tokens:** selected classic and fine-grained formats.
 - **PEM private-key blocks:** supported headers, matching footers and body shape.
 
-These checks identify candidates; they do not verify issuance or credential
-validity. **Names, email addresses, phone numbers, postal addresses, arbitrary
-passwords and medical facts are outside default coverage** (opt-in packs add
-email, phone, regional IDs, 25+ credentials, prompt-injection markers, and
-custom multilingual wordlists; optional `GuardEscalator` hooks add semantic
-moderation via caller-supplied local LLMs). OCR and image inputs are outside the
-current SDK. Read the exact
-[coverage and limits](docs/COVERAGE.md) before choosing it for your use case.
+A match indicates a supported pattern. The SDK cannot verify who issued a
+card or whether a credential works. Default checks omit names, emails,
+phones, addresses, arbitrary passwords and medical facts. The source build
+adds optional contact, regional ID, credential and moderation rules. Only
+text inputs are supported.
 
-A `complete` result means the required rules finished, not that all sensitive
-data was found. Defaults include a 256 KiB UTF-8 input limit, one active job, four
-queued jobs and a one-second cooperative deadline including queue wait.
+A `complete` result means the required checks finished. They can still miss
+sensitive data. The default engine accepts up to 256 KiB of UTF-8 text, runs
+one job, queues four more and includes queue time in its one-second deadline.
 
 ## Adopt the SDK
 
@@ -210,17 +185,42 @@ For a `Package.swift` dependency:
 .package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "0.1.0-beta.3")
 ```
 
-Import `OnDeviceGuard`. The flow is `GuardEngine(limits: nil)` →
-`validatePolicy(policy: defaultPolicy())` → `captureText(_:)` →
-`startText(snapshot:policy:)` → `await job.result()`.
-Read a redacted copy only for `complete/redact`, release handles and
-`await engine.shutdown()`. See the [Swift consumer tests](native/apple/Tests/ContractTests.swift)
-for concrete calls, offsets and cancellation.
+This example holds a matching message for edits. Create the engine with
+`try GuardEngine(limits: nil)`. Pass your send function as the callback.
+Only that callback may send the checked text.
+
+```swift
+import OnDeviceGuard
+
+func submitChat(
+    engine: GuardEngine, text: String, send: @Sendable (String) -> Void
+) async throws -> Bool {
+    let session = try engine.textSession(packs: [
+        GuardPacks.financialPaymentCardsV1,
+        GuardPacks.credentialsAllV1
+    ])
+    do {
+        let approved = try await session.submit(text, onReady: send)
+        await session.close()
+        return approved
+    } catch {
+        await session.close()
+        throw error
+    }
+}
+// Owner awaits engine.shutdown() on all exit paths.
+```
+
+Try `Card 4111 1111 1111 1111.` and expect `false` with no callback. For
+`Order ready`, expect `true` and one callback with the original text. Hold on
+error. The engine owner must await shutdown even if the check throws.
+See the [Swift consumer tests](native/apple/Tests/ContractTests.swift).
 
 ### Kotlin / Android
 
-Use `mavenCentral()` in your dependency repositories, apply the Android minimum
-and ABI settings above, and add:
+Enable `mavenCentral()` and apply the [Android settings](#flutter). Target JVM
+17 for both Java and Kotlin so the inline `use` calls compile. Add the
+dependency to the app module.
 
 ```kotlin
 dependencies {
@@ -228,15 +228,42 @@ dependencies {
 }
 ```
 
-Import `io.github.dhruv1110.ondeviceguard.*`. Use `GuardEngine(null)`,
-`defaultPolicy()`, `captureUtf8(bytes)` and `startText(snapshot, policy)`.
-Bound input length before encoding and use `text.encodeToByteArray(throwOnInvalidSequence = true)`.
-See the [Kotlin example](https://dhruv1110.github.io/OnDeviceGuard/#quick-start).
-Both
-`job.result()` and `engine.shutdown()` are suspending calls. Release handles,
-await shutdown and explicitly `destroy()` native wrappers. The generated
-`AutoCloseable.close()` only disposes a wrapper; it does not wait for worker exit.
-See the [Kotlin consumer tests](native/android/jvm-test/src/test/kotlin/ContractTest.kt).
+Pass a `GuardEngine(null)` to this suspending function. It checks the input
+size before strict UTF-8 conversion. The engine enforces the byte limit.
+
+```kotlin
+import io.github.dhruv1110.ondeviceguard.*
+
+// The caller owns the engine. Hold on null or exception.
+suspend fun prepareText(
+    engine: GuardEngine, text: String
+): String? = engine.validatePolicy(defaultPolicy()).use { policy ->
+    if (text.length > engine.maxInputBytes().toInt()) return null
+    val bytes = text.encodeToByteArray(throwOnInvalidSequence = true)
+    engine.captureUtf8(bytes).use { snapshot ->
+        try {
+            engine.startText(snapshot, policy).use { job ->
+                try {
+                    val result = job.result()
+                    when {
+                        result.status != Status.COMPLETE -> null
+                        result.action == Action.REDACT -> job.readRedactedText()
+                        result.action == Action.ALLOW -> text
+                        else -> null
+                    }
+                } finally { job.release() }
+            }
+        } finally { snapshot.release() }
+    }
+}
+// Owner calls engine.shutdown() then engine.destroy() in nested finally blocks.
+```
+
+Try `Card 4111 1111 1111 1111.` and expect `Card [REDACTED_PAYMENT_CARD].`
+Try `Order ready` and expect the same text back. Save only the reviewed
+return value. Hold on null, exception or an intervening edit. The engine
+owner awaits shutdown before destroying the wrapper. See the
+[Kotlin consumer tests](native/android/jvm-test/src/test/kotlin/ContractTest.kt).
 
 ### Rust
 
@@ -248,9 +275,40 @@ application's `Cargo.toml`, replace the path with your checkout location:
 ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }
 ```
 
-Use the pinned Rust **1.100.1** toolchain. The
-[core guide](crates/engine/README.md) has a full async lifecycle example; the
-engine works with a compatible future executor and requires no mobile SDK.
+Use Rust **1.100.1** with an async executor. Create an engine with
+`GuardEngine::new(Limits::default())?` using `ondevice_guard_core::Limits`.
+As in Swift, a match holds the submission for edits.
+
+```rust
+use ondevice_guard_core::{Error, GuardEngine, packs::ids};
+
+async fn submit_chat(
+    engine: &GuardEngine, text: &str, send: impl FnOnce(&str),
+) -> Result<bool, Error> {
+    let session = engine.text_session(&[
+        ids::FINANCIAL_PAYMENT_CARDS_V1, ids::CREDENTIALS_ALL_V1,
+    ])?;
+    Ok(session.submit(text, send).await?.is_some())
+}
+// Owner calls engine.close().await on all exit paths.
+```
+
+Try `Card 4111 1111 1111 1111.` and expect `Ok(false)` without a callback.
+For `Order ready`, expect `Ok(true)` and one callback. Hold on `Err` and
+close the engine on every exit path. See the [core guide](crates/engine/README.md)
+for the full lifecycle.
+
+### Troubleshoot a first check
+
+| Symptom | What to check |
+| --- | --- |
+| A class, method or native symbol is missing | Compare the package version with the linked artifact. Source-only APIs need binaries built from the same commit. |
+| Android cannot load the library | Check API 24+, the [ABI filters](#flutter) and the selected device architecture. |
+| A check is busy, incomplete or canceled | Hold the send. Combine rapid previews, release finished handles and retry the latest snapshot when capacity returns. |
+| A model callback never runs | Check [adapter availability, policy and input limits](docs/LOCAL_AI.md#test-the-integration). |
+
+Use synthetic examples to debug. Never log text, findings, policies or native
+exception messages.
 
 ## Run locally
 
@@ -353,7 +411,7 @@ See the [developer experience review](docs/DEVELOPER_EXPERIENCE.md) for first-ru
 
 - [Forms, save and send callbacks, and custom packs](docs/PACKS.md)
 - [Agent integration guide](docs/agents/INTEGRATION.md) and [machine-readable inventory](docs/agents/capabilities.json)
-
+- [Local moderation, model setup and platform adapters](docs/LOCAL_AI.md)
 - [Coverage, policy, limits and lifetime](docs/COVERAGE.md)
 - [Security and privacy boundaries; vulnerability reporting](SECURITY.md)
 - [Contributor checks and native build recipe](CONTRIBUTING.md)
