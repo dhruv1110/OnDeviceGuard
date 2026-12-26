@@ -1,9 +1,11 @@
-## Unreleased
+## 0.2.0-beta.1
 
 - Add streaming holdback, inline redaction, upstream cancellation and local LLM callbacks.
 - Add opt-in moderation packs, custom term lists, highlighting and diagnostics export.
 - Support experimental quantized CPU classification with a caller-supplied calibrated model.
 - Reject document-level semantic policies on incremental streams. Use a snapshot for a full document decision.
+
+- See [release notes](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.2.0-beta.1) for changes and qualification scope.
 
 ## 0.1.0-beta.3
 
