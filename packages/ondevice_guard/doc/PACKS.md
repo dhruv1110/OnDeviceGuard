@@ -238,6 +238,48 @@ Use `GuardPackRule` with a pinned `GuardDetectors` constant to reuse a built-in 
 4. Review ordering, versions, patterns and allowlists separately. The helpers omit private pattern and allowlist data.
 5. Exercise synthetic cases before changing pinned references. Restore the previous references to roll back.
 
+## Submit multiple fields
+
+The source SDK adds `submitFields` to Swift, Kotlin and Flutter text sessions
+and `submit_fields` to Rust. Use one compiled deterministic plan for all fields.
+Set `expectedFields` independently of the incoming map to catch missing, extra or
+renamed fields. Without this argument only supplied values are checked.
+
+```dart
+Future<bool> sendForm(
+  GuardTextSession session,
+  Map<String, String> draft,
+  Future<void> Function(Map<String, String>) send,
+) => session.submitFields(
+  values: draft,
+  expectedFields: const {'subject', 'body'},
+  onReady: send,
+);
+```
+
+| Session | Call with a fixed field set |
+| --- | --- |
+| Swift | `try await session.submitFields(values, expectedFields: ["subject", "body"]) { checked in try await send(checked) }` |
+| Kotlin | `session.submitFields(values, setOf("subject", "body")) { checked -> send(checked) }` |
+| Rust | `session.submit_fields(&values, Some(&expected), send).await?` with a `BTreeMap<String, String>`, a `BTreeSet<String>` and a synchronous callback |
+
+Each session call accepts 1–512 fields. Each name occupies 1–128 UTF-8 bytes.
+Values share a 1 MiB budget and must each fit the engine input limit. Names
+are trusted application metadata and are never scanned. Values are checked
+independently, one job at a time. Check the assembled text separately if
+concatenation can create a sensitive value across boundaries.
+
+Only a clean result for every field reaches the callback. A hold returns
+`false` (`None` in Rust). Treat errors and cancellation as a hold too. Send
+only the snapshot passed into the callback. Later edits require a new check.
+The SDK cannot undo a write once the callback starts.
+
+For per-field profiles, use Flutter's `GuardService.submitFields`, which also
+accepts `expectedFields`, checks for edits before handoff and keeps its configured
+batch budget. Service redactions share the 32-entry waiting queue and byte
+budget with other checks. A busy response holds the operation. Retry only
+while the draft is still current.
+
 ## Native sessions
 
 Use one session per named workflow. These examples assume a caller-owned

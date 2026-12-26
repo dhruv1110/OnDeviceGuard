@@ -107,6 +107,37 @@ public actor GuardTextSession: GuardTextSessionProtocol {
         return true
     }
 
+    /// Checks independent values under one plan and hands off the captured form once.
+    /// Field names are trusted metadata and never submitted to the engine.
+    public func submitFields(
+        _ values: [String: String],
+        expectedFields: Set<String>? = nil,
+        onReady: @Sendable ([String: String]) async throws -> Void
+    ) async throws -> Bool {
+        _ = try requirePlan()
+        guard (1...512).contains(values.count) else { throw GuardError.ResourceLimit(reason: "fieldCountQuota") }
+        if let expectedFields, expectedFields.count != values.count { return false }
+        let limit = Int(engine.maxInputBytes())
+        var remaining = 1_048_576
+        for (name, text) in values {
+            guard (1...128).contains(name.utf8.prefix(129).count) else {
+                throw GuardError.ResourceLimit(reason: "fieldNameQuota")
+            }
+            if let expectedFields, !expectedFields.contains(name) { return false }
+            let bytes = text.utf8.prefix(limit + 1).count
+            guard bytes <= limit else { throw GuardError.InputTooLarge }
+            guard bytes <= remaining else { throw GuardError.ResourceLimit(reason: "batchBytesQuota") }
+            remaining -= bytes
+        }
+        for text in values.values {
+            let accepted = try await managed(text) { try await $0.canSubmit() }
+            guard accepted, plan != nil, !Task.isCancelled else { return false }
+        }
+        guard !engine.diagnostics().closing, !Task.isCancelled else { return false }
+        try await onReady(values)
+        return true
+    }
+
     /// Value-returning variant of `submit(_:onReady:)`.
     public func submitReturning<T: Sendable>(
         _ text: String,

@@ -168,6 +168,15 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
       <li><strong>Zero-Dependency Local LLM Escalation (<code>schemaVersion: 3</code>):</strong> Attach any on-device model via <code>GuardEscalator</code> (and chain adapters with <code>GuardEscalator.fallback([...])</code>). Rust enforces pull-time <code>StrictLocal</code> vs <code>ManagedServices</code> privacy gating, leak-free <code>preRedactTier0</code> scrubbing, zero silent truncation, nonce-bound 8 KiB verdict validation, and worker-enforced timeouts.</li>
     </ul>
 
+    <h2 id="field-submission">Check a whole form before saving</h2>
+    <p>The source SDK adds <code>session.submitFields</code> in Flutter, Swift and Kotlin
+      and <code>submit_fields</code> in Rust. Specify the expected field names to hold
+      incomplete forms. Each value is checked independently under the same policy.
+      Save only the snapshot supplied to the callback, which runs once after all
+      values pass. A warning, match or failed check holds the entire submission.</p>
+    <p>Use up to 512 fields and 1 MiB of values per session call. Check the final
+      text separately if joining inputs could create a new match.</p>
+
     <h2 id="decisions">Decisions, Precedence &amp; Artifact Gating</h2>
     <p>
       Decision precedence is strictly <code>block &gt; needsReview &gt; redact &gt; warn &gt; allow</code>. A <code>complete</code> status means every required rule finished—not that all possible sensitive information in the world was found.

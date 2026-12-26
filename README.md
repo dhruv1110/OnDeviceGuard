@@ -36,6 +36,11 @@ and [offline evaluation guide](https://github.com/dhruv1110/OnDeviceGuard/blob/m
 
 ## Choose your integration
 
+The source SDK can [check a whole form](docs/PACKS.md#submit-multiple-fields)
+before a single save in Flutter, Swift, Kotlin or Rust. Specify the expected
+field names to catch omitted inputs. See the [production readiness plan](docs/PRODUCTION_READINESS.md)
+for outstanding work and acceptance criteria.
+
 | Using | Start here | What happens on a match |
 | --- | --- | --- |
 | Guarded forms and policy packs | [Guarded forms and policy packs](docs/PACKS.md) | Managed submit holds for user edits; managed `redact` returns a redacted copy only on `complete/redact`. |

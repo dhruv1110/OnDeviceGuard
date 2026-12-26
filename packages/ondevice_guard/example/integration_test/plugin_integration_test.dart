@@ -31,6 +31,30 @@ void main() {
         await session.close();
       }
     }
+    final batch = await guard.createTextSession(
+      GuardPlan.compose([GuardPacks.contact.all.v1]),
+    );
+    try {
+      var deliveries = 0;
+      Future<bool> submit(Map<String, String> values) => batch.submitFields(
+        values: values,
+        expectedFields: const {'title', 'body'},
+        onReady: (checked) {
+          deliveries++;
+          expect(checked.length, 2);
+        },
+      );
+      expect(await submit({'title': 'Order'}), isFalse);
+      expect(
+        await submit({'title': 'Order', 'body': 'demo@example.invalid'}),
+        isFalse,
+      );
+      expect(deliveries, 0);
+      expect(await submit({'title': 'Order', 'body': 'Ready'}), isTrue);
+      expect(deliveries, 1);
+    } finally {
+      await batch.close();
+    }
     final policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
     for (final c in corpus['cases'] as List) {
       final snapshot = await guard.captureText(c['text'] as String);

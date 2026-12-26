@@ -117,6 +117,7 @@ class _ServiceSuiteScreenState extends State<ServiceSuiteScreen> {
       var count = 0;
       final ok = await svc.submitFields(
         values: {'reference': _fieldA.text, 'details': _fieldB.text},
+        expectedFields: const {'reference', 'details'},
         defaultProfile: 'support',
         overrides: const {'reference': 'financial'},
         onReady: (checked) => count = checked.length,
@@ -132,6 +133,61 @@ class _ServiceSuiteScreenState extends State<ServiceSuiteScreen> {
       }
     } on GuardException catch (e) {
       if (mounted) setState(() => _verdict = 'GuardException: ${e.code.name}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _runSessionBatch() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final fields = {'reference': _fieldA.text, 'details': _fieldB.text};
+    const expected = {'reference', 'details'};
+    try {
+      final engine = await OnDeviceGuard.create();
+      try {
+        final session = await engine.createTextSession(
+          GuardPlan.compose([
+            GuardPacks.credentials.all.v1,
+            GuardPacks.contact.all.v1,
+            GuardPacks.financial.all.v1,
+          ]),
+        );
+        try {
+          var callbacks = 0;
+          final missing = await session.submitFields(
+            values: const {'reference': 'Order'},
+            expectedFields: expected,
+            onReady: (_) {
+              callbacks++;
+            },
+          );
+          final accepted = await session.submitFields(
+            values: fields,
+            expectedFields: expected,
+            onReady: (_) {
+              callbacks++;
+            },
+          );
+          if (mounted) {
+            setState(() {
+              _verdict = missing || callbacks != (accepted ? 1 : 0)
+                  ? 'Unexpected callback'
+                  : accepted
+                  ? 'PASSED · Both fields approved'
+                  : 'HELD · No callback';
+              _detail =
+                  'One session checks both fields and a missing-field control.';
+            });
+          }
+        } finally {
+          await session.close();
+        }
+      } finally {
+        await engine.close();
+      }
+    } on GuardException catch (e) {
+      if (mounted) setState(() => _verdict = 'HELD · ${e.code.name}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -231,7 +287,11 @@ class _ServiceSuiteScreenState extends State<ServiceSuiteScreen> {
           const SizedBox(height: 8),
           FilledButton(
             onPressed: _busy ? null : _runSubmitFields,
-            child: const Text('Run submitFields()'),
+            child: const Text('Run service with field profiles'),
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : _runSessionBatch,
+            child: const Text('Run session with one policy'),
           ),
           const SizedBox(height: 12),
           Card(

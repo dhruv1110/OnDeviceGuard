@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Add session-level multi-field submission and optional exact field checks.
+- Bound service redactions alongside other checks and drain native reads during close.
 - Add streaming holdback, inline redaction, upstream cancellation and local LLM callbacks.
 - Add opt-in moderation packs, custom term lists, highlighting and diagnostics export.
 - Support experimental quantized CPU classification with a caller-supplied calibrated model.

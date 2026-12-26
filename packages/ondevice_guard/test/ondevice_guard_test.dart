@@ -194,6 +194,192 @@ void main() {
   );
 
   test(
+    'Session submits one immutable form only when every value passes',
+    () async {
+      respond('compilePlan', (_) => 'p');
+      respond('captureText', (_) => 'snapshot');
+      respond('packReport', (_) => report());
+      final guard = await OnDeviceGuard.create();
+      final session = await guard.createTextSession(
+        GuardPlan.compose([GuardPacks.contact.all.v1]),
+      );
+      final fields = {'subject': 'Order 42', 'body': 'Ready'};
+      const expected = {'subject', 'body'};
+      expect(
+        await session.submitFields(
+          values: const {'subject': 'Ready', 'other': 'Ready'},
+          expectedFields: expected,
+          onReady: (_) => fail('Unexpected handoff'),
+        ),
+        isFalse,
+      );
+      expect(calls, isNot(contains('captureText')));
+      var sent = 0;
+      final pending = session.submitFields(
+        values: fields,
+        expectedFields: expected,
+        onReady: (captured) {
+          sent++;
+          expect(captured['body'], 'Ready');
+          expect(() => captured.clear(), throwsUnsupportedError);
+          expect(calls.where((m) => m == 'releaseJob'), hasLength(2));
+        },
+      );
+      fields['body'] = 'demo@example.invalid';
+      expect(await pending, isTrue);
+      var checks = 0;
+      respond(
+        'packReport',
+        (_) => ++checks == 1 ? report() : report(action: 'redact'),
+      );
+      expect(
+        await session.submitFields(
+          values: fields,
+          onReady: (_) {
+            sent++;
+          },
+        ),
+        isFalse,
+      );
+      expect(sent, 1);
+      expect(checks, 2);
+      expect(calls, isNot(contains('readRedactedText')));
+      for (final invalid in <Map<String, String>>[
+        {},
+        {'😀' * 33: 'value'},
+        {for (var i = 0; i < 5; i++) '$i': '😀' * 65536},
+      ]) {
+        await expectLater(
+          session.submitFields(
+            values: invalid,
+            onReady: (_) => fail('Unexpected handoff'),
+          ),
+          throwsA(isA<GuardException>()),
+        );
+      }
+      expect(checks, 2);
+      await session.close();
+      await guard.close();
+    },
+  );
+
+  test(
+    'Redactions share the bounded submission queue and reuse the policy',
+    () async {
+      final gate = Completer<void>();
+      final entered = Completer<void>();
+      respond('compilePlan', (_) => 'p');
+      respond('captureText', (_) => 'snapshot');
+      respond('packReport', (_) async {
+        if (!entered.isCompleted) entered.complete();
+        await gate.future;
+        return report();
+      });
+      final service = await GuardService.create();
+      final first = service.redact('first');
+      await entered.future;
+      final pending = [for (var i = 0; i < 31; i++) service.redact('check')];
+      final last = service.evaluate('last');
+      await expectLater(
+        service.redact('overflow'),
+        throwsA(const GuardException(GuardErrorCode.busy)),
+      );
+      expect(calls.where((m) => m == 'captureText'), hasLength(1));
+      gate.complete();
+      await Future.wait([first, ...pending]);
+      expect((await last).canSubmit, isTrue);
+      await service.close();
+      expect(calls.where((m) => m == 'releaseJob'), hasLength(33));
+      expect(calls.where((m) => m == 'compilePlan'), hasLength(1));
+    },
+  );
+
+  test(
+    'Closing during artifact read drains release and withholds output',
+    () async {
+      final reading = Completer<void>();
+      final artifact = Completer<String>();
+      final canceled = Completer<void>();
+      respond('compilePlan', (_) => 'p');
+      respond('captureText', (_) => 'snapshot');
+      respond('packReport', (_) => report(action: 'redact'));
+      respond('readRedactedText', (_) {
+        reading.complete();
+        return artifact.future;
+      });
+      respond('cancel', (_) {
+        canceled.complete();
+        return GuardCancelAck.alreadyTerminal;
+      });
+      final service = await GuardService.create();
+      final result = expectLater(
+        service.redact('first'),
+        throwsA(isA<GuardException>()),
+      );
+      await reading.future;
+      final queued = expectLater(
+        service.redact('second'),
+        throwsA(isA<GuardException>()),
+      );
+      final closing = service.close();
+      await canceled.future;
+      expect(calls, isNot(contains('releasePolicy')));
+      artifact.complete('[REDACTED]');
+      await Future.wait([result, queued, closing]);
+      expect(calls.where((m) => m == 'captureText'), hasLength(1));
+      expect(calls.sublist(calls.length - 3), [
+        'releaseJob',
+        'releasePolicy',
+        'close',
+      ]);
+    },
+  );
+
+  test(
+    'Pending redaction captures count against admission and drain on close',
+    () async {
+      final gate = Completer<String>();
+      respond('compilePlan', (_) => 'p');
+      respond('captureText', (_) => gate.future);
+      final guard = await OnDeviceGuard.create();
+      final session = await guard.createTextSession(GuardPolicies.baselineV1());
+      final pending = [
+        for (var i = 0; i < 64; i++)
+          expectLater(
+            session.redact('item'),
+            throwsA(const GuardException(GuardErrorCode.closed)),
+          ),
+      ];
+      await expectLater(
+        session.redact('extra'),
+        throwsA(const GuardException(GuardErrorCode.busy)),
+      );
+      final closing = session.close();
+      expect(calls, isNot(contains('releasePolicy')));
+      gate.complete('snapshot');
+      await Future.wait([...pending, closing]);
+      expect(calls.where((m) => m == 'releaseSnapshot'), hasLength(64));
+      expect(calls, isNot(contains('startText')));
+      expect(calls.last, 'releasePolicy');
+      await guard.close();
+    },
+  );
+
+  test('Service batches hold omitted fields before evaluation', () async {
+    final service = await GuardService.create();
+    expect(
+      await service.submitFields(
+        values: const {'subject': 'Ready'},
+        expectedFields: const {'subject', 'body'},
+        onReady: (_) => fail('Unexpected handoff'),
+      ),
+      isFalse,
+    );
+    expect(calls, isNot(contains('captureText')));
+    await service.close();
+  });
+
+  test(
     'Unpaired UTF-16 surrogates are rejected before channel serialization',
     () async {
       bool? passedDebug;
@@ -821,7 +1007,32 @@ void main() {
       expect(decodedVerdict['categories'], [
         {'kind': 'discrete', 'category': 'promptInjection', 'flagged': true},
       ]);
-      await session.close();
+      final pulling = Completer<void>();
+      final pulled = Completer<GuardEscalationRequest>();
+      respond('awaitEscalation', (_) {
+        pulling.complete();
+        return pulled.future;
+      });
+      respond('cancel', (_) => GuardCancelAck.alreadyTerminal);
+      var invoked = false;
+      final pending = expectLater(
+        session.evaluateWithEscalator(
+          'synthetic',
+          escalator: GuardEscalator.strictLocal((req) async {
+            invoked = true;
+            throw const GuardEscalatorFailure(
+              GuardAdapterFailureReason.adapterError,
+            );
+          }),
+        ),
+        throwsA(const GuardException(GuardErrorCode.closed)),
+      );
+      await pulling.future;
+      final closing = session.close();
+      pulled.complete(sampleReq);
+      await Future.wait([closing, pending]);
+      expect(invoked, isFalse);
+      expect(calls.where((m) => m == 'releaseJob'), hasLength(2));
       await guard.close();
     },
   );

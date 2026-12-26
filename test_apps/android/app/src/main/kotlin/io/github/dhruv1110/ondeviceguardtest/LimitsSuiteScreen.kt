@@ -11,6 +11,8 @@ import io.github.dhruv1110.ondeviceguard.Action
 import io.github.dhruv1110.ondeviceguard.EvaluationHandle
 import io.github.dhruv1110.ondeviceguard.GuardEngine
 import io.github.dhruv1110.ondeviceguard.GuardException
+import io.github.dhruv1110.ondeviceguard.GuardPacks
+import io.github.dhruv1110.ondeviceguard.textSession
 import io.github.dhruv1110.ondeviceguard.Status
 import io.github.dhruv1110.ondeviceguard.TextSnapshot
 import io.github.dhruv1110.ondeviceguard.captureText
@@ -143,6 +145,19 @@ internal object LimitsSuiteScreen {
 
                         val t5 = System.nanoTime()
                         GuardEngine(null).useSuspending { cancelEngine ->
+                            cancelEngine.textSession(GuardPacks.CONTACT_ALL_V1).use { session ->
+                                val started = System.nanoTime()
+                                val expected = setOf("title", "body")
+                                var deliveries = 0
+                                suspend fun checkForm(values: Map<String, String>) =
+                                    session.submitFields(values, expected) { deliveries++ }
+                                val missing = checkForm(mapOf("title" to "Ready"))
+                                val match = checkForm(mapOf("title" to "Order", "body" to "demo@example.invalid"))
+                                val clean = checkForm(mapOf("title" to "Order", "body" to "Ready"))
+                                out.add(CheckRow("Whole-form submission", "3 forms · $deliveries callbacks",
+                                    !missing && !match && clean && deliveries == 1,
+                                    (System.nanoTime() - started) / 1000))
+                            }
                             val bigSnap = cancelEngine.captureText("a".repeat(200_000))
                             val bigPol = cancelEngine.validatePolicy(defaultPolicy())
                             val job = cancelEngine.startText(bigSnap, bigPol)

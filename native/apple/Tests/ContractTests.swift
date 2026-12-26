@@ -1,6 +1,38 @@
 import XCTest
 @testable import OnDeviceGuard
 final class ContractTests: XCTestCase {
+    func testFieldHandoffRequiresCompleteApproval() async throws {
+        let engine = try GuardEngine(limits: nil)
+        let session = try engine.textSession(packs: [GuardPacks.contactAllV1])
+        let fields = ["subject": "Order 42", "body": "Ready"]
+        let expected: Set<String> = ["subject", "body"]
+        let missing = try await session.submitFields(["subject": "Ready"], expectedFields: expected) { _ in
+            XCTFail("Unexpected handoff")
+        }
+        XCTAssertFalse(missing)
+        let sent = try await session.submitFields(fields, expectedFields: expected) { checked in
+            XCTAssertEqual(checked, fields)
+        }
+        XCTAssertTrue(sent)
+        let held = try await session.submitFields(["subject": "Order 42", "body": "demo@example.invalid"]) { _ in
+            XCTFail("Unexpected handoff")
+        }
+        XCTAssertFalse(held)
+        let oversized = Dictionary(uniqueKeysWithValues: (0..<5).map { (String($0), String(repeating: "😀", count: 65536)) })
+        for invalid in [[:], [String(repeating: "😀", count: 33): "value"], oversized] {
+            do {
+                _ = try await session.submitFields(invalid) { _ in XCTFail("Unexpected handoff") }
+                XCTFail("Expected quota error")
+            } catch GuardError.ResourceLimit { }
+        }
+        await session.close()
+        do {
+            _ = try await session.submitFields(fields) { _ in XCTFail("Unexpected handoff") }
+            XCTFail("Expected closed session")
+        } catch GuardError.Closed { }
+        await engine.shutdown()
+    }
+
     func testTextPreflight() async throws {
         let engine = try GuardEngine(limits: nil)
         XCTAssertThrowsError(try engine.captureText(String(repeating: "€", count: 100000)))

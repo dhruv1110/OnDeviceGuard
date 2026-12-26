@@ -23,6 +23,14 @@ log user input, matches, policies, or native exceptions.
 | [`ios/`](ios/) | Direct Swift / SwiftPM `OnDeviceGuard` API (iOS 15+) | [iOS setup & test checklist](ios/README.md) |
 | [`android/`](android/) | Direct Kotlin / Android AAR `io.github.dhruv1110:ondevice-guard` API (API 24+) | [Android setup & test checklist](android/README.md) |
 
+### Whole-form submission
+
+In the Flutter Service suite, run the session with one policy. The initial
+synthetic card should hold both fields. Replace it with `Ready` and check
+that the callback fires once. The lab also submits an incomplete form as a
+negative control. The Swift and Kotlin Limits suites exercise missing, matched
+and clean fields in the Error Battery. No callback performs a real write.
+
 ## Step 1: Build local native artifacts (required after Rust/FFI changes)
 
 From the repository root (see [CONTRIBUTING.md](../CONTRIBUTING.md#producer-build-and-verify)

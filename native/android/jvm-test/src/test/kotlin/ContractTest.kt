@@ -4,6 +4,35 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 class ContractTest {
+    @Test fun fieldHandoffRequiresCompleteApproval() = runBlocking {
+        GuardEngine(null).useSuspending { engine ->
+            engine.textSession(GuardPacks.CONTACT_ALL_V1).use { session ->
+                val fields = linkedMapOf("subject" to "Order 42", "body" to "Ready")
+                val expected = setOf("subject", "body")
+                assertFalse(session.submitFields(mapOf("body" to "Ready"), expected) { fail("Unexpected handoff") })
+                assertTrue(session.submitFields(fields, expected) { captured ->
+                    fields.clear()
+                    assertEquals("Ready", captured["body"])
+                    assertEquals(2, captured.size)
+                })
+                fields["subject"] = "Order 42"
+                fields["body"] = "demo@example.invalid"
+                assertFalse(session.submitFields(fields) { fail("Unexpected handoff") })
+                for (invalid in listOf(emptyMap(), mapOf("😀".repeat(33) to "value"),
+                    (0..4).associate { it.toString() to "😀".repeat(65536) })) {
+                    assertFailsWith<GuardException.ResourceLimit> {
+                        session.submitFields(invalid) { fail("Unexpected handoff") }
+                    }
+                }
+                session.close()
+                assertFailsWith<GuardException.Closed> {
+                    session.submitFields(fields) { fail("Unexpected handoff") }
+                }
+            }
+        }
+        Unit
+    }
+
     @Test fun textPreflight() = runBlocking {
         val e=GuardEngine(null)
         assertFailsWith<GuardException.InputTooLarge>{e.captureText("€".repeat(100000))}

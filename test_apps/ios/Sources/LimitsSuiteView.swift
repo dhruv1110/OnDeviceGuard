@@ -141,8 +141,31 @@ struct LimitsSuiteView: View {
                 items.append(CheckRowItem(label: "Closed engine call", detail: "\(err)", ok: true, micros: elapsedMicros(since: t4)))
             }
 
-            let t5 = Date()
             let cancelEngine = try GuardEngine(limits: nil)
+            let batchStart = Date()
+            do {
+                let session = try cancelEngine.textSession(packs: [GuardPacks.contactAllV1])
+                let expected: Set<String> = ["title", "body"]
+                do {
+                    let missing = try await session.submitFields(["title": "Ready"], expectedFields: expected) { _ in
+                        throw GuardError.InvalidReference
+                    }
+                    let match = try await session.submitFields(["title": "Order", "body": "demo@example.invalid"], expectedFields: expected) { _ in
+                        throw GuardError.InvalidReference
+                    }
+                    let clean = try await session.submitFields(["title": "Order", "body": "Ready"], expectedFields: expected) { values in
+                        guard values.count == 2 else { throw GuardError.InvalidReference }
+                    }
+                    items.append(CheckRowItem(label: "Whole-form submission", detail: "Missing, matched and clean forms",
+                                              ok: !missing && !match && clean, micros: elapsedMicros(since: batchStart)))
+                } catch {
+                    items.append(CheckRowItem(label: "Whole-form submission", detail: "Unexpected result", ok: false, micros: 0))
+                }
+                await session.close()
+            } catch {
+                items.append(CheckRowItem(label: "Whole-form submission", detail: "Session unavailable", ok: false, micros: 0))
+            }
+            let t5 = Date()
             let bigSnap = try cancelEngine.captureText(String(repeating: "a", count: 200_000))
             let bigPol = try cancelEngine.validatePolicy(policy: defaultPolicy())
             let job = try cancelEngine.startText(snapshot: bigSnap, policy: bigPol)

@@ -460,6 +460,59 @@ fn pinned_pack_contract() {
 }
 
 #[test]
+fn form_handoff_requires_every_field_and_releases_jobs() {
+    use std::collections::BTreeMap;
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let session = engine.text_session(&[packs::ids::CONTACT_ALL_V1]).unwrap();
+    let mut fields = BTreeMap::from([
+        ("subject".to_owned(), "Order 42".to_owned()),
+        ("text".to_owned(), "Ready".to_owned()),
+    ]);
+    let expected = fields.keys().cloned().collect();
+    assert_eq!(
+        wait(session.submit_fields(&fields, Some(&expected), |captured| {
+            assert_eq!(engine.diagnostics().unreleased_jobs, 0);
+            captured == &fields
+        }))
+        .unwrap(),
+        Some(true)
+    );
+    fields.insert("text".into(), "demo@example.invalid".into());
+    assert_eq!(
+        wait(session.submit_fields(&fields, None, |_| true)).unwrap(),
+        None
+    );
+    let before = engine.diagnostics().completed_evaluations;
+    fields.remove("text");
+    assert_eq!(
+        wait(session.submit_fields(&fields, Some(&expected), |_| true)).unwrap(),
+        None
+    );
+    fields.insert("other".into(), "Ready".into());
+    assert_eq!(
+        wait(session.submit_fields(&fields, Some(&expected), |_| true)).unwrap(),
+        None
+    );
+    for invalid in [
+        BTreeMap::new(),
+        BTreeMap::from([("😀".repeat(33), "value".into())]),
+        (0..513).map(|i| (i.to_string(), String::new())).collect(),
+        (0..5)
+            .map(|i| (i.to_string(), "😀".repeat(65536)))
+            .collect(),
+    ] {
+        assert!(matches!(
+            wait(session.submit_fields(&invalid, None, |_| panic!())),
+            Err(Error::ResourceLimit)
+        ));
+    }
+    assert_eq!(engine.diagnostics().completed_evaluations, before);
+    assert_eq!(engine.diagnostics().unreleased_jobs, 0);
+    wait(engine.close());
+    assert!(wait(session.submit_fields(&fields, None, |_| panic!())).is_err());
+}
+
+#[test]
 fn every_pack_compiles_and_extending_is_explicit() {
     let e = GuardEngine::new(Limits::default()).unwrap();
     let inventory = packs::catalog_json().unwrap();

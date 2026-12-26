@@ -230,6 +230,44 @@ impl TextSession<'_> {
         Ok((result.can_submit() && !self.engine.diagnostics().closing).then(|| ready(text)))
     }
 
+    /// Submit a borrowed form once, only if every independent value passes this plan.
+    /// Keys are trusted application metadata. Pass the exact expected set to hold
+    /// omitted or unexpected fields. Check the final serialized text separately
+    /// when joining values can create a new match. No job is held across the callback.
+    pub async fn submit_fields<T>(
+        &self,
+        values: &std::collections::BTreeMap<String, String>,
+        expected_fields: Option<&std::collections::BTreeSet<String>>,
+        ready: impl FnOnce(&std::collections::BTreeMap<String, String>) -> T,
+    ) -> Result<Option<T>, Error> {
+        if !(1..=512).contains(&values.len()) {
+            return Err(Error::ResourceLimit);
+        }
+        if expected_fields
+            .is_some_and(|keys| keys.len() != values.len() || !keys.iter().eq(values.keys()))
+        {
+            return Ok(None);
+        }
+        let mut remaining = 1_048_576usize;
+        for (name, text) in values {
+            if !(1..=128).contains(&name.len()) {
+                return Err(Error::ResourceLimit);
+            }
+            if text.len() > self.engine.max_input_bytes() as usize {
+                return Err(Error::InputTooLarge);
+            }
+            remaining = remaining
+                .checked_sub(text.len())
+                .ok_or(Error::ResourceLimit)?;
+        }
+        for text in values.values() {
+            if !self.evaluate(text).await?.can_submit() {
+                return Ok(None);
+            }
+        }
+        Ok((!self.engine.diagnostics().closing).then(|| ready(values)))
+    }
+
     /// Async variant of [`Self::submit`]. Releases the evaluation handle before awaiting `ready`.
     pub async fn submit_async<'b, F, Fut, T>(
         &self,

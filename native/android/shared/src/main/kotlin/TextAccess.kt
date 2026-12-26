@@ -8,8 +8,7 @@ import kotlinx.coroutines.ensureActive
  * Rejects unpaired UTF-16 surrogates (`InvalidEncoding`) and oversized inputs (`InputTooLarge`)
  * before invoking Rust `captureUtf8`, which remains authoritative for validation and detection.
  */
-fun GuardEngine.captureText(text: String): TextSnapshot {
-    val limit = maxInputBytes().toInt()
+private fun checkedUtf8Size(text: String, limit: Int): Int {
     if (text.length > limit) throw GuardException.InputTooLarge()
     var bytes = 0
     var index = 0
@@ -31,9 +30,14 @@ fun GuardEngine.captureText(text: String): TextSnapshot {
         if (bytes > limit) throw GuardException.InputTooLarge()
         index += 1
     }
-    val out = ByteArray(bytes)
+    return bytes
+}
+
+/** Validate and encode a snapshot without allocating a boxed byte list. */
+fun GuardEngine.captureText(text: String): TextSnapshot {
+    val out = ByteArray(checkedUtf8Size(text, maxInputBytes().toInt()))
     var outPos = 0
-    index = 0
+    var index = 0
     while (index < text.length) {
         val unit = text[index].code
         when {
@@ -127,6 +131,43 @@ class GuardTextSession internal constructor(
             if (closed || !accepted || engine.diagnostics().closing) return false
         }
         onReady(text)
+        return true
+    }
+
+    /** Check independent values with this plan. Field names are trusted app metadata.
+     * The callback receives only the read-only snapshot, after all jobs are released.
+     */
+    suspend fun submitFields(
+        values: Map<String, String>,
+        expectedFields: Set<String>? = null,
+        onReady: suspend (Map<String, String>) -> Unit,
+    ): Boolean {
+        val limit = synchronized(this) {
+            if (closed) throw GuardException.Closed()
+            engine.maxInputBytes().toInt()
+        }
+        if (values.size !in 1..512) throw GuardException.ResourceLimit("fieldCountQuota")
+        val captured = LinkedHashMap<String, String>()
+        var remaining = 1_048_576
+        for ((name, text) in values) {
+            if (captured.size >= 512 || name in captured) throw GuardException.ResourceLimit("fieldCountQuota")
+            if (name.isEmpty() || name.length > 128 || checkedUtf8Size(name, 512) > 128) {
+                throw GuardException.ResourceLimit("fieldNameQuota")
+            }
+            remaining -= checkedUtf8Size(text, limit)
+            if (remaining < 0) throw GuardException.ResourceLimit("batchBytesQuota")
+            captured[name] = text
+        }
+        if (captured.isEmpty() || captured.size != values.size) return false
+        if (expectedFields != null && captured.keys != expectedFields) return false
+        for (text in captured.values) {
+            if (!managed(text) { it.canSubmit() }) return false
+        }
+        currentCoroutineContext().ensureActive()
+        synchronized(this) {
+            if (closed || engine.diagnostics().closing) return false
+        }
+        onReady(java.util.Collections.unmodifiableMap(captured))
         return true
     }
 
