@@ -25,6 +25,29 @@ class CompactModelTests(unittest.TestCase):
                     self.assertEqual(len(head[label]), 16)
                     self.assertTrue(all(0 <= s <= 1 for s in head[label]))
 
+    def test_recall_fit_is_reproducible_and_recalibrated(self):
+        from bench.train import probability
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generate(root)
+            args = (root / "train.jsonl", root / "calibration.jsonl", "int8", 128, 0.1)
+            raw = train(*args, epochs=5, recall=True)
+            self.assertTrue(raw == train(*args, epochs=5, recall=True))
+            self.assertTrue(raw != train(*args, epochs=5))
+            model = json.loads(raw)
+            self.assertEqual(len(model["heads"]), 1)
+            head = model["heads"][0]
+            weights = head["weights"]
+            decoded = [w * weights["scale"] for w in weights["values"]]
+            scores = {False: [], True: []}
+            for line in args[1].read_text().splitlines():
+                case = json.loads(line)
+                p = probability(decoded, head["bias"], features(case["text"], 128))
+                scores[case["flagged"]].append(1 - p if case["flagged"] else p)
+            self.assertEqual(head["safe"], sorted(scores[False]))
+            self.assertEqual(head["flagged"], sorted(scores[True]))
+
     def test_regression_splits_and_gate(self):
         from bench.challenge import generate as challenge
         from bench.regression import verify
@@ -152,6 +175,32 @@ class HoldoutTests(unittest.TestCase):
             assess({**metrics, "preRedact": False}, [5, 5], **budgets)
         all_held = dict(metrics, tp=0, tn=0, fp=0, fn=0, incomplete=10, escalations=10)
         self.assertFalse(assess(all_held, [5, 5], max_fp=0, max_fn=0, max_incomplete=10)["passed"])
+
+    def test_baseline_cannot_relax_absolute_budgets_or_trade_holds_for_recall(self):
+        from bench.holdout import compare
+
+        def report(tp, fp, hb=0, hp=0, passed=True):
+            return dict(
+                benign=10,
+                positive=10,
+                heldBenign=hb,
+                heldPositive=hp,
+                passed=passed,
+                metrics=dict(tp=tp, fp=fp, fn=10 - tp - hp, requestedLlm="disabled"),
+            )
+
+        base = report(6, 2)
+        self.assertTrue(compare(base, report(7, 2))["passed"])
+        for candidate in (
+            base,
+            report(7, 3),
+            report(7, 1, hb=1),
+            report(7, 1, hp=1),
+            report(7, 1, passed=False),
+        ):
+            self.assertFalse(compare(base, candidate)["passed"])
+        with self.assertRaises(ValueError):
+            compare(base, dict(report(7, 1), positive=11))
 
 
 class ReceiptTests(unittest.TestCase):

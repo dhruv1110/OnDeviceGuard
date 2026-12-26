@@ -257,3 +257,41 @@ all development probes as exclusions in the [holdout check](#screen-a-separate-e
 The synthetic-only recipe and regression thresholds stay unchanged.
 No trained weights ship in the SDK. Review [current evidence](PRODUCTION_READINESS.md)
 before choosing whether to enable the classifier.
+
+## Compare recall with a baseline
+
+Use a disjoint supplemental training set as described above. Freeze the
+training, calibration, development and evaluation splits before comparing.
+In a fresh output directory, train both heads from the same rows.
+
+```sh
+d=.local/expanded
+for fmt in int8 fp16; do
+  python3 tools/bench/train.py "$d/train.jsonl" "$d/calibration.jsonl" "$d/recall-$fmt.json" --width 4096 --epochs 12 --precision "$fmt" --recall
+done
+tools/cargo.sh build --locked --release -p ondevice-guard-core --example guardbench
+python3 tools/bench/holdout.py "$d/recall-int8.json" .local/held-out.jsonl \
+  --baseline "$d/int8.json" --training "$d/train.jsonl" --calibration "$d/calibration.jsonl" \
+  --development "$d/validation.jsonl" --development "$d/test.jsonl" \
+  --min-per-class 50 --max-fp 4 --max-fn 0 --max-incomplete 0
+```
+
+Add a separate `--development` argument for every other tuning set, including
+challenge cases and probes. Repeat with both FP16 paths and with each
+approved CPU fallback using `--gguf`. Keep deployment settings identical.
+
+The opt-in trainer triples the update for positive examples. It caps the
+effect of long prompts by scaling updates by the square root of 40 divided
+by the number of active features when more than 40 are active. It averages
+the second half of the epochs for each of seeds 42–44, then averages the
+three fitted parameter sets. Only one head is quantized and calibrated.
+There is no runtime ensemble. At width 4,096 each weight array consumes
+4 KiB for INT8 or 8 KiB for FP16. The original training defaults are unchanged.
+
+With `--baseline`, both models evaluate identical inspected bytes.
+`recallImprovedWithoutRegression` requires more correctly identified
+positives and no increase in missed positives, false positives or holds
+within either class. This compares counts. Individual errors may move
+between examples. The command exits unsuccessfully if that comparison
+fails **or** if the absolute budgets fail. Use the latter to keep a model
+with better recall but an unacceptable miss rate out of production.

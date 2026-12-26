@@ -46,7 +46,35 @@ def rows(path, seen, width):
     return result
 
 
-def train(train_file, calibration_file, precision, width, alpha, epochs=12):
+def fit(training, width, epochs, seed, recall):
+    weights = [0.0] * width
+    bias = 0.0
+    rng = random.Random(seed)
+    totals = [0.0] * width
+    total_bias = 0.0
+    for epoch in range(epochs):
+        rng.shuffle(training)
+        for active, label in training:
+            delta = (label - probability(weights, bias, active)) * 0.2 / math.sqrt(epoch + 1)
+            if recall:
+                # Cap the influence of long messages without changing the deployed features.
+                delta *= min(1.0, math.sqrt(40 / len(active)))
+                if label:
+                    delta *= 3
+            bias += delta
+            for j in active:
+                weights[j] += delta
+        if recall and epoch >= epochs // 2:
+            for i, value in enumerate(weights):
+                totals[i] += value
+            total_bias += bias
+    if recall:
+        count = epochs - epochs // 2
+        return [value / count for value in totals], total_bias / count
+    return weights, bias
+
+
+def train(train_file, calibration_file, precision, width, alpha, epochs=12, *, recall=False):
     if (
         precision not in ("int8", "fp16")
         or not 1 <= epochs <= 100
@@ -58,16 +86,20 @@ def train(train_file, calibration_file, precision, width, alpha, epochs=12):
     seen = set()
     training = rows(train_file, seen, width)
     calibration = rows(calibration_file, seen, width)
-    weights = [0.0] * width
-    bias = 0.0
-    rng = random.Random(42)
-    for epoch in range(epochs):
-        rng.shuffle(training)
-        for active, label in training:
-            delta = (label - probability(weights, bias, active)) * 0.2 / math.sqrt(epoch + 1)
-            bias += delta
-            for j in active:
-                weights[j] += delta
+    if recall:
+        # Average logits, not probabilities. Export just one head, then quantize
+        # and calibrate that exact head using the unchanged disjoint split.
+        weights = [0.0] * width
+        bias = 0.0
+        for seed in (42, 43, 44):
+            fitted, intercept = fit(training.copy(), width, epochs, seed, True)
+            for i, value in enumerate(fitted):
+                weights[i] += value
+            bias += intercept
+        weights = [value / 3 for value in weights]
+        bias /= 3
+    else:
+        weights, bias = fit(training, width, epochs, 42, False)
     if precision == "int8":
         scale = max(max(map(abs, weights)) / 127, 1e-12)
         codes = [round(x / scale) for x in weights]
@@ -104,10 +136,21 @@ def main():
     parser.add_argument("--width", type=int, default=1024)
     parser.add_argument("--alpha", type=float, default=0.1)
     parser.add_argument("--epochs", type=int, default=12)
+    parser.add_argument(
+        "--recall",
+        action="store_true",
+        help="Average three positive-weighted fits before quantization",
+    )
     args = parser.parse_args()
     try:
         data = train(
-            args.training, args.calibration, args.precision, args.width, args.alpha, args.epochs
+            args.training,
+            args.calibration,
+            args.precision,
+            args.width,
+            args.alpha,
+            args.epochs,
+            recall=args.recall,
         )
         with args.output.open("x") as file:
             file.write(data)

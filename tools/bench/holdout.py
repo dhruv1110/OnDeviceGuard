@@ -100,6 +100,50 @@ def assess(metrics, counts, *, max_fp, max_fn, max_incomplete):
     )
 
 
+def evaluate(model, samples, counts, args):
+    result = subprocess.run(
+        [RUNNER, model, args.gguf or "-", "cpu", "true"],
+        input=samples,
+        capture_output=True,
+        timeout=3600,
+        check=True,
+    )
+    metrics = json.loads(result.stdout, object_pairs_hook=unique_object)
+    if metrics["requestedLlm"] != ("cpu" if args.gguf else "disabled"):
+        raise ValueError
+    return assess(
+        metrics,
+        counts,
+        max_fp=args.max_fp,
+        max_fn=args.max_fn,
+        max_incomplete=args.max_incomplete,
+    )
+
+
+def compare(baseline, candidate):
+    """Keep the original absolute budgets even when a baseline performs poorly."""
+    old, new = baseline["metrics"], candidate["metrics"]
+    if (baseline["benign"], baseline["positive"], old["requestedLlm"]) != (
+        candidate["benign"],
+        candidate["positive"],
+        new["requestedLlm"],
+    ):
+        raise ValueError
+    improved = (
+        new["tp"] > old["tp"]
+        and new["fn"] <= old["fn"]
+        and new["fp"] <= old["fp"]
+        and candidate["heldBenign"] <= baseline["heldBenign"]
+        and candidate["heldPositive"] <= baseline["heldPositive"]
+    )
+    return dict(
+        candidate,
+        baseline=old,
+        recallImprovedWithoutRegression=improved,
+        passed=candidate["passed"] and improved,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
@@ -108,6 +152,11 @@ def main():
     parser.add_argument("--calibration", type=Path, required=True)
     parser.add_argument("--development", type=Path, action="append", required=True)
     parser.add_argument("--gguf", type=Path)
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        help="Require higher recall without extra false positives or holds per class",
+    )
     parser.add_argument("--min-per-class", type=int, required=True)
     parser.add_argument("--max-fp", type=int, required=True)
     parser.add_argument("--max-fn", type=int, required=True)
@@ -121,23 +170,10 @@ def main():
             [args.training, args.calibration, *args.development],
             args.min_per_class,
         )
-        result = subprocess.run(
-            [RUNNER, args.model, args.gguf or "-", "cpu", "true"],
-            input=samples,
-            capture_output=True,
-            timeout=3600,
-            check=True,
-        )
-        metrics = json.loads(result.stdout, object_pairs_hook=unique_object)
-        if metrics["requestedLlm"] != ("cpu" if args.gguf else "disabled"):
-            raise ValueError
-        report = assess(
-            metrics,
-            counts,
-            max_fp=args.max_fp,
-            max_fn=args.max_fn,
-            max_incomplete=args.max_incomplete,
-        )
+        report = evaluate(args.model, samples, counts, args)
+        if args.baseline:
+            baseline = evaluate(args.baseline, samples, counts, args)
+            report = compare(baseline, report)
     except (OSError, ValueError, KeyError, TypeError, RecursionError, subprocess.SubprocessError):
         raise SystemExit(
             "Invalid or overlapping inputs, insufficient examples, or benchmark failure"
