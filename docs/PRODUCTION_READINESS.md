@@ -28,20 +28,30 @@ December 26, 2026 are scoped to this checkout and the datasets below.
   rounds of overlapping work with simulated lifecycle events. Repeat on
   hardware under OS memory pressure and real background transitions.
 - [Detector quality](BENCHMARKS.md#check-detector-spans-by-workflow) passed
-  80 synthetic checks across eight workflows. A separate screen of the first
-  1,000 test documents from [Gretel's synthetic financial corpus](https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual)
-  compared four detectors by language. Of 24 groups, 13 had fewer than ten
-  positive or negative cases. Only German email and English IBAN met the
-  zero-error target among the other 11. Some email annotations lack an
-  at-sign, ranges overlap in two documents and the phone labels include
-  domestic formats outside the international detector contract. Review
-  annotations and detector scope before drawing accuracy conclusions.
-- [Supplemental training](BENCHMARKS.md#evaluate-a-supplemental-training-set)
-  reduced false positives from 33 to 4 of 56 benign prompts on the
+  80 synthetic checks across eight workflows. In the first 1,000 test
+  documents from [Gretel’s synthetic financial corpus](https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual),
+  11 of 24 detector and language groups had ten or more examples per class.
+  Switching only the contact checks to `contact.email@v2` and
+  `contact.phone@v1` reduced missed documents from 79 to 40 across these
+  groups. False positives stayed at eight and span errors stayed at 18.
+  Only German email and English IBAN passed the zero-error gate. The new
+  detector flagged a previously unmarked number in the undersized Spanish
+  group and another on a partially labeled Swedish document. Review both.
+  Keep invalid checksums, missing annotations, bracketed spans and local
+  numbers outside the detector contract visible in the disagreement report.
+- [Recall training](BENCHMARKS.md#compare-recall-with-a-baseline) caught 50
+  of 60 positive prompts for both encodings on the
   [deepset test split](https://huggingface.co/datasets/deepset/prompt-injections).
-  INT8 with CPU fallback still missed 12 of 60 attacks. FP16 missed 13.
-  The external split was screened during development. Use a fresh blind
-  evaluation for any promotion decision. No candidate is enabled by default.
+  The previous INT8 and FP16 results with CPU fallback were 48 and 47.
+  Both new heads flagged four of 56 benign prompts, unchanged in count.
+  One previously correct benign prompt became a false positive and one
+  previous false positive cleared. Ten misses still fail the zero-miss
+  requirement. These examples informed development. Freeze a new blind
+  test before promotion. No model is bundled or enabled by default.
+- A stream fuzz run exposed a numeric sequence that could create a new
+  match across an already emitted boundary. The engine now retains connected
+  groups and holds on crossing matches. Replaying the synthetic case and
+  rerunning both five-minute fuzz targets succeeded.
 
 See the [developer experience review](DEVELOPER_EXPERIENCE.md) for integration
 checks, developer research and the remaining adoption questions.

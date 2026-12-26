@@ -13,7 +13,14 @@ Version slots, binary checksums and release tags belong to the release workflow.
 - Configure a local semantic callback. Rust enforces input size, privacy profile,
   pre-redaction, deadlines, nonce binding and final action precedence.
 - Use the opt-in moderation packs or an app-owned term list. The source catalog
-  contains 42 detector definitions and 33 pinned packs.
+  contains 45 detector definitions and 37 pinned packs, counting revisions.
+- Select [contact checks](PACKS.md#choose-contact-checks) for Unicode domains,
+  escaped underscores, labeled phone numbers and attached extensions. Older
+  pinned selections retain their previous rules.
+- Streamed number groups now stay together across chunk boundaries. A match
+  crossing emitted text holds the stream.
+- The [experimental recall trainer](BENCHMARKS.md#compare-recall-with-a-baseline)
+  exports a single calibrated head and compares it against a baseline.
 - Export content-free diagnostic bundles and test the shipped APIs from the
   Flutter, iOS and Android labs.
 - Experiment with a local compact classifier for selective escalation. The SDK

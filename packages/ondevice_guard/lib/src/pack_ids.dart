@@ -21,9 +21,10 @@ abstract final class GuardPacks {
     all: (v1: GuardPack.ref('financial.all@v1'),),
   );
   static const contact = (
-    email: (v1: GuardPack.ref('contact.email@v1'),),
-    internationalPhone: (v1: GuardPack.ref('contact.internationalPhone@v1'),),
-    all: (v1: GuardPack.ref('contact.all@v1'),),
+    email: (v1: GuardPack.ref('contact.email@v1'), v2: GuardPack.ref('contact.email@v2'),),
+    internationalPhone: (v1: GuardPack.ref('contact.internationalPhone@v1'), v2: GuardPack.ref('contact.internationalPhone@v2'),),
+    all: (v1: GuardPack.ref('contact.all@v1'), v2: GuardPack.ref('contact.all@v2'),),
+    phone: (v1: GuardPack.ref('contact.phone@v1'),),
   );
   static const credentials = (
     github: (v1: GuardPack.ref('credentials.github@v1'),),
@@ -97,4 +98,7 @@ abstract final class GuardDetectors {
   static const termListV1 = 'termList@v1';
   static const promptInjectionMarkersV1 = 'promptInjectionMarkers@v1';
   static const profanityEnV1 = 'profanityEn@v1';
+  static const emailAddressV2 = 'emailAddress@v2';
+  static const internationalPhoneV2 = 'internationalPhone@v2';
+  static const phoneNumberV1 = 'phoneNumber@v1';
 }

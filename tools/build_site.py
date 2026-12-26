@@ -170,7 +170,7 @@ def lastmod_iso(root: pathlib.Path = ROOT) -> str:
 def dart_pack_const(pack_id: str) -> str:
     name, version = pack_id.split("@")
     group, member = name.split(".")
-    return f"GuardPacks.{group}.{member}.v{version}"
+    return f"GuardPacks.{group}.{member}.{version}"
 
 
 def registry_version(version: str) -> str:

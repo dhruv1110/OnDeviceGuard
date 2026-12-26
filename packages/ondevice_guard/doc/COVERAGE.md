@@ -83,16 +83,37 @@ The [pack guide](PACKS.md) and [versioned inventory](capabilities.json) describe
 | Canada | SIN candidates in 3-3-3 groups or labeled nine digits, nonzero first digit and Luhn. |
 | United States | The original SSN detector plus a separate ABA or routing label check with nine digits, selected prefixes and weighted checksum. No bare routing-number search. |
 | International banking | Original 17 IBAN countries plus AD AE AL AZ BA BG BH BR BY CR CY CZ DO EE EG FO GE GI GL GR GT HR HU IL IQ IS JO KW KZ LB LC LI LT LV MC MD ME MK MR MT MU PK PS QA RO RS SA SC SI SK SM ST SV TL TN TR UA VA VG XK. Length and mod-97 only. |
-| Contacts | ASCII email, dotted domain, no quoted local part. Phones require a leading plus sign, 7–15 digits, balanced parentheses and a supported calling code. Length heuristics can reject valid numbers. No national-format guessing. |
+| Contacts v1 | ASCII email, dotted domain, no quoted local part. Phones require a leading plus sign, 7–15 digits, balanced parentheses and a supported calling code. Length heuristics can reject valid numbers. No national-format guessing. |
 | Service credentials | Selected prefixed keys and identifiers, assigned cloud keys, supported database URI passwords, Basic and Bearer headers, JWT shapes, webhooks and the legacy PEM and PAT rules. AWS access key IDs and Twilio key IDs alone do not prove secret exposure. Keys without recognized structure or context can pass. |
 | Labeled secrets | Separate opt-in. Selected single-line assignment labels with colon or equals, quoted or unquoted values. Skips selected placeholders. Unterminated quoted values and oversized candidates hold required coverage. This is a heuristic, with no general parser for source code, shell or nested documents. |
 | Moderation & sensitive lexicons | Separate opt-in packs (`moderation.promptInjection@v1`, `moderation.profanityEn@v1`, `moderation.all@v1`) plus caller-defined multilingual `termList@v1` rules (up to 2,048 terms/rule, 256 B/term, 256 KiB total per policy). Uses a dedicated lexicon view (NFKC, invisible-char strip, Unicode lowercase, and optional curated Cyrillic/Greek homoglyph, combining-diacritic, inline `*`, and leetspeak folding) with whole-word Unicode boundaries by default and full streaming holdback support. Purely numeric/symbol tokens never trigger folded word matches. |
 
 Supported calling codes in this revision are 1, 7, 20, 27, 30, 31, 32, 33, 34, 36, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 51, 52, 54, 55, 56, 60, 61, 62, 63, 64, 65, 66, 81, 82, 84, 86, 90, 91, 92, 351, 353, 358, 380, 420, 852, 853, 880, 886, 966, 971, 972, 973 and 974. Local numbers, extension text, obfuscated digits and other regions may be missed.
 
+**New opt-in contact rules.** `emailAddress@v2` adds Markdown-escaped
+underscores in the local part and Unicode letters in domain labels. It still
+requires a 2–63 letter ASCII suffix, a maximum 64-byte local part, 63-byte
+domain labels and a 254-byte address. No IDNA conversion or mailbox verification
+is performed. Surrounding square brackets remain outside the finding.
+
+`internationalPhone@v2` recognizes a literal `(0)` after +31, +33, +44 or
++49 and an attached `x` or `X` followed by 1–6 extension digits. The complete
+match is redacted. `phoneNumber@v1` also checks local shapes with 7–15 digits
+after selected phone labels such as phone, mobile, fax, téléphone, teléfono,
+telefon or telefoon. This heuristic needs no default country. A phone label
+next to an unrelated numeric reference can produce a false positive. Local
+formats without a recognized label can be missed. Its streaming check retains
+up to 160 bytes of context for split labels and numbers before grapheme alignment.
+See [pack selection](PACKS.md#choose-contact-checks).
+
 Regional and financial rules use the identifier view. Moderation and `termList@v1` rules use the dedicated lexicon view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No built-in neural weights, OCR or image analysis are bundled in the core binary.
 
 ## Streaming holdback modes
+
+A chain of digit groups separated by single spaces or hyphens may remain
+buffered until its end. If ambiguous text exceeds the configured holdback
+budget, the stream holds. A match crossing a previously emitted boundary
+also holds with incomplete coverage. Treat partial output as incomplete.
 
 `StreamSession` (and the Swift `guardStream`, Kotlin `guardStream`, and Flutter `guardStream` / `guardLlmCall` wrappers) evaluates token-by-token streams incrementally inside Rust using dynamic prefix-automaton holdback. Clean prose flushes at extended-grapheme boundaries with minimal latency; candidate prefixes (such as a partial card number, IBAN, PEM header, or email address) stay withheld in Rust until confirmed safe, matched, or finalized at `finish()`.
 

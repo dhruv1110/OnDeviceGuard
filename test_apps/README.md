@@ -92,3 +92,12 @@ timings and counts only. Never paste actual customer data into a lab.
 
 The [automated runs](../docs/BENCHMARKS.md#stress-and-resource-checks) provide
 a baseline. Simulated signals cannot establish OS suspension or recovery.
+
+### Contact v2 streaming scenario
+
+Open the streaming suite on Flutter, Android or iOS. Choose **Contact v2**.
+The sample splits a labeled phone number, an extension and a Unicode domain
+across tokens. In redaction mode expect
+`Phone: [REDACTED_PHONE_NUMBER] and [REDACTED_EMAIL_ADDRESS]`.
+In hold mode expect a terminal hold. The other scenarios keep the original
+contact pack so you can compare buffering behavior.

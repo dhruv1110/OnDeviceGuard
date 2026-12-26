@@ -195,6 +195,32 @@ shortcuts, retries, autosave, queue insertion, background tasks and exports.
 
 The service caches up to 16 compiled sessions per instance. It checks a batch serially, prioritizes submissions over queued feedback and bounds waiting checks to 32. A form or map may contain 1–512 fields subject to a total UTF-8 byte budget (1 MiB by default) and the engine per-input limit. If a limit is exceeded, reduce the input size or review the configured limits. Never truncate text or drop required checks to obtain approval.
 
+## Choose contact checks
+
+The source checkout adds these opt-in revisions. Choose one row per workflow.
+Earlier selections, including `privacy.extended@v1`, keep their original rules.
+
+| Selection | What it checks |
+| --- | --- |
+| `contact.all@v1` | ASCII email and numbers with an explicit international calling code |
+| `contact.email@v2` | Also recognizes an escaped underscore in the mailbox and Unicode letters in domain labels before the ASCII suffix |
+| `contact.internationalPhone@v2` | Adds a parenthesized trunk zero after +31, +33, +44 or +49 and attached x extensions |
+| `contact.phone@v1` | Also checks phone-labeled local numbers, including `Phone: 202-555-0104` |
+| `contact.all@v2` | Combines `contact.email@v2` with `contact.phone@v1` |
+
+For example, select `GuardPacks.contact.all.v2` in Flutter,
+`GuardPacks.contactAllV2` in Swift, `GuardPacks.CONTACT_ALL_V2` in Kotlin or
+`packs::ids::CONTACT_ALL_V2` in Rust. Submit `Phone: 202-555-0104x12` and
+expect a hold for correction. A redaction request should return
+`Phone: [REDACTED_PHONE_NUMBER]`. The same number without a label or a
+leading plus sign is outside this check. Test your own field labels and
+negative controls before adopting it.
+
+Replace the earlier contact selection when upgrading. Review any detector
+overrides and exclusions. The new detector IDs are `emailAddress@v2`,
+`internationalPhone@v2` and `phoneNumber@v1`. In particular,
+`internationalPhone@v1` overrides do not apply to `phoneNumber@v1`.
+
 ## Compose pinned policies
 
 | Requirement | Selection |

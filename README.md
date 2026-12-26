@@ -39,6 +39,13 @@ the language package and its native binaries on the same version.
 
 ## Choose your integration
 
+For a phone field in the current source checkout, use
+[`contact.all@v2`](docs/PACKS.md#choose-contact-checks) to check Unicode
+domain labels and numbers explicitly labeled as phones. For example,
+`Phone: 202-555-0104x12` redacts to `Phone: [REDACTED_PHONE_NUMBER]`.
+Use `contact.internationalPhone@v2` for plus-prefixed numbers only.
+Existing v1 selections retain their coverage.
+
 The following examples target the **source checkout**. For a registry install, skip to [Adopt the SDK](#adopt-the-sdk).
 
 The source SDK can [check a whole form](docs/PACKS.md#submit-multiple-fields)

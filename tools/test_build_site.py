@@ -23,6 +23,11 @@ class BuildSiteTests(unittest.TestCase):
             built_caps = json.loads((out / "capabilities.json").read_text(encoding="utf-8"))
             self.assertEqual(len(built_caps["detectors"]), len(caps["detectors"]))
             self.assertEqual(len(built_caps["packs"]), len(caps["packs"]))
+            for page in ("catalog/index.html", "llms-full.txt"):
+                content = (out / page).read_text(encoding="utf-8")
+                for pack in caps["packs"]:
+                    expected = "GuardPacks." + pack["id"].replace("@", ".")
+                    self.assertIn(expected, content)
 
     def test_first_check_precedes_source_only_examples(self):
         import html

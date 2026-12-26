@@ -64,6 +64,9 @@ pub(crate) enum Algorithm {
     Lexicon,
     PromptInjectionMarkers,
     ProfanityEn,
+    PhoneV2,
+    EmailV2,
+    PhoneNumber,
 }
 
 impl Descriptor {

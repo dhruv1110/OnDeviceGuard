@@ -32,6 +32,22 @@ void main() {
         await session.close();
       }
     }
+    final contacts = await guard.createTextSession(
+      GuardPlan.compose([GuardPacks.contact.all.v2]),
+    );
+    try {
+      final copy = await contacts.redact(
+        'Phone: 202-555-0104x12 and lab@bücher.invalid',
+      );
+      expect(
+        copy.redactedText ==
+            'Phone: [REDACTED_PHONE_NUMBER] and [REDACTED_EMAIL_ADDRESS]',
+        isTrue,
+      );
+      expect((await contacts.evaluate('Order: 2025550104')).canSubmit, isTrue);
+    } finally {
+      await contacts.close();
+    }
     final batch = await guard.createTextSession(
       GuardPlan.compose([GuardPacks.contact.all.v1]),
     );

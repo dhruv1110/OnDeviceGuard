@@ -35,6 +35,10 @@ object GuardPacks {
     const val MODERATION_PROMPT_INJECTION_V1 = "moderation.promptInjection@v1"
     const val MODERATION_PROFANITY_EN_V1 = "moderation.profanityEn@v1"
     const val MODERATION_ALL_V1 = "moderation.all@v1"
+    const val CONTACT_EMAIL_V2 = "contact.email@v2"
+    const val CONTACT_INTERNATIONAL_PHONE_V2 = "contact.internationalPhone@v2"
+    const val CONTACT_PHONE_V1 = "contact.phone@v1"
+    const val CONTACT_ALL_V2 = "contact.all@v2"
 }
 
 object GuardDetectors {
@@ -80,4 +84,7 @@ object GuardDetectors {
     const val TERM_LIST_V1 = "termList@v1"
     const val PROMPT_INJECTION_MARKERS_V1 = "promptInjectionMarkers@v1"
     const val PROFANITY_EN_V1 = "profanityEn@v1"
+    const val EMAIL_ADDRESS_V2 = "emailAddress@v2"
+    const val INTERNATIONAL_PHONE_V2 = "internationalPhone@v2"
+    const val PHONE_NUMBER_V1 = "phoneNumber@v1"
 }

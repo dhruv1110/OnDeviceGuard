@@ -806,3 +806,151 @@ proptest! {
         prop_assert_eq!(Some(emitted), single_red);
     }
 }
+
+#[test]
+fn contact_revisions_preserve_exact_spans_and_stream_boundaries() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let prefix = format!("😀 {} ", "safe ".repeat(35));
+    let suffix = format!(" end {}", "safe ".repeat(35));
+    for (pack, label, marker, replacement) in [
+        (
+            "contact.email@v2",
+            "",
+            r"lab\_team@example.invalid",
+            "EMAIL_ADDRESS",
+        ),
+        ("contact.all@v2", "", "lab@bücher.invalid", "EMAIL_ADDRESS"),
+        (
+            "contact.internationalPhone@v2",
+            "",
+            "+33 (0)1 23 45 67 89",
+            "INTERNATIONAL_PHONE",
+        ),
+        (
+            "contact.internationalPhone@v2",
+            "",
+            "+1 202-555-0104X123456",
+            "INTERNATIONAL_PHONE",
+        ),
+        ("contact.all@v2", "", "+31(0)20 123 4567", "PHONE_NUMBER"),
+        (
+            "contact.phone@v1",
+            "Téléphone : ",
+            "(202) 555-0104",
+            "PHONE_NUMBER",
+        ),
+        (
+            "contact.phone@v1",
+            "Mobile number: ",
+            "202.555.0104x123",
+            "PHONE_NUMBER",
+        ),
+        ("contact.phone@v1", "Teléfono: ", "555 0104", "PHONE_NUMBER"),
+    ] {
+        let plan = engine
+            .compile_plan(
+                &serde_json::json!({
+                    "schemaVersion":2,"id":"test","version":"1","packs":[pack]
+                })
+                .to_string(),
+            )
+            .unwrap();
+        let before = format!("{prefix}{label}");
+        let text = format!("{before}{marker}{suffix}");
+        let expected = format!("{before}[REDACTED_{replacement}]{suffix}");
+        let (report, redacted) = single_shot_plan(&engine, plan.clone(), &text);
+        assert!(redacted.as_ref() == Some(&expected), "single shot {pack}");
+        assert_eq!(report.findings.len(), 1);
+        let hit = &report.findings[0];
+        assert_eq!(hit.start_utf8 as usize, before.len());
+        assert_eq!(hit.end_utf8 as usize, before.len() + marker.len());
+        assert_eq!(hit.start_utf16 as usize, before.encode_utf16().count());
+        assert_eq!(
+            hit.end_utf16 as usize,
+            before.encode_utf16().count() + marker.encode_utf16().count()
+        );
+        for width in [1, 3, 11, 73, 181] {
+            let cfg = StreamConfig::default_for_plan(&plan);
+            let (output, end) = stream_bytes(&engine, plan.clone(), cfg, &text, width);
+            assert!(
+                !end.held && output == expected,
+                "stream {pack} width {width}"
+            );
+            assert_eq!(end.report.findings.len(), 1);
+            assert_eq!(end.report.findings[0].start_utf8, hit.start_utf8);
+            assert_eq!(end.report.findings[0].end_utf16, hit.end_utf16);
+        }
+    }
+    let old = engine.text_session(&["contact.all@v1"]).unwrap();
+    for value in [
+        "phone: 202 555 0104",
+        "+33 (0)1 23 45 67 89",
+        "+1 202-555-0104x15",
+    ] {
+        assert!(wait(old.evaluate(value)).unwrap().can_submit());
+    }
+    let international = engine
+        .text_session(&["contact.internationalPhone@v2"])
+        .unwrap();
+    assert!(
+        wait(international.evaluate("Phone: 202 555 0104"))
+            .unwrap()
+            .can_submit()
+    );
+    let session = engine.text_session(&["contact.all@v2"]).unwrap();
+    for value in [
+        "202 555 0104",
+        "Order: 2025550104",
+        "headphone: 2025550104",
+        "phone: 2026-12-26",
+        "mobile: 00000000",
+        "fax: 1234",
+        "phone: 1234567890123456",
+        "tel: (202 555 0104",
+        "Phone: 1234567abc",
+        "+1(0)2025550104",
+        "+1 202-555-0104x1234567",
+        "+33 (0)(0)123456789",
+        "a@-bücher.invalid",
+        "x..y@example.invalid",
+    ] {
+        assert!(
+            wait(session.evaluate(value)).unwrap().can_submit(),
+            "unexpected contact match"
+        );
+    }
+    wait(engine.close());
+}
+
+#[test]
+fn rescanning_separated_numbers_cannot_invent_a_card_in_emitted_context() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let plan = engine
+        .validate_policy(Policy::default())
+        .unwrap()
+        .execution_plan();
+    let cfg = StreamConfig::default_for_plan(&plan);
+    // Dropping the first digit would expose a Luhn-valid 13-digit suffix
+    // at a false word boundary. Keep the full run until it is unambiguous.
+    let text = "Reference 94222222222222-12345678901 end";
+    let (report, _) = single_shot_plan(&engine, plan.clone(), text);
+    assert!(report.can_submit());
+    for width in 1..=text.len() {
+        let (out, end) = stream_bytes(&engine, plan.clone(), cfg, text, width);
+        assert!(
+            end.report.can_submit() && !end.held && out == text,
+            "width {width}"
+        );
+    }
+    let config = StreamConfig {
+        max_holdback_bytes: 256,
+        ..cfg
+    };
+    let stream = engine.start_stream(plan, config).unwrap();
+    assert!(matches!(
+        stream.push_text(&"1-".repeat(130)).unwrap(),
+        StreamStep::Held { .. }
+    ));
+    stream.release();
+    wait(engine.close());
+}

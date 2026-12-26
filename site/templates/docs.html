@@ -141,6 +141,10 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
       <strong>Explicit cancellation:</strong> Dropping a Future, Task, or coroutine does not guarantee cancellation. Call <code>cancel()</code> explicitly and await the terminal result before releasing handles.
     </div>
 
+    <h3 id="contact-checks">Check a phone number or email address</h3>
+    <p>In the source build, select <code>contact.all@v2</code> for Unicode domain labels, escaped underscores and explicitly labeled local phone numbers. Try <code>Phone: 202-555-0104x12</code> and expect <code>Phone: [REDACTED_PHONE_NUMBER]</code> from a redaction request.</p>
+    <p>For plus-prefixed numbers only, use <code>contact.internationalPhone@v2</code>. Existing v1 selections keep their original behavior. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/PACKS.md#choose-contact-checks">contact coverage and overrides</a> before switching.</p>
+
     <h2 id="streaming-and-llm">Source features for streams, wordlists and local models</h2>
     <ul>
       <li><strong>Stream output safely.</strong> Use <code>guardStream</code> to delay text that might be part of a match. Choose <code>RedactInStream</code> to replace matches or <code>HoldOnMatch</code> to stop delivery. Treat a held or interrupted stream as incomplete.</li>
