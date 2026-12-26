@@ -10,6 +10,11 @@ Version slots, binary checksums and release tags belong to the release workflow.
 
 - Stream token output through dynamic holdback. Choose inline redaction or hold
   on the first match. Hosts must handle partial output and terminal holds.
+- Request [contextual profanity and prompt-injection checks](LOCAL_AI.md)
+  in one local callback. Update exhaustive switches for the new `profanity`
+  category and ensure the adapter returns both verdicts.
+- Train optional [sparse classifier heads](BENCHMARKS.md#train-a-sparse-head).
+  The engine stores only nonzero weights when that saves space.
 - Configure a local semantic callback. Rust enforces input size, privacy profile,
   pre-redaction, deadlines, nonce binding and final action precedence.
 - Use the opt-in moderation packs or an app-owned term list. The source catalog

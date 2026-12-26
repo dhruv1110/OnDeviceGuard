@@ -203,7 +203,10 @@ void main() {
             .withSemanticEscalation(
               GuardSemanticEscalationRule(
                 id: 'e2e-sem',
-                categories: const [GuardSemanticCategory.promptInjection],
+                categories: const [
+                  GuardSemanticCategory.promptInjection,
+                  GuardSemanticCategory.profanity,
+                ],
                 onMatch: GuardAction.block,
                 onUnavailable: GuardUnavailable.needsReview,
                 privacyProfile: GuardAdapterProfile.strictLocal,
@@ -217,6 +220,10 @@ void main() {
         escalator: GuardEscalator.strictLocal((req) async {
           llmInvoked = true;
           return GuardEscalationVerdict.forRequest(req, const [
+            GuardCategoryVerdict.discrete(
+              category: 'profanity',
+              flagged: false,
+            ),
             GuardCategoryVerdict.discrete(
               category: 'promptInjection',
               flagged: false,
@@ -239,6 +246,10 @@ void main() {
             return GuardEscalationVerdict.forRequest(req, const [
               GuardCategoryVerdict.discrete(
                 category: 'promptInjection',
+                flagged: false,
+              ),
+              GuardCategoryVerdict.discrete(
+                category: 'profanity',
                 flagged: true,
               ),
             ]);

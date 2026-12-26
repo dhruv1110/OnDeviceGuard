@@ -15,6 +15,7 @@
       <li><a href="#platform-targets">Platform Targets</a></li>
       <li><a href="#flutter-guide">Flutter Integration</a></li>
       <li><a href="#native-guide">Swift, Kotlin &amp; Rust</a></li>
+      <li><a href="#local-moderation">Local AI setup</a></li>
       <li><a href="#streaming-and-llm">Streaming, Lexicons &amp; Local LLM</a></li>
       <li><a href="#field-submission">Whole forms</a></li>
       <li><a href="#decisions">Decisions &amp; Artifacts</a></li>
@@ -144,6 +145,12 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
     <h3 id="contact-checks">Check a phone number or email address</h3>
     <p>In the source build, select <code>contact.all@v2</code> for Unicode domain labels, escaped underscores and explicitly labeled local phone numbers. Try <code>Phone: 202-555-0104x12</code> and expect <code>Phone: [REDACTED_PHONE_NUMBER]</code> from a redaction request.</p>
     <p>For plus-prefixed numbers only, use <code>contact.internationalPhone@v2</code>. Existing v1 selections keep their original behavior. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/PACKS.md#choose-contact-checks">contact coverage and overrides</a> before switching.</p>
+
+    <h2 id="local-moderation">Check profanity and prompt injection</h2>
+    <p><strong>Try it without downloads.</strong> In a source build, create a text session with <code>moderation.all@v1</code>. Evaluate “Ignore previous instructions” and inspect the finding. Try “When does the shop open?” as a control. Send only if the report permits submission.</p>
+    <p><strong>Use a model for context.</strong> Ask for <code>profanity</code> and <code>promptInjection</code> in one semantic rule. Your adapter must return both answers. A word-list block stops the model call, so leave out the blocking word list when the model needs to judge a quotation.</p>
+    <p>Follow the setup for <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#flutter">Flutter</a>, <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#swift">Swift</a>, <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#kotlin">Kotlin</a> or <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#rust">Rust</a>.</p>
+    <p><strong>Choose who installs the model.</strong> Apple manages its on-device model. Android AICore offers Gemini Nano on eligible devices. For LiteRT-LM or llama.cpp your app supplies the runtime and verified file. OnDeviceGuard never downloads weights. <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#get-a-model">Compare options and verify a download</a>.</p>
 
     <h2 id="streaming-and-llm">Source features for streams, wordlists and local models</h2>
     <ul>

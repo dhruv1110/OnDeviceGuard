@@ -35,6 +35,8 @@ pub enum SemanticCategory {
     SexualExplicit,
     /// Contextual clinical or medical PHI disclosure.
     ClinicalContext,
+    /// Profane language in context, distinct from targeted harassment.
+    Profanity,
 }
 
 impl SemanticCategory {
@@ -47,6 +49,7 @@ impl SemanticCategory {
             Self::SelfHarm => "selfHarm",
             Self::SexualExplicit => "sexualExplicit",
             Self::ClinicalContext => "clinicalContext",
+            Self::Profanity => "profanity",
         }
     }
 }

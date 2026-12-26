@@ -678,3 +678,57 @@ fn compact_uncertainty_keeps_privacy_and_failure_gates() {
     }
     wait(engine.close());
 }
+
+#[test]
+fn profanity_requires_its_own_verdict_and_never_approves_missing_coverage() {
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let plan = engine
+        .compile_plan(&semantic_plan_json(serde_json::json!({
+            "categories": ["promptInjection", "profanity"]
+        })))
+        .unwrap();
+    for flag in [Some(true), Some(false), None] {
+        let snap = engine.capture_text("A synthetic comment").unwrap();
+        let job = engine.start_plan(&snap, plan.clone()).unwrap();
+        snap.release();
+        let req = wait(job.await_escalation(AdapterProfile::StrictLocal))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            req.requested_categories,
+            [
+                SemanticCategory::PromptInjection,
+                SemanticCategory::Profanity
+            ]
+        );
+        let mut categories = vec![CategoryVerdict::Discrete {
+            category: SemanticCategory::PromptInjection,
+            flagged: false,
+        }];
+        if let Some(flagged) = flag {
+            categories.push(CategoryVerdict::Discrete {
+                category: SemanticCategory::Profanity,
+                flagged,
+            });
+        }
+        let ack = job.submit_escalation_verdict(EscalationVerdict {
+            evaluation_id: req.evaluation_id,
+            snapshot_id: req.snapshot_id,
+            request_nonce: req.request_nonce,
+            categories,
+        });
+        if flag.is_some() {
+            assert_eq!(ack.unwrap(), SubmitAck::Accepted);
+        }
+        let report = wait(job.report()).unwrap();
+        assert_eq!(report.can_submit(), flag == Some(false));
+        if flag == Some(true) {
+            assert_eq!(report.action, Action::Block);
+        }
+        if flag.is_none() {
+            assert_eq!(report.status, Status::Incomplete);
+        }
+        job.release();
+    }
+    wait(engine.close());
+}

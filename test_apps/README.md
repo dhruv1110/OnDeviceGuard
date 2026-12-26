@@ -101,3 +101,12 @@ across tokens. In redaction mode expect
 `Phone: [REDACTED_PHONE_NUMBER] and [REDACTED_EMAIL_ADDRESS]`.
 In hold mode expect a terminal hold. The other scenarios keep the original
 contact pack so you can compare buffering behavior.
+
+## Try local moderation without a download
+
+In each app open Suites and select the lexicon and escalation lab.
+An instruction override blocks before the simulated model runs. The fallback
+then returns a negative prompt-injection verdict and a positive profanity
+verdict on a synthetic message. Expect a block. A managed adapter offered
+to a strict policy must receive no text. These are wiring tests with
+simulated verdicts. [Connect a real model](../docs/LOCAL_AI.md) separately.

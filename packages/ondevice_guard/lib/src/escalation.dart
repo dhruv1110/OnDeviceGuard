@@ -8,6 +8,7 @@ enum GuardSemanticCategory {
   selfHarm,
   sexualExplicit,
   clinicalContext,
+  profanity,
 }
 
 /// Controls how a policy reacts when an OS/local LLM harness triggers its own

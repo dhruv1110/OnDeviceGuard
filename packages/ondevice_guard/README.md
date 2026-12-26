@@ -14,6 +14,11 @@ Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
 ## Source preview
 
+[Configure local AI in Flutter](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#flutter)
+for profanity and prompt injection. Start with built-in word lists or
+connect a model through your own on-device plugin. The two-category example
+requires matching source bindings and native artifacts.
+
 Use [session.submitFields](doc/PACKS.md#submit-multiple-fields) to check an
 entire form under one plan. Supply `expectedFields` to hold missing or unexpected
 fields and save only the values delivered to the callback.

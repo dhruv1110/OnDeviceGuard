@@ -10,6 +10,7 @@ public enum SemanticCategory: String, Codable, Sendable, Equatable, CaseIterable
     case selfHarm
     case sexualExplicit
     case clinicalContext
+    case profanity
 }
 
 /// Policy behavior when an OS/local LLM harness triggers its own built-in safety refusal.

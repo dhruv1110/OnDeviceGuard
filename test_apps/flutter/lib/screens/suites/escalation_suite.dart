@@ -83,7 +83,10 @@ class _EscalationLexiconSuiteScreenState
               .withSemanticEscalation(
                 GuardSemanticEscalationRule(
                   id: 'local-llm-check',
-                  categories: const [GuardSemanticCategory.promptInjection],
+                  categories: const [
+                    GuardSemanticCategory.promptInjection,
+                    GuardSemanticCategory.profanity,
+                  ],
                   onMatch: GuardAction.block,
                   onUnavailable: GuardUnavailable.needsReview,
                   privacyProfile: GuardAdapterProfile.strictLocal,
@@ -97,6 +100,10 @@ class _EscalationLexiconSuiteScreenState
           escalator: GuardEscalator.strictLocal((req) async {
             llmCalled = true;
             return GuardEscalationVerdict.forRequest(req, const [
+              GuardCategoryVerdict.discrete(
+                category: 'profanity',
+                flagged: false,
+              ),
               GuardCategoryVerdict.discrete(
                 category: 'promptInjection',
                 flagged: false,
@@ -128,6 +135,10 @@ class _EscalationLexiconSuiteScreenState
             return GuardEscalationVerdict.forRequest(req, const [
               GuardCategoryVerdict.discrete(
                 category: 'promptInjection',
+                flagged: false,
+              ),
+              GuardCategoryVerdict.discrete(
+                category: 'profanity',
                 flagged: true,
               ),
             ]);
@@ -138,7 +149,7 @@ class _EscalationLexiconSuiteScreenState
           escalator: fallbackEsc,
         );
         _results.add((
-          name: '3. GuardEscalator.fallback + Nonce Isolation',
+          name: '3. Simulated profanity verdict + fallback',
           passed:
               primaryTried &&
               isolatedTagSeen &&

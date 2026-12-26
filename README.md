@@ -46,6 +46,14 @@ domain labels and numbers explicitly labeled as phones. For example,
 Use `contact.internationalPhone@v2` for plus-prefixed numbers only.
 Existing v1 selections retain their coverage.
 
+**[Use local AI for profanity and prompt injection](docs/LOCAL_AI.md)** ·
+[Flutter](docs/LOCAL_AI.md#flutter) · [Swift](docs/LOCAL_AI.md#swift) ·
+[Kotlin](docs/LOCAL_AI.md#kotlin) · [Rust](docs/LOCAL_AI.md#rust)
+
+Start with `moderation.all@v1` for an offline check without downloads.
+For context, the source SDK can ask your app’s model about `profanity`
+and `promptInjection` in one request. See [model selection and installation](docs/LOCAL_AI.md#get-a-model).
+
 The following examples target the **source checkout**. For a registry install, skip to [Adopt the SDK](#adopt-the-sdk).
 
 The source SDK can [check a whole form](docs/PACKS.md#submit-multiple-fields)

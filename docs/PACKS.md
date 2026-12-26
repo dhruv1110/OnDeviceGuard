@@ -1,5 +1,7 @@
 # Guard many text inputs with one configuration
 
+For local AI, see [configure profanity and prompt injection by platform](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md).
+
 **Choose a compatible build before copying these examples.** The registry
 packages on pub.dev, Maven Central and crates.io at 0.1.0-beta.2 support the
 [low-level workflow](https://github.com/dhruv1110/OnDeviceGuard#adopt-the-sdk).

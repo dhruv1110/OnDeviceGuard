@@ -94,7 +94,7 @@ struct EscalationLexiconSuiteView: View {
                 .overriding(GuardDetectors.promptInjectionMarkersV1, onMatch: .block)
                 .withSemanticEscalation(SemanticEscalationRuleSpec(
                     id: "local-llm",
-                    categories: [.promptInjection],
+                    categories: [.promptInjection, .profanity],
                     onMatch: .block,
                     onUnavailable: .needsReview,
                     privacyProfile: .strictLocal
@@ -120,7 +120,8 @@ struct EscalationLexiconSuiteView: View {
                 },
                 ClosureGuardEscalator(profile: .strictLocal) { req in
                     EscalationVerdictPayload.forRequest(req, categories: [
-                        .discrete(category: "promptInjection", flagged: true),
+                        .discrete(category: "promptInjection", flagged: false),
+                        .discrete(category: "profanity", flagged: true),
                     ])
                 },
             ])
@@ -129,7 +130,7 @@ struct EscalationLexiconSuiteView: View {
                 escalator: fallback
             )
             items.append(CheckItem(
-                name: "3. FallbackGuardEscalator + Nonce Isolation",
+                name: "3. Simulated profanity verdict + fallback",
                 passed: escalated.status == "complete" && escalated.action == "block",
                 detail: "action=\(escalated.action) escalationMicros=\(escalated.escalationMicros)"
             ))

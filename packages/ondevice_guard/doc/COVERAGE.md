@@ -139,6 +139,13 @@ the stream and evaluate a completed snapshot before committing the document.
 
 Policies using `schemaVersion: 3` may declare an optional `semanticEscalation` rule that pairs deterministic Tier-0 rules with a caller-supplied on-device LLM harness (`GuardEscalator` in Swift, Kotlin, and Flutter) without bundling model weights or runtime dependencies into the core SDK.
 
+The source API accepts `promptInjection`, `profanity`, `harassment`, `hateSpeech`,
+`selfHarm`, `sexualExplicit` and `clinicalContext`. Choose `profanity` for
+contextual language checks. The deterministic `moderation.profanityEn@v1`
+pack works without any model. Pairing a blocking pack with a model skips
+contextual review on word matches. Start with the
+[platform guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md).
+
 Fail-closed contract and boundaries:
 - **Deterministic Tier-0 first:** If a Tier-0 rule returns `block`, Phase 2 is skipped. When `preRedactTier0: true` (default), all Tier-0 matches (including `warn`) are replaced with placeholders before `inputText` is handed to the local model, and Phase 2 is skipped fail-closed (`tier0Incomplete`) if any required Tier-0 rule failed to complete.
 - **Pull-time `AdapterProfile` gate:** Policies declare `privacyProfile` (`strictLocal` by default, or `managedServices`). Rust checks the adapter's declared profile on pull *before* releasing `inputText`; a `managedServices` adapter (such as Android ML Kit GenAI / AICore) is rejected with `adapterPolicyMismatch` against a `strictLocal` policy. This is an accidental-misconfiguration guardrail, not cryptographic network isolation against a malicious host or adapter.
