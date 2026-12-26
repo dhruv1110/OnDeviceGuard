@@ -74,6 +74,37 @@ def fit(training, width, epochs, seed, recall):
     return weights, bias
 
 
+def adapt(weights, bias, supplement):
+    """Fine-tune an existing fit without replacing the original feature prior."""
+    # Fit three replicas starting at the same reference. Average the last
+    # two epochs in each and retain 20% of the mean change. The multiplier
+    # and update schedule are fixed before any blind evaluation.
+    totals = [0.0] * len(weights)
+    intercept = 0.0
+    for seed in (42, 43, 44):
+        rng = random.Random(seed)
+        ordered = supplement.copy()
+        current = weights.copy()
+        offset = bias
+        for epoch in range(3):
+            rng.shuffle(ordered)
+            for active, label in ordered:
+                delta = (label - probability(current, offset, active)) * 0.01
+                delta *= 1.0 if label else 0.5
+                delta *= min(1.0, math.sqrt(40 / len(active)))
+                offset += delta
+                for i in active:
+                    current[i] += delta
+            if epoch >= 1:
+                for i, value in enumerate(current):
+                    totals[i] += value
+                intercept += offset
+    return (
+        [w + (total / 6 - w) * 0.2 for w, total in zip(weights, totals)],
+        bias + (intercept / 6 - bias) * 0.2,
+    )
+
+
 def sparse_weights(weights, training):
     # Favor trigrams supported by multiple training documents. Each feature
     # appears at most once per row. Never use calibration rows for selection.
@@ -90,7 +121,16 @@ def sparse_weights(weights, training):
 
 
 def train(
-    train_file, calibration_file, precision, width, alpha, epochs=12, *, recall=False, sparse=False
+    train_file,
+    calibration_file,
+    precision,
+    width,
+    alpha,
+    epochs=12,
+    *,
+    recall=False,
+    sparse=False,
+    adapt_file=None,
 ):
     if (
         precision not in ("int8", "fp16")
@@ -103,6 +143,9 @@ def train(
     seen = set()
     training = rows(train_file, seen, width)
     calibration = rows(calibration_file, seen, width)
+    if adapt_file is not None and not sparse:
+        raise ValueError
+    supplement = rows(adapt_file, seen, width) if adapt_file is not None else None
     if recall or sparse:
         # Average logits, not probabilities. Export just one head, then quantize
         # and calibrate that exact head using the unchanged disjoint split.
@@ -117,7 +160,10 @@ def train(
         bias /= 3
     else:
         weights, bias = fit(training, width, epochs, 42, False)
+    if supplement is not None:
+        weights, bias = adapt(weights, bias, supplement)
     if sparse:
+        # Keep document frequencies tied to the original training domain.
         weights = sparse_weights(weights, training)
     if precision == "int8":
         scale = max(max(map(abs, weights)) / 127, 1e-12)
@@ -165,6 +211,11 @@ def main():
         action="store_true",
         help="Use recall training with frequency weighting and magnitude pruning",
     )
+    parser.add_argument(
+        "--adapt",
+        type=Path,
+        help="Additional disjoint training JSONL for conservative adaptation (requires --sparse)",
+    )
     args = parser.parse_args()
     try:
         data = train(
@@ -176,6 +227,7 @@ def main():
             args.epochs,
             recall=args.recall,
             sparse=args.sparse,
+            adapt_file=args.adapt,
         )
         with args.output.open("x") as file:
             file.write(data)

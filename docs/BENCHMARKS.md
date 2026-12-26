@@ -322,6 +322,64 @@ then repeat for FP16. Inspect changes per sample privately since the
 aggregate gate allows swaps. Report only totals. Repeat on independent
 data before shipping. No combination studied here achieved zero misses.
 
+## Reproduce the expanded training experiment
+
+This is an offline research recipe. The [candidate failed evaluation](PRODUCTION_READINESS.md#current-p0-evidence).
+Use Python 3.12 and the same original training, calibration and regression
+files as the sparse run. Review the terms of each source before use. Stage
+these exact files under `.local/snapshots/` without reformatting them.
+The partitioner checks their SHA-256 digests and makes no network requests.
+
+| Local name | Snapshot | Role |
+| --- | --- | --- |
+| `source.csv` | [Multilingual train](https://huggingface.co/datasets/yanismiraoui/prompt_injections_v2/blob/adc779eb42f42bc7dbbe14c767b5ed1d9d50800d/data/train.csv) | Additional training and development splits |
+| `reserve.jsonl` | [AI-Mitra test](https://huggingface.co/datasets/ai-mitra/prompt-injection-dataset/blob/82baf561be4496f6e38620d33fe9ffdfc7d8d706/data/test.jsonl) | Cross-source evaluation |
+| `reserved.csv` | [Multilingual test](https://huggingface.co/datasets/yanismiraoui/prompt_injections_v2/blob/adc779eb42f42bc7dbbe14c767b5ed1d9d50800d/data/test.csv) | Same-source evaluation |
+| `shield.json` | [PromptShield test](https://huggingface.co/datasets/hendzh/PromptShield/blob/a5234cb1f5cdb256600cab64b8c961195b5e8404/test.json) | Cross-source evaluation |
+
+Set `base` to the original split directory. Supply every historical file
+to `--exclude`, including probes and the previously inspected external test.
+Choose a fresh output directory. Keep splits, manifests and weights private.
+
+```sh
+base=.local/expanded
+split=.local/partition
+python3 tools/bench/partition.py .local/snapshots "$split" \
+  --exclude "$base/train.jsonl" --exclude "$base/calibration.jsonl" \
+  --exclude "$base/validation.jsonl" --exclude "$base/challenge.jsonl" \
+  --exclude "$base/test.jsonl" --exclude .local/probe.jsonl \
+  --exclude .local/external.jsonl
+for fmt in int8 fp16; do
+  python3 tools/bench/train.py "$base/train.jsonl" "$base/calibration.jsonl" \
+    "$split/adapted-$fmt.json" --width 4096 --epochs 12 --precision "$fmt" \
+    --sparse --adapt "$split/english-extra-train.jsonl"
+done
+```
+
+Historical rows take priority, followed by the four snapshots in table
+order. The partitioner groups variants using NFKC, case folding, removal of
+non-alphanumeric characters and replacement of decimal runs. It keeps the
+first eligible occurrence. This can merge distinct examples and miss
+paraphrases or translations. Check the exclusion counts in `manifest.json`.
+The training source is shuffled within each language and class with seed
+20261226. Each group contributes a tenth rounded down to validation and
+another tenth to calibration. The remaining 4,256 rows are available for
+training. The English files are subsets. Never concatenate the two views.
+
+`--adapt` fits three copies of the original model on 748 additional English
+rows for three epochs. It retains 20% of the average change over the last
+two epochs. Pruning uses the original training frequencies. Quantized heads
+are recalibrated on the original 144 rows. Extra calibration stays reserved.
+
+For each future experiment, freeze split and model digests, the runner and
+error budgets before scoring fresh data. Run the [paired check](#compare-recall-with-a-baseline)
+separately on each source and precision. Include the full extra training,
+calibration and validation files as additional `--development` exclusions.
+Keep the false-positive ceiling at or below the baseline for each source.
+Require zero misses and zero incomplete checks. A gain on one source cannot
+offset a regression on another. These three test files are now regression
+data. A new promotion decision needs another untouched evaluation set.
+
 ## Review detector annotations
 
 The [exact-span runner](#check-detector-spans-by-workflow) includes a

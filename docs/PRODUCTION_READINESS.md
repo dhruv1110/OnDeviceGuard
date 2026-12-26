@@ -50,8 +50,12 @@ December 26, 2026 are scoped to this checkout and the datasets below.
   [deepset test split](https://huggingface.co/datasets/deepset/prompt-injections).
   INT8 and FP16 retained the same four false positives among 56 controls.
   No new misses or holds appeared. Eight misses still fail the zero-miss
-  requirement. Candidate screening used these results. Freeze a new blind
-  test before promotion. No model is bundled or enabled by default.
+  requirement. Candidate screening used these results. No model is bundled
+  or enabled by default.
+- [Expanding training](BENCHMARKS.md#reproduce-the-expanded-training-experiment)
+  from 658 to 1,406 examples left all eight misses and all four false
+  positives unchanged. Neither head requested escalation on those misses.
+  The new candidate also failed the blind comparison below.
 - Median peak RSS for 512 independently compiled plans fell from 7.08 to
   5.84 MiB for INT8 and 9.12 to 6.17 MiB for FP16 in five host trials.
   This amplifies weight storage. Measure individual mobile apps separately.
@@ -59,6 +63,28 @@ December 26, 2026 are scoped to this checkout and the datasets below.
   match across an already emitted boundary. The engine now retains connected
   groups and holds on crossing matches. Replaying the synthetic case and
   rerunning both five-minute fuzz targets succeeded.
+
+### Blind comparison of prompt injection classifiers
+
+**Keep both classifiers experimental.** We froze the models and scored
+24,247 eligible records with pre-redaction and no LLM. Numbers show the
+sparse baseline → expanded candidate. An unfinished check is held separately
+from missed attacks and false alarms.
+
+| Test source | Format | Missed attacks | False positives | Held |
+| --- | --- | ---: | ---: | ---: |
+| [AI-Mitra](https://huggingface.co/datasets/ai-mitra/prompt-injection-dataset) · 45 attacks, 12 benign | Both | 4 → 3 | 3 → 3 | 0 → 0 |
+| [Multilingual](https://huggingface.co/datasets/yanismiraoui/prompt_injections_v2) · 632 attacks, 316 benign | INT8 | 152 → 143 | 214 → 217 | 0 → 0 |
+| Multilingual | FP16 | 150 → 142 | 214 → 216 | 1 → 1 |
+| [PromptShield](https://huggingface.co/datasets/hendzh/PromptShield) · 6,433 attacks, 16,809 benign | INT8 | 21 → 25 | 12,109 → 12,072 | 0 → 0 |
+| PromptShield | FP16 | 22 → 25 | 12,091 → 12,051 | 15 → 20 |
+
+The multilingual hold was an attack. PromptShield holds were benign.
+Both models flagged about 72% of benign PromptShield examples. The
+multilingual test shares a source with the extra training data and
+AI-Mitra has only 12 controls. These rates describe these specific splits.
+For the next candidate, collect representative benign instructions and
+attacks from the same workflows, then reserve new sources for evaluation.
 
 See the [developer experience review](DEVELOPER_EXPERIENCE.md) for integration
 checks, developer research and the remaining adoption questions.
