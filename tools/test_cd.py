@@ -15,6 +15,7 @@ import tarfile
 import tempfile
 import tomllib
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
 from unittest import mock
@@ -32,6 +33,66 @@ from release_validation import (
     REMOTE_EVIDENCE,
     publication_blockers,
 )
+
+
+class RegistryReadTests(unittest.TestCase):
+    url = "https://registry.example.invalid/sdk"
+
+    def failure(self, code=429, delay="7"):
+        return urllib.error.HTTPError(self.url, code, "synthetic", {"Retry-After": delay}, None)
+
+    def test_rate_limit_then_verified_read(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.geturl.return_value = self.url
+        response.read.return_value = b"synthetic"
+        with (
+            mock.patch.object(urllib.request, "build_opener") as opener,
+            mock.patch.object(cd_common.time, "sleep") as sleep,
+        ):
+            opener.return_value.open.side_effect = [self.failure(), response]
+            self.assertEqual(cd_common.http(self.url, missing=True), b"synthetic")
+            sleep.assert_called_once_with(7)
+            self.assertEqual(opener.return_value.open.call_count, 2)
+
+    def test_never_retry_writes_or_treat_rate_limits_as_absence(self):
+        for kwargs, attempts in [
+            ({}, 4),
+            ({"method": "POST"}, 1),
+            ({"method": "PUT"}, 1),
+            ({"data": b"body"}, 1),
+        ]:
+            with (
+                self.subTest(kwargs=kwargs),
+                mock.patch.object(urllib.request, "build_opener") as opener,
+                mock.patch.object(cd_common.time, "sleep") as sleep,
+            ):
+                opener.return_value.open.side_effect = [self.failure() for _ in range(4)]
+                with self.assertRaisesRegex(ValueError, "429"):
+                    cd_common.http(self.url, missing=True, **kwargs)
+                self.assertEqual(opener.return_value.open.call_count, attempts)
+                self.assertEqual(sleep.call_count, attempts - 1)
+
+    def test_retry_after_deadline_and_errors(self):
+        with mock.patch.object(cd_common.time, "time", return_value=0):
+            self.assertEqual(cd_common.registry_delay("Thu, 01 Jan 1970 00:00:31 GMT", 0), 31)
+        self.assertEqual(cd_common.registry_delay(None, 2), 20)
+        self.assertIsNone(cd_common.registry_delay("3600", 0))
+        self.assertIsNone(cd_common.registry_delay("bad header", 0))
+        with (
+            mock.patch.object(urllib.request, "build_opener") as opener,
+            mock.patch.object(cd_common.time, "sleep") as sleep,
+        ):
+            opener.return_value.open.side_effect = [
+                self.failure(404),
+                self.failure(401),
+                self.failure(429, "61"),
+            ]
+            self.assertIsNone(cd_common.http(self.url, missing=True))
+            for code in (401, 429):
+                with self.assertRaisesRegex(ValueError, str(code)):
+                    cd_common.http(self.url, missing=True)
+            sleep.assert_not_called()
 
 
 class VersionTests(unittest.TestCase):
@@ -92,13 +153,27 @@ class VersionTests(unittest.TestCase):
                     "dependencies:\n", f"dependencies:\n  unrelated: ^{initial_version}\n", 1
                 )
             )
+            changelog = root / "packages/ondevice_guard/CHANGELOG.md"
+            changelog.write_text("## Unreleased\n\n- Preview note\n\n## 0.0.1\n\n- Older note\n")
             for increment in ("next-beta", "next-beta", "stable"):
                 version = release_version.select(release_version.current(root), increment)
                 with self.subTest(version=version):
                     release_version.synchronize(version, root)
                     release_version.check(version, root)
+                    fuzz = tomllib.loads((root / "fuzz/Cargo.lock").read_text())
+                    self.assertEqual(
+                        [
+                            x["version"]
+                            for x in fuzz["package"]
+                            if x["name"] == "ondevice-guard-core"
+                        ],
+                        [version],
+                    )
                     self.assertNotIn("README.md", release_version.VERSION_FILES)
                     self.assertIn(version, release_version.changelog_notes(version, root))
+                    self.assertNotIn("## Unreleased", changelog.read_text())
+                    self.assertEqual(changelog.read_text().count("- Preview note"), 1)
+                    self.assertIn("- Older note", changelog.read_text())
                     self.assertEqual(
                         tomllib.loads(manifest.read_text())["workspace"]["dependencies"][
                             "unrelated"

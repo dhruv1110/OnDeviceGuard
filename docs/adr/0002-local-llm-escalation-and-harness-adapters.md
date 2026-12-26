@@ -1,6 +1,6 @@
 # ADR-002: Fail-Closed `LocalLlmEscalator` Contract, Thin Harness Recipes & Conformal Cascade Path
 
-- **Status:** Proposed (Revised — v2 after 3-panel adversarial review)
+- **Status:** Phase 1 implemented. Experimental CPU cascade and local evaluation available. Mobile delegate qualification remains open.
 - **Date:** 2026-12-13
 - **Target Release:** `0.2.0` (Rust two-phase escalation contract + zero-dep `GuardEscalator` callback in core packages + harness recipes + `llama.cpp` reference harness); `0.3.0` (Tier-1 compact classifier + Per-Delegate Split Conformal Risk Control + `GuardBench-Mobile` on cloud real silicon — integrated in the 6-month plan)
 - **Owning Boundary:** `crates/engine` (policy, pre-redaction, pull-time privacy gate, non-blocking deadline sweeper, strict verdict validation, coverage/precedence); host callbacks / recipes (local LLM invocation only)

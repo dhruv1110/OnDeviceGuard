@@ -20,11 +20,11 @@ internal object EscalationLexiconSuiteScreen {
         val output = TextView(context).apply {
             typeface = Typeface.MONOSPACE
             textSize = 12f
-            text = "Tap Run to execute the 5-check Lexicon & Local LLM Escalation battery."
+            text = "Tap Run to execute the 6-check Lexicon & Local LLM Escalation battery."
         }
 
         val runBtn = Button(context).apply {
-            text = "Run 5-Check Lexicon & Escalation Battery"
+            text = "Run 6-Check Lexicon & Escalation Battery"
             setOnClickListener {
                 output.text = "Running..."
                 val sampleText = input.text.toString()
@@ -106,6 +106,20 @@ internal object EscalationLexiconSuiteScreen {
                             val bundle = engine.exportDiagnosticsBundle()
                             val okBundle = bundle.contains("\"schemaVersion\":1") && !bundle.contains("1gn0r3")
                             sb.appendLine("[${if (okBundle) "PASS" else "FAIL"}] 5. Allowlisted Diagnostics Bundle (FR-6)")
+                            // Fixed-output synthetic fixture exercises routing only.
+                            engine.textSession(id = "compact", version = "1") {
+                                pack(GuardPacks.MODERATION_PROMPT_INJECTION_V1)
+                                semanticEscalation(SemanticEscalationRuleSpec(
+                                    id = "synthetic", categories = listOf(SemanticCategory.PROMPT_INJECTION),
+                                    compactModelJson = """{"version":1,"width":64,"alpha":0.25,"delegate":"rustCpu","heads":[{"category":"promptInjection","bias":4,"weights":{"format":"int8","scale":1,"values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"safe":[0.2,0.2,0.2,0.2],"flagged":[0.2,0.2,0.2,0.2]}]}""",
+                                ))
+                            }.use { session ->
+                                val local = session.evaluateWithEscalator("Synthetic example", GuardEscalator.strictLocal {
+                                    throw GuardEscalatorFailure(AdapterFailureReason.ADAPTER_ERROR)
+                                })
+                                val ok = local.status == "complete" && local.action == "block"
+                                sb.appendLine("[${if (ok) "PASS" else "FAIL"}] 6. Compact classifier")
+                            }
                             sb.appendLine("\n$bundle")
                         }
                         sb.toString()

@@ -24,6 +24,15 @@ class BuildSiteTests(unittest.TestCase):
             self.assertEqual(len(built_caps["detectors"]), len(caps["detectors"]))
             self.assertEqual(len(built_caps["packs"]), len(caps["packs"]))
 
+    def test_source_preview_is_distinct_from_beta(self):
+        notice = build_site.source_notice("0.1.0-beta.3")
+        self.assertIn("local LLM", notice)
+        for prompt in build_site.build_prompts("https://example.invalid", "0.1.0-beta.3").values():
+            self.assertIn(notice, prompt)
+        self.assertEqual(build_site.source_notice("0.2.0-beta.1"), "")
+        self.assertEqual(build_site.registry_version("0.1.0-beta.3"), "0.1.0-beta.2")
+        self.assertEqual(build_site.registry_version("0.2.0-beta.1"), "0.2.0-beta.1")
+
     def test_custom_base_url_override(self):
         custom_url = "https://ondeviceguard.dev"
         with tempfile.TemporaryDirectory() as tmp:

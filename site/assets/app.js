@@ -902,19 +902,21 @@
       profilePacks.forEach(function (id) {
         dartLines.push("        " + (PACK_DART[id] || "GuardPack.ref('" + id + "')") + ",");
       });
-      dartLines.push("      ],");
       if (customTerms.length) {
         var quoted = customTerms.map(function (t) {
-          return "'" + t.replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
+          return JSON.stringify(t).replace(/\$/g, function () { return "\\$"; });
         });
-        dartLines.push("      customRules: [");
-        dartLines.push("        GuardPackRule.termList(");
-        dartLines.push("          id: 'customSensitiveTerms',");
-        dartLines.push("          terms: [" + quoted.join(", ") + "],");
-        dartLines.push("          action: GuardAction.block,");
+        dartLines.push("        GuardPack.define(");
+        dartLines.push("          id: 'com.example.custom', version: 1,");
+        dartLines.push("          rules: [GuardPackRule.termList(");
+        dartLines.push("            id: 'customSensitiveTerms',");
+        dartLines.push("            terms: [" + quoted.join(", ") + "],");
+        dartLines.push("            onMatch: GuardAction.block,");
+        dartLines.push("          )],");
         dartLines.push("        ),");
-        dartLines.push("      ],");
       }
+      dartLines.push("      ],");
+      dartLines.push("      id: 'app-default',");
       dartLines.push("    ),");
       dartLines.push("  },");
       dartLines.push(");");
@@ -928,16 +930,20 @@
         packs: profilePacks
       };
       if (customTerms.length) {
-        doc.rules = [
-          {
+        doc.packs.push("com.example.custom@v1");
+        doc.definitions = [{
+          id: "com.example.custom@v1",
+          rules: [{
             id: "customSensitiveTerms",
             detector: "termList@v1",
-            action: "block",
+            required: true,
+            onUnavailable: "needsReview",
+            onMatch: "block",
             terms: customTerms,
             matchMode: "wholeWord",
             foldObfuscation: true
-          }
-        ];
+          }]
+        }];
       }
       if (jsonOut) jsonOut.innerHTML = highlightCode(JSON.stringify(doc, null, 2), "json");
     }
@@ -1030,6 +1036,9 @@
         Rust: "Rust (`ondevice-guard-core` v" + sdkVersion + ", pinned Rust toolchain)"
       }[platform];
 
+      if (customizer.getAttribute("data-source-notice")) {
+        platformInstall = platform + " using a source checkout and matching local binaries. Verify selected APIs against that checkout";
+      }
       var lines = [
         "Integrate OnDeviceGuard (" + platformInstall + ") into this repository.",
         "",

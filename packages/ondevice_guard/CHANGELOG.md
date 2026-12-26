@@ -1,3 +1,10 @@
+## Unreleased
+
+- Add streaming holdback, inline redaction, upstream cancellation and local LLM callbacks.
+- Add opt-in moderation packs, custom term lists, highlighting and diagnostics export.
+- Support experimental quantized CPU classification with a caller-supplied calibrated model.
+- Reject document-level semantic policies on incremental streams. Use a snapshot for a full document decision.
+
 ## 0.1.0-beta.3
 
 - docs: add ADR-001 streaming holdback and ADR-002 local LLM escalation specs (f682463)

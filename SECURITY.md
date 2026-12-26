@@ -21,3 +21,13 @@ as private. Restrict definitions to reviewed application data. The SDK loads no 
 extensions or downloaded rules. Do not fetch policies from untrusted input. Pin revisions
 and review each update, especially exclusions and allowlists. Every app path must enforce
 its own save or send boundary. Widget feedback alone cannot intercept unguarded operations.
+
+
+## Optional semantic adapters
+
+Only load reviewed local classifier parameters and calibration data. An incorrect
+model can misclassify input even when its shape is valid. Nonce delimiters and
+constrained decoding cannot prevent every prompt injection. The host controls
+adapter privacy, network access and logs. Never put benchmark models, labeled
+input, calibration sets or signing keys in distribution artifacts. The local
+benchmark subprocess is separate from the SDK and is intended for approved data.

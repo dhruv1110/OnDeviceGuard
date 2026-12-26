@@ -122,6 +122,7 @@ pub struct ExecutionPlan {
     pub(crate) version: String,
     pub(crate) rules: Vec<CompiledRule>,
     pub(crate) semantic_escalation: Option<SemanticEscalationRule>,
+    pub(crate) classifier: Option<crate::cascade::Classifier>,
     pub(crate) needs_view: bool,
     pub(crate) needs_lexicon_folded: bool,
     pub(crate) needs_lexicon_plain: bool,
@@ -628,8 +629,16 @@ impl ExecutionPlan {
                 pattern_index,
             });
         }
+        let mut classifier = None;
         if let Some(sem) = &semantic_escalation {
             sem.validate_detailed(&ids)?;
+            if let crate::EscalationTrigger::CompactCascade { model } = &sem.trigger {
+                classifier = Some(
+                    model
+                        .compile(&sem.categories)
+                        .ok_or_else(|| Error::InvalidPolicy.with_reason("invalidCompactModel"))?,
+                );
+            }
         }
         let prefilter = if prefilter.len() > 1 {
             // The set only eliminates impossible matches. If it exceeds its budget,
@@ -646,6 +655,7 @@ impl ExecutionPlan {
             id,
             version,
             rules: compiled,
+            classifier,
             semantic_escalation,
             packs,
             needs_view,

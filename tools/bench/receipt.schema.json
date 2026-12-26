@@ -1,0 +1,144 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "type": "integer"
+    },
+    "scope": {
+      "const": "hostBenchmark"
+    },
+    "checkedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "childMaxRssBytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "binaries": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "classifier": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "gguf": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "adapter": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "runner"
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "escalations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "incomplete": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "p50Us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "p95Us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "schemaVersion": {
+          "const": 1,
+          "type": "integer"
+        },
+        "arch": {
+          "enum": [
+            "aarch64",
+            "x86_64"
+          ]
+        },
+        "platform": {
+          "enum": [
+            "macos",
+            "linux"
+          ]
+        },
+        "tier1": {
+          "type": "boolean"
+        },
+        "preRedact": {
+          "type": "boolean"
+        },
+        "requestedLlm": {
+          "enum": [
+            "disabled",
+            "cpu",
+            "gpu"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "arch",
+        "count",
+        "escalations",
+        "fn",
+        "fp",
+        "incomplete",
+        "p50Us",
+        "p95Us",
+        "platform",
+        "preRedact",
+        "requestedLlm",
+        "schemaVersion",
+        "tier1",
+        "tn",
+        "tp"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "binaries",
+    "checkedAt",
+    "childMaxRssBytes",
+    "metrics",
+    "schemaVersion",
+    "scope"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

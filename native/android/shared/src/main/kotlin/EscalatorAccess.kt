@@ -37,8 +37,9 @@ data class SemanticEscalationRuleSpec(
     val maxInputBytes: Int = 8_192,
     val timeoutMs: Int = 3_000,
     val privacyProfile: AdapterProfile = AdapterProfile.STRICT_LOCAL,
+    val compactModelJson: String? = null,
 ) {
-    internal fun toJsonMap(): Map<String, Any?> = linkedMapOf(
+    internal fun toJsonMap(): Map<String, Any?> = linkedMapOf<String, Any?>(
         "id" to id,
         "categories" to categories.map { it.wireId },
         "required" to required,
@@ -50,7 +51,11 @@ data class SemanticEscalationRuleSpec(
         "maxInputBytes" to maxInputBytes,
         "timeoutMs" to timeoutMs,
         "privacyProfile" to adapterProfileWire(privacyProfile),
-    )
+    ).apply {
+        compactModelJson?.let { put("trigger", mapOf("type" to "compactCascade", "model" to it)) }
+    }
+
+    override fun toString(): String = "SemanticEscalationRuleSpec"
 }
 
 /**

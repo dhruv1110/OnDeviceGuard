@@ -54,6 +54,7 @@
 //! # Ok(())
 //! # }
 //! ```
+mod cascade;
 mod detectors;
 mod developer_notice;
 mod engine;
@@ -62,6 +63,7 @@ mod normalize;
 pub mod packs;
 mod stream;
 mod types;
+pub use cascade::CompactModel;
 pub use detectors::{luhn, valid_iban, valid_ssn};
 pub use developer_notice::take_developer_notice;
 pub use engine::{

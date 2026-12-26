@@ -60,3 +60,8 @@ Simulator builds work out of the box without creating this file.
 - [Load & test the Flutter app](flutter/README.md)
 - [Load & test the native iOS app](ios/README.md)
 - [Load & test the native Android app](android/README.md)
+
+
+The sixth check in the escalation lab uses a synthetic constant-output INT8 model.
+It must block locally even when the adapter would fail. This tests the SDK wiring
+and terminal decision only. It cannot measure classifier accuracy.
