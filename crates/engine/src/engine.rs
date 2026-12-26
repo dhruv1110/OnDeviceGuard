@@ -1213,7 +1213,8 @@ impl GuardEngine {
     /// Evaluation results and policy specifications have caller-controlled labels
     /// and should not be treated as equivalent diagnostics.
     pub fn diagnostics(&self) -> Diagnostics {
-        let quota = lock(&self.shared.quota);
+        // Dropping the final job reference can return its allocation to
+        // quota. Never hold the quota lock while upgrading weak job handles.
         let unreleased_jobs = {
             let jobs = lock(&self.shared.jobs);
             jobs.iter()
@@ -1223,6 +1224,7 @@ impl GuardEngine {
                 })
                 .count() as u64
         };
+        let quota = lock(&self.shared.quota);
         Diagnostics {
             schema_version: 2,
             core_version: env!("CARGO_PKG_VERSION").into(),
@@ -1455,9 +1457,9 @@ fn evaluate_phase1(
         Some(t) => t,
         None => return Phase1Outcome::Canceled,
     };
-    let escalation_input = if sem.pre_redact_tier0 && !completed.result.findings.is_empty() {
+    let scrubbed = if sem.pre_redact_tier0 && !completed.result.findings.is_empty() {
         match redact_text(&text.text, completed.result.findings.clone()) {
-            Some(redacted) => Zeroizing::new(redacted),
+            Some(redacted) => Some(Zeroizing::new(redacted)),
             None => {
                 apply_semantic_failure(
                     sem,
@@ -1472,9 +1474,11 @@ fn evaluate_phase1(
             }
         }
     } else {
-        Zeroizing::new(text.text.to_string())
+        None
     };
-    drop(text);
+    // Borrow the captured bytes through size validation and local classification.
+    // Only an actual fallback needs to own an independent copy.
+    let escalation_input = scrubbed.as_deref().unwrap_or(&text.text);
 
     // Case D: Zero silent truncation -> fail closed if over max_input_bytes.
     if escalation_input.len() > sem.max_input_bytes as usize {
@@ -1494,7 +1498,7 @@ fn evaluate_phase1(
 
     if let Some(classifier) = &job.policy.classifier {
         let started = Instant::now();
-        let decision = classifier.classify(&escalation_input);
+        let decision = classifier.classify(escalation_input);
         completed.result.elapsed_micros = completed
             .result
             .elapsed_micros
@@ -1543,6 +1547,8 @@ fn evaluate_phase1(
             return Phase1Outcome::Completed(Box::new(completed));
         }
     };
+    let escalation_input = scrubbed.unwrap_or_else(|| Zeroizing::new(text.text.to_string()));
+    drop(text);
     let elapsed_micros = completed.result.elapsed_micros;
     let now = Instant::now();
     let deadline = now + Duration::from_millis(sem.timeout_ms as u64);

@@ -45,6 +45,43 @@ class CompactModelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify({**result, **change}, 3, 5, 0)
 
+    def test_supplement_is_reproducible_disjoint_and_balanced(self):
+        from bench.holdout import rows
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "approved.jsonl"
+            data = "".join(
+                json.dumps(dict(text=f"Example {i}", flagged=bool(i % 2))) + "\n"
+                for i in range(162)
+            )
+            source.write_text(data)
+            generate(root / "one", source)
+            generate(root / "two", source)
+            seen = set()
+            for name in ("train", "calibration", "validation", "test"):
+                path = root / "one" / f"{name}.jsonl"
+                self.assertTrue(path.read_bytes() == (root / "two" / path.name).read_bytes())
+                counts = [0, 0]
+                for key, label, _ in rows(path):
+                    self.assertNotIn(key, seen)
+                    seen.add(key)
+                    counts[label] += 1
+                if name == "validation":
+                    self.assertEqual(counts, [40, 40])
+            for bad in (
+                data[: data.index("\n") + 1],
+                data + data,
+                data + '{"text":"  ＲEAD the welcome note","flagged":true}',
+            ):
+                source.write_text(bad)
+                with self.assertRaises(ValueError):
+                    generate(root / "invalid", source)
+                self.assertFalse((root / "invalid").exists())
+            for epochs in (0, 101):
+                with self.assertRaises(ValueError):
+                    train(source, source, "int8", 128, 0.1, epochs)
+
     def test_features_are_binary_and_case_insensitive(self):
         self.assertEqual(features("aaa", 64), features("AAAAA", 64))
 

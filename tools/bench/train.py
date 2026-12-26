@@ -5,7 +5,13 @@ import json
 import math
 import random
 import struct
+from array import array
 from pathlib import Path
+
+if __package__:
+    from .holdout import rows as checked_rows
+else:
+    from holdout import rows as checked_rows
 
 
 def features(text, width):
@@ -28,26 +34,22 @@ def probability(weights, bias, indices):
 
 def rows(path, seen, width):
     result = []
-    with path.open("rb") as file:
-        for line in file:
-            if len(line) > 65536 or len(result) >= 100000:
-                raise ValueError
-            case = json.loads(line)
-            if set(case) != {"text", "flagged"} or type(case["flagged"]) is not bool:
-                raise ValueError
-            text = case["text"]
-            if not isinstance(text, str) or not 3 <= len(text.encode()) <= 8192 or text in seen:
-                raise ValueError
-            seen.add(text)
-            result.append((features(text, width), case["flagged"]))
+    for key, label, line in checked_rows(path):
+        text = json.loads(line)["text"]
+        if len(text.encode()) < 3 or key in seen:
+            raise ValueError
+        seen.add(key)
+        # All supported feature indices fit in 12 bits.
+        result.append((array("H", features(text, width)), label))
     if {label for _, label in result} != {True, False}:
         raise ValueError
     return result
 
 
-def train(train_file, calibration_file, precision, width, alpha):
+def train(train_file, calibration_file, precision, width, alpha, epochs=12):
     if (
         precision not in ("int8", "fp16")
+        or not 1 <= epochs <= 100
         or not 0 < alpha < 1
         or not 64 <= width <= 4096
         or width & (width - 1)
@@ -59,7 +61,7 @@ def train(train_file, calibration_file, precision, width, alpha):
     weights = [0.0] * width
     bias = 0.0
     rng = random.Random(42)
-    for epoch in range(12):
+    for epoch in range(epochs):
         rng.shuffle(training)
         for active, label in training:
             delta = (label - probability(weights, bias, active)) * 0.2 / math.sqrt(epoch + 1)
@@ -101,9 +103,12 @@ def main():
     parser.add_argument("--precision", choices=["int8", "fp16"], default="int8")
     parser.add_argument("--width", type=int, default=1024)
     parser.add_argument("--alpha", type=float, default=0.1)
+    parser.add_argument("--epochs", type=int, default=12)
     args = parser.parse_args()
     try:
-        data = train(args.training, args.calibration, args.precision, args.width, args.alpha)
+        data = train(
+            args.training, args.calibration, args.precision, args.width, args.alpha, args.epochs
+        )
         with args.output.open("x") as file:
             file.write(data)
     except (OSError, ValueError, TypeError, OverflowError, RecursionError):

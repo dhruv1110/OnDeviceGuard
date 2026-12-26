@@ -73,3 +73,22 @@ Simulator builds work out of the box without creating this file.
 The sixth check in the escalation lab uses a synthetic constant-output INT8 model.
 It must block locally even when the adapter would fail. This tests the SDK wiring
 and terminal decision only. It cannot measure classifier accuracy.
+
+
+## Device stress checklist for Flutter, iOS and Android
+
+Use a matching source build on each device. Record the OS, build, memory class,
+timings and counts only. Never paste actual customer data into a lab.
+
+1. Run the limits and cancellation suite. Check that exhausted capacity holds
+   the operation and a new clean check succeeds after release.
+2. In the form lab, edit a clean draft while a preview is pending. Replace it
+   with a synthetic card sample and submit. Verify the stale check cannot save.
+3. In the streaming lab, split a synthetic match across chunks. Background
+   and resume the app during delivery. Check for early disclosure, duplicate
+   completion or a late callback after leaving the screen.
+4. Repeat with OS memory pressure. Check retained inputs, jobs and snapshots
+   after the worker drains. Close and reopen the screen before a clean control.
+
+The [automated runs](../docs/BENCHMARKS.md#stress-and-resource-checks) provide
+a baseline. Simulated signals cannot establish OS suspension or recovery.

@@ -23,6 +23,13 @@ def unique_object(pairs):
     return obj
 
 
+def fingerprint(text):
+    normalized = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+    if not normalized:
+        raise ValueError
+    return hashlib.sha256(normalized.encode()).digest()
+
+
 def rows(path):
     total = 0
     count = 0
@@ -38,10 +45,7 @@ def rows(path):
             text, label = case["text"], case["flagged"]
             if type(text) is not str or type(label) is not bool or len(text.encode()) > 8192:
                 raise ValueError
-            normalized = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
-            if not normalized:
-                raise ValueError
-            yield hashlib.sha256(normalized.encode()).digest(), label, line
+            yield fingerprint(text), label, line
     if not count:
         raise ValueError
 

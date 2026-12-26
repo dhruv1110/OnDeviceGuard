@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -301,5 +302,156 @@ void main() {
     expect(bundle['profile'], 'strictLocal');
 
     await guard.close();
+  });
+
+  testWidgets('Concurrent edits, saves, streams and shutdown drain', (
+    tester,
+  ) async {
+    const marker = 'lab@example.invalid';
+    final field = TextEditingController(text: marker);
+    final plan = GuardPlan.compose([GuardPacks.contact.all.v1]);
+    late GuardFormController form;
+    late Future<GuardService> opening;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GuardScope(
+          config: GuardConfig(defaultPolicy: plan),
+          child: GuardForm(
+            fields: {'body': GuardField(field)},
+            expectedFields: const {'body'},
+            builder: (context, controller) {
+              form = controller;
+              opening = GuardScope.of(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+    final service = await opening;
+    final engine = await OnDeviceGuard.create();
+    var session = await engine.createTextSession(plan);
+    var callbacks = 0;
+    Future<void> stream() async {
+      final events = await service
+          .guardStream(
+            Stream.fromIterable(['lab@exa', 'mple.invalid']),
+            batchInterval: Duration.zero,
+          )
+          .toList();
+      final output = events
+          .whereType<GuardStreamChunk>()
+          .map((e) => e.text)
+          .join();
+      expect(output == '[REDACTED_EMAIL_ADDRESS]', isTrue);
+      expect(events.last, isA<GuardStreamCompleted>());
+    }
+
+    // Cancellation may complete before the worker dequeues the canceled job.
+    // Only retry a refused admission, never a result, submission or callback.
+    Future<GuardCheck> admit(String text) async {
+      for (var attempt = 0; ; attempt++) {
+        try {
+          return await session.start(text);
+        } on GuardException catch (error) {
+          if (error.code != GuardErrorCode.busy || attempt >= 20) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+    }
+
+    Future<void> cancel() async {
+      final check = await admit(marker);
+      final ack = await check.cancel();
+      final report = await check.result;
+      expect(report.canSubmit, isFalse);
+      if (ack == GuardCancelAck.requested) {
+        expect(report.status, GuardStatus.canceled);
+      }
+    }
+
+    Future<void> exercise() async {
+      for (var round = 0; round < 24; round++) {
+        field.text = 'draft $round';
+        final preview = form.check('body');
+        field.text = marker;
+        final save = form.submit(
+          onReady: (_) {
+            callbacks++;
+          },
+        );
+        await Future.wait<void>([
+          preview.then((accepted) => expect(accepted, isFalse)),
+          save.then((accepted) => expect(accepted, isFalse)),
+          service.redact(marker).then((result) {
+            expect(result.redactedText == '[REDACTED_EMAIL_ADDRESS]', isTrue);
+          }),
+          stream(),
+          cancel(),
+        ]);
+        if (round % 6 == 0) {
+          // Simulate host lifecycle signals without requiring OS automation.
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await session.close();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          session = await engine.createTextSession(plan);
+        }
+      }
+      expect(callbacks, 0);
+      field.text = 'ready';
+      expect(
+        await form.submit(
+          onReady: (_) {
+            callbacks++;
+          },
+        ),
+        isTrue,
+      );
+      expect(callbacks, 1);
+      // A successful FIFO check puts outstanding cancellations behind us.
+      final drained = await admit('ready');
+      expect((await drained.result).canSubmit, isTrue);
+      for (final read in [
+        service.exportDiagnosticsBundle,
+        engine.exportDiagnosticsBundle,
+      ]) {
+        final counters = (await read())['diagnostics'] as Map;
+        for (final key in [
+          'retainedSnapshots',
+          'retainedInputBytes',
+          'queuedJobs',
+          'unreleasedJobs',
+        ]) {
+          expect(counters[key], 0, reason: key);
+        }
+      }
+      final saving = service.submit(
+        text: 'pending',
+        onReady: (_) {
+          callbacks++;
+        },
+      );
+      final held = expectLater(saving, throwsA(isA<GuardException>()));
+      await Future.wait([service.close(), service.close(), held]);
+      expect(callbacks, 1);
+    }
+
+    try {
+      await exercise().timeout(const Duration(seconds: 90));
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const SizedBox.shrink());
+      field.dispose();
+      await session.close();
+      await engine.close();
+      await service.close();
+    }
   });
 }

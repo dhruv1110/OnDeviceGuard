@@ -67,7 +67,10 @@ hashed, ASCII-lowercased UTF-8 byte trigrams. The fixed permutation seed is 42.
 Weights are quantized **before** calibration. The Rust CPU reference evaluates
 only the active quantized weights in increasing feature order with double-precision
 accumulation. At width 1,024 each weight array uses 1 KiB for INT8 or 2 KiB for
-FP16, plus a 128-byte bitset per check. These figures exclude policy JSON,
+FP16. Every check now reserves a fixed 512-byte stack bitset for widths up to
+4,096 and erases it on return. Plan compilation drops the serialized model
+after parsing. Classification borrows the original snapshot if no redaction
+is required. These figures exclude policy JSON,
 allocation overhead and model metadata. It does not bundle a
 transformer, run a hardware-specific INT8 kernel or support foreign calibration
 tables. Unrecognized delegates are rejected.
@@ -83,7 +86,7 @@ For a score p the nonconformity scores for safe and flagged labels are p and
 1 − p respectively. The engine uses the ceil((n + 1)(1 − alpha)) order statistic
 within each label and includes ties. Missing rank n + 1 includes that label
 unconditionally. The model requires 1–4,096 scores per label. The trainer
-also checks minimum split size, exact text overlap and both labels. Use
+also checks minimum split size, normalized text overlap and both labels. Use
 representative data prepared identically to the model input, including the
 same pre-redaction settings. Keep evaluation independent of training and
 calibration. Split conformal coverage assumes exchangeable samples. It does
@@ -171,3 +174,86 @@ from classified examples. The command fails on invalid or overlapping data,
 insufficient examples, an exceeded budget or no correct completed decision
 in either class. A passing result describes only the supplied cases and
 configuration. It grants no publication authority.
+
+## Stress and resource checks
+
+Run from the repository root with the pinned Rust toolchain.
+
+```sh
+GUARD_STRESS_ROUNDS=100000 tools/cargo.sh test --locked --release -p ondevice-guard-core --test stress -- --nocapture
+tools/cargo.sh build --locked --release -p ondevice-guard-core --example plan_memory
+/usr/bin/time -l target/release/examples/plan_memory .local/bench/int8.json 512
+```
+
+The stress test defaults to 100 rounds. Each round races submissions, redaction,
+split streams and cancellation while sampling diagnostics. It also fills the
+snapshot and stream limits, verifies recovery and closes the engine concurrently.
+Only refused admissions can retry. Check the printed redaction p95 and the zero
+counts after a final FIFO check and again after shutdown. Run the address and
+thread sanitizer lanes separately.
+
+For memory, use a fresh process for each run. On macOS compare the median
+maximum resident set size in bytes across five runs of the same optimized
+binary and model, then change one variable. The plan count must be 1–512.
+The intentionally large count makes retained copies visible. This measures
+the entire process, including fixed costs. A typical app should reuse a plan.
+Measure device memory and any external adapter separately.
+
+The Flutter example integration test exercises concurrent edits, guarded
+submissions, streams, cancellation, session recreation and closing during a save.
+It sends simulated lifecycle signals. Repeat real backgrounding and memory
+pressure on hardware using the [manual labs](../test_apps/README.md).
+
+## Check detector spans by workflow
+
+Before running, freeze the data source, revision, rights, workflow, locale,
+pack and minimum examples per class. Check that the published label matches the
+detector contract. Review a sample independently. Keep a dated manifest and
+data under ignored local storage. Keep one file per detector and language.
+Use UTF-8 JSONL with one object per document and sorted, nonoverlapping
+half-open byte ranges in the **original** text. Use an empty list for controls.
+
+```jsonl
+{"text":"😀 a@b.invalid","spans":[[5,16]]}
+{"text":"contact support","spans":[]}
+```
+
+```sh
+tools/cargo.sh test --locked -p ondevice-guard-core --example detector_quality
+tools/cargo.sh build --locked --release -p ondevice-guard-core --example detector_quality
+target/release/examples/detector_quality contact.email@v1 emailAddress@v1 10 < .local/contact-en.jsonl
+```
+
+The two rows illustrate the schema. The command requires ten distinct
+documents per class. Choose a pack that isolates the detector. The harness
+rejects exact duplicate texts, malformed offsets, invalid records and
+undersized sets. Limits are 8,192 UTF-8 bytes of text, 64 spans per document,
+64 KiB per line, 100,000 documents and 32 MiB total. It prints only aggregate
+counts and latency. Any missed positive, unexpected hold or finding on a
+control, incomplete result, incorrect detector, extra match or inexact UTF-8
+or UTF-16 span fails the check. Counts are per document. A partially detected
+positive counts as a span or coverage error. A failed run needs label and
+scope review before changing a detector.
+
+## Evaluate a supplemental training set
+
+Use only approved training records in the same JSONL format as the synthetic
+classifier. The following command needs a new output directory. Keep the
+external test split separate throughout training and model selection.
+
+```sh
+d=.local/expanded
+python3 tools/bench/synthetic.py --supplement .local/approved-train.jsonl --output "$d"
+for fmt in int8 fp16; do
+  python3 tools/bench/train.py "$d/train.jsonl" "$d/calibration.jsonl" "$d/$fmt.json" --width 2048 --epochs 6 --precision "$fmt"
+done
+```
+
+The supplemental path shuffles each class with seed 42, reserves 40 records
+per class for validation and 40 for calibration, and trains on the remainder
+with additional synthetic examples. At least 81 records per class are needed.
+Use validation for development. Include training, calibration, validation and
+all development probes as exclusions in the [holdout check](#screen-a-separate-evaluation-set).
+The synthetic-only recipe and regression thresholds stay unchanged.
+No trained weights ship in the SDK. Review [current evidence](PRODUCTION_READINESS.md)
+before choosing whether to enable the classifier.

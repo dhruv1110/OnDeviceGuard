@@ -23,11 +23,16 @@ impl CompactModel {
         Self(document)
     }
 
-    pub(crate) fn compile(&self, categories: &[SemanticCategory]) -> Option<Classifier> {
-        if self.0.len() > 262_144 {
+    pub(crate) fn compile_and_clear(
+        &mut self,
+        categories: &[SemanticCategory],
+    ) -> Option<Classifier> {
+        let document = Zeroizing::new(std::mem::take(&mut self.0));
+        if document.len() > 262_144 {
             return None;
         }
-        let m: Model = serde_json::from_str(&self.0).ok()?;
+        let m: Model = serde_json::from_str(&document).ok()?;
+        drop(document);
         if m.version != 1
             || m.delegate != "rustCpu"
             || !(0.0 < m.alpha && m.alpha < 1.0)
@@ -156,7 +161,10 @@ impl Classifier {
         if text.len() < 3 {
             return None;
         }
-        let mut active = Zeroizing::new(vec![0u64; self.width / 64]);
+        // Model validation caps width at 4096. Avoid a heap allocation on
+        // every evaluation and erase all scratch words on every return path.
+        let mut scratch = Zeroizing::new([0u64; 4096 / 64]);
+        let active = &mut scratch[..self.width / 64];
         for chunk in text.as_bytes().windows(3) {
             let hash = chunk.iter().fold(2166136261u32, |h, b| {
                 (h ^ u32::from(b.to_ascii_lowercase())).wrapping_mul(16777619)
@@ -166,7 +174,7 @@ impl Classifier {
         }
         let mut flagged = Vec::new();
         for h in &self.heads {
-            let logit = h.weights.logit(h.bias, &active)?;
+            let logit = h.weights.logit(h.bias, active)?;
             let p = 1.0 / (1.0 + (-logit.clamp(-40.0, 40.0)).exp());
             // Expand ties conservatively to cover serialization/libm roundoff.
             match (p <= h.safe + 1e-10, 1.0 - p <= h.unsafe_cut + 1e-10) {
@@ -182,6 +190,23 @@ impl Classifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compilation_releases_serialized_model_even_on_failure() {
+        let document = serde_json::json!({
+            "version": 1, "delegate": "rustCpu", "alpha": 0.5, "width": 64,
+            "heads": [{"category": "promptInjection", "bias": 0.0,
+                       "weights": {"format": "int8", "scale": 0.1, "values": vec![0; 64]},
+                       "safe": [0.1, 0.2], "flagged": [0.1, 0.2]}]
+        });
+        for (raw, valid) in [(document.to_string(), true), ("{".into(), false)] {
+            let mut model = CompactModel::new(raw);
+            assert_eq!(format!("{model:?}"), "CompactModel");
+            let compiled = model.compile_and_clear(&[SemanticCategory::PromptInjection]);
+            assert_eq!(compiled.is_some(), valid);
+            assert_eq!(model.0.capacity(), 0);
+        }
+    }
     #[test]
     fn packed_weights_match_dense_reference_across_bit_boundaries() {
         for width in [64, 128, 1024, 4096] {
