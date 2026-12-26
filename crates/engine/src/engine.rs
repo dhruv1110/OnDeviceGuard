@@ -868,6 +868,9 @@ impl GuardEngine {
                                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
                                     Some(v.saturating_sub(1))
                                 });
+                        // This counter tracks dequeues. A completion or escalation
+                        // waiter can synchronously read diagnostics when woken.
+                        owner.completed.fetch_add(1, Ordering::Relaxed);
                         if !job.canceled.load(Ordering::Acquire)
                             && !job.released.load(Ordering::Acquire)
                         {
@@ -916,7 +919,6 @@ impl GuardEngine {
                         } else if job.canceled.load(Ordering::Acquire) {
                             owner.canceled.fetch_add(1, Ordering::Relaxed);
                         }
-                        owner.completed.fetch_add(1, Ordering::Relaxed);
                         lock(&job.text).take();
                     } else {
                         job.cancel();
@@ -1141,18 +1143,20 @@ impl GuardEngine {
             completion: Mutex::new(Completion::default()),
         });
         let sender = lock(&self.shared.sender);
-        sender
-            .as_ref()
-            .ok_or(Error::Closed)?
-            .try_send(data.clone())
-            .map_err(|e| match e {
+        let sender = sender.as_ref().ok_or(Error::Closed)?;
+        // Reserve the count before publishing the job. The worker may receive
+        // and finish it before try_send returns. Admission excludes close here.
+        self.shared.queued.fetch_add(1, Ordering::Relaxed);
+        if let Err(error) = sender.try_send(data.clone()) {
+            self.shared.queued.fetch_sub(1, Ordering::Relaxed);
+            return Err(match error {
                 mpsc::TrySendError::Full(_) => {
                     self.shared.rejected_busy.fetch_add(1, Ordering::Relaxed);
                     Error::Busy
                 }
                 mpsc::TrySendError::Disconnected(_) => Error::Closed,
-            })?;
-        self.shared.queued.fetch_add(1, Ordering::Relaxed);
+            });
+        }
         let mut jobs = lock(&self.shared.jobs);
         jobs.retain(|j| j.strong_count() > 0);
         jobs.push(Arc::downgrade(&data));

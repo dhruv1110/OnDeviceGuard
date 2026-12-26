@@ -305,5 +305,12 @@ fn diagnostics_bundle_is_strictly_content_free() {
     assert_eq!(parsed["capabilities"]["streaming"], true);
     assert_eq!(parsed["capabilities"]["models"], true);
     assert_eq!(parsed["diagnostics"]["completedEvaluations"], 1);
+    // No sleeps or close barrier. A returned result must include its dequeue.
+    for count in 2..=32 {
+        wait(session.evaluate("synthetic")).unwrap();
+        let diagnostics = engine.diagnostics();
+        assert_eq!(diagnostics.completed_evaluations, count);
+        assert_eq!(diagnostics.queued_jobs, 0);
+    }
     wait(engine.close());
 }
