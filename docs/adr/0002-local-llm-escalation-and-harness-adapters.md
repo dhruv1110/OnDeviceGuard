@@ -100,7 +100,7 @@ Conformal Risk Control (CD-CRC)** and real-silicon **`GuardBench-Mobile`** evalu
   semantic escalation rule per `ExecutionPlan` in `0.2.0` to eliminate conflicting
   `pre_redact_tier0` / `privacy_profile` / `timeout_ms` combinations):
   - `id`: caller rule ID (1..=128 bytes)
-  - `categories`: nonempty closed set from `{promptInjection, harassment, hateSpeech, selfHarm, sexualExplicit, clinicalContext}`
+  - `categories`: nonempty closed set from `{promptInjection, harassment, hateSpeech, selfHarm, sexualExplicit, clinicalContext, profanity}`
   - `required: bool`
   - `onMatch`: `warn` | `needsReview` | `block` (update `crates/engine/src/packs/compiler.rs`
     to permit `Action::NeedsReview` for semantic rules while keeping deterministic rules

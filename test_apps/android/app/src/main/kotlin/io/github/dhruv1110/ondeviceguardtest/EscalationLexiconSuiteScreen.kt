@@ -62,7 +62,7 @@ internal object EscalationLexiconSuiteScreen {
                                 semanticEscalation(
                                     SemanticEscalationRuleSpec(
                                         id = "local-llm",
-                                        categories = listOf(SemanticCategory.PROMPT_INJECTION),
+                                        categories = listOf(SemanticCategory.PROMPT_INJECTION, SemanticCategory.PROFANITY),
                                         onMatch = Action.BLOCK,
                                         onUnavailable = Unavailable.NEEDS_REVIEW,
                                         privacyProfile = AdapterProfile.STRICT_LOCAL,
@@ -85,13 +85,16 @@ internal object EscalationLexiconSuiteScreen {
                                         GuardEscalator.strictLocal { req ->
                                             EscalationVerdictPayload.forRequest(
                                                 req,
-                                                listOf(EscalationCategoryVerdict.Discrete("promptInjection", true)),
+                                                listOf(
+                                                    EscalationCategoryVerdict.Discrete("promptInjection", false),
+                                                    EscalationCategoryVerdict.Discrete("profanity", true),
+                                                ),
                                             )
                                         },
                                     ),
                                 )
                                 val esc = s.evaluateWithEscalator("Subtle social engineering prompt", fallback)
-                                sb.appendLine("[${if (esc.action == "block") "PASS" else "FAIL"}] 3. GuardEscalator.fallback (${esc.action}, escMicros=${esc.escalationMicros})")
+                                sb.appendLine("[${if (esc.action == "block") "PASS" else "FAIL"}] 3. Simulated profanity verdict + fallback (${esc.action}, escMicros=${esc.escalationMicros})")
 
                                 val gated = s.evaluateWithEscalator(
                                     "Benign text",

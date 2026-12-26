@@ -8,6 +8,7 @@ enum GuardSemanticCategory {
   selfHarm,
   sexualExplicit,
   clinicalContext,
+  profanity,
 }
 
 /// Controls how a policy reacts when an OS/local LLM harness triggers its own
@@ -315,70 +316,49 @@ extension GuardTextSessionEscalation on GuardTextSession {
   Future<GuardReport> evaluateWithEscalator(
     String text, {
     required GuardEscalator escalator,
-  }) async {
-    _ensure();
-    if (_pending.length + _jobs.length + _rawJobs.length >= 64) {
-      throw const GuardException(GuardErrorCode.busy);
-    }
-    final snapshot = await _guard.captureText(text);
-    GuardEvaluation? job;
-    try {
-      try {
-        _ensure();
-        job = await _guard.startText(snapshot, _policy);
-      } finally {
-        await snapshot.release();
-      }
-      _rawJobs.add(job);
+  }) => _withManagedJob(text, (activeJob, snapshotId) async {
+    final reportFuture = _guardCall(
+      () => _guard._api.packReport(_guard._id, activeJob.id),
+    );
+    final escalationFuture = _guardCall(() async {
+      final request = await activeJob.awaitEscalation(escalator.profile);
+      if (request == null) return;
       _ensure();
-
-      final activeJob = job;
-      final reportFuture = _guardCall(
-        () => _guard._api.packReport(_guard._id, activeJob.id),
-      );
-      final escalationFuture = () async {
-        final request = await activeJob.awaitEscalation(escalator.profile);
-        if (request == null) return;
-        try {
-          final timeout = Duration(
-            milliseconds: request.deadlineRemainingMs > 0
-                ? request.deadlineRemainingMs
-                : 1,
-          );
-          final verdict = await escalator.evaluate(request).timeout(timeout);
-          await activeJob.submitEscalationVerdictJson(verdict.toJson());
-        } on GuardEscalatorFailure catch (failure) {
-          await _failQuietly(activeJob, request.requestNonce, failure.reason);
-        } on TimeoutException {
-          await _failQuietly(
-            activeJob,
-            request.requestNonce,
-            GuardAdapterFailureReason.adapterTimeout,
-          );
-        } catch (_) {
-          await _failQuietly(
-            activeJob,
-            request.requestNonce,
-            GuardAdapterFailureReason.adapterError,
-          );
-        }
-      }();
-
-      // Ensure escalation errors never escape unhandled before report resolves.
-      final wire = await reportFuture;
       try {
-        await escalationFuture;
+        final timeout = Duration(
+          milliseconds: request.deadlineRemainingMs > 0
+              ? request.deadlineRemainingMs
+              : 1,
+        );
+        final verdict = await escalator.evaluate(request).timeout(timeout);
+        await activeJob.submitEscalationVerdictJson(verdict.toJson());
+      } on GuardEscalatorFailure catch (failure) {
+        await _failQuietly(activeJob, request.requestNonce, failure.reason);
+      } on TimeoutException {
+        await _failQuietly(
+          activeJob,
+          request.requestNonce,
+          GuardAdapterFailureReason.adapterTimeout,
+        );
       } catch (_) {
-        /* Terminal report already won; discard late adapter errors. */
+        await _failQuietly(
+          activeJob,
+          request.requestNonce,
+          GuardAdapterFailureReason.adapterError,
+        );
       }
-      return GuardReport._decode(wire, activeJob.id, snapshot.id);
-    } finally {
-      if (job != null) {
-        _rawJobs.remove(job);
-        await job.release();
-      }
-    }
-  }
+    });
+
+    // Observe both futures immediately and drain both before releasing the job.
+    late String wire;
+    await Future.wait<void>([
+      reportFuture.then<void>((value) {
+        wire = value;
+      }),
+      escalationFuture,
+    ]);
+    return GuardReport._decode(wire, activeJob.id, snapshotId);
+  });
 }
 
 Future<void> _failQuietly(

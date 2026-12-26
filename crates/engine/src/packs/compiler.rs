@@ -467,7 +467,7 @@ impl ExecutionPlan {
         id: String,
         version: String,
         rules: Vec<PackRule>,
-        semantic_escalation: Option<SemanticEscalationRule>,
+        mut semantic_escalation: Option<SemanticEscalationRule>,
         packs: Vec<String>,
         legacy: bool,
     ) -> Result<Self, DetailedError> {
@@ -630,12 +630,14 @@ impl ExecutionPlan {
             });
         }
         let mut classifier = None;
-        if let Some(sem) = &semantic_escalation {
+        if let Some(sem) = &mut semantic_escalation {
             sem.validate_detailed(&ids)?;
-            if let crate::EscalationTrigger::CompactCascade { model } = &sem.trigger {
+            // The compiled classifier owns the trigger's behavior. Retain only
+            // fallback settings, never a second serialized copy of its weights.
+            if let crate::EscalationTrigger::CompactCascade { model } = &mut sem.trigger {
                 classifier = Some(
                     model
-                        .compile(&sem.categories)
+                        .compile_and_clear(&sem.categories)
                         .ok_or_else(|| Error::InvalidPolicy.with_reason("invalidCompactModel"))?,
                 );
             }

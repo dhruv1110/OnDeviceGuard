@@ -87,7 +87,27 @@ fn verhoeff(digits: &[u8]) -> bool {
     }) == 0
 }
 
-fn phone(value: &str) -> bool {
+fn phone_v2(value: &str) -> bool {
+    // The regex bounds the extension and includes it in the finding. Only
+    // the base number participates in the calling-code and length checks.
+    let base = value.split(['x', 'X']).next().unwrap_or_default();
+    if let Some((prefix, rest)) = base.split_once("(0)") {
+        let code = prefix.strip_suffix(' ').unwrap_or(prefix);
+        if !matches!(code, "+31" | "+33" | "+44" | "+49")
+            || rest.contains("(0)")
+            || rest.starts_with(')')
+        {
+            return false;
+        }
+        let mut number = Zeroizing::new(String::with_capacity(base.len()));
+        number.push_str(code);
+        number.push_str(rest);
+        return phone(&number);
+    }
+    phone(base)
+}
+
+fn balanced_phone_groups(value: &str) -> bool {
     let mut open = false;
     for c in value.bytes() {
         match c {
@@ -97,13 +117,35 @@ fn phone(value: &str) -> bool {
             _ => {}
         }
     }
+    !open
+}
+
+fn labeled_phone(value: &str) -> bool {
+    let base = value.split(['x', 'X']).next().unwrap_or_default();
+    // No default country. Require a phone label in the regex, balanced
+    // formatting and a plausible digit count. Never accept a date as a number.
+    let mut digits = base.bytes().filter(u8::is_ascii_digit);
+    let Some(first) = digits.next() else {
+        return false;
+    };
+    if digits.all(|d| d == first) || !balanced_phone_groups(base) {
+        return false;
+    }
+    let mut parts = base.split(['-', '/', '.']).map(str::len);
+    !matches!(
+        (parts.next(), parts.next(), parts.next(), parts.next()),
+        (Some(4), Some(1..=2), Some(1..=2), None) | (Some(1..=2), Some(1..=2), Some(4), None)
+    )
+}
+
+fn phone(value: &str) -> bool {
     let digits = Zeroizing::new(
         value
             .chars()
             .filter(char::is_ascii_digit)
             .collect::<String>(),
     );
-    if open || !(7..=15).contains(&digits.len()) {
+    if !balanced_phone_groups(value) || !(7..=15).contains(&digits.len()) {
         return false;
     }
     // Deliberately bounded E.164 subset. No default region or trunk-prefix guessing.
@@ -205,12 +247,17 @@ pub(super) fn candidate(
     let after = &input[end..];
     let accepted = match kind {
         Algorithm::Assignment => return assignment(input, match_start, start, streaming),
-        Algorithm::Phone => {
-            phone(value)
+        Algorithm::Phone | Algorithm::PhoneV2 | Algorithm::PhoneNumber => {
+            let valid = match kind {
+                Algorithm::Phone => phone(value),
+                Algorithm::PhoneNumber if match_start < start => labeled_phone(value),
+                _ => phone_v2(value),
+            };
+            valid
                 && !before.ends_with(|c: char| c.is_alphanumeric() || c == '+')
                 && !after.starts_with(|c: char| c.is_alphanumeric() || c == ')')
         }
-        Algorithm::Email => {
+        Algorithm::Email | Algorithm::EmailV2 => {
             let (local, domain) = value.split_once('@').ok_or(ScanFailure::InvalidCandidate)?;
             value.len() <= 254
                 && local.len() <= 64

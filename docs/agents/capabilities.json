@@ -378,6 +378,33 @@
       "view": "lexicon",
       "evidence": "deterministicLexicon",
       "label": "PROFANITY"
+    },
+    {
+      "id": "emailAddress@v2",
+      "category": "piiContact",
+      "coverage": "ASCII mailbox with optional escaped underscores, dotted letter/digit domains and ASCII suffix",
+      "algorithm": "emailV2",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "EMAIL_ADDRESS"
+    },
+    {
+      "id": "internationalPhone@v2",
+      "category": "piiContact",
+      "coverage": "Explicit + and supported calling code, optional (0) after +31/+33/+44/+49 and x extension of 1–6 digits",
+      "algorithm": "phoneV2",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "INTERNATIONAL_PHONE"
+    },
+    {
+      "id": "phoneNumber@v1",
+      "category": "piiContact",
+      "coverage": "International phone v2 or an explicitly phone-labeled number with 7–15 digits",
+      "algorithm": "phoneNumber",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "PHONE_NUMBER"
     }
   ],
   "packs": [
@@ -652,6 +679,35 @@
       "includes": [
         "moderation.promptInjection@v1",
         "moderation.profanityEn@v1"
+      ]
+    },
+    {
+      "id": "contact.email@v2",
+      "detectors": [
+        "emailAddress@v2"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.internationalPhone@v2",
+      "detectors": [
+        "internationalPhone@v2"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.phone@v1",
+      "detectors": [
+        "phoneNumber@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.all@v2",
+      "detectors": [],
+      "includes": [
+        "contact.email@v2",
+        "contact.phone@v1"
       ]
     }
   ]

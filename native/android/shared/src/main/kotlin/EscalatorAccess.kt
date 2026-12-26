@@ -15,6 +15,7 @@ enum class SemanticCategory(val wireId: String) {
     SELF_HARM("selfHarm"),
     SEXUAL_EXPLICIT("sexualExplicit"),
     CLINICAL_CONTEXT("clinicalContext"),
+    PROFANITY("profanity"),
 }
 
 /** Policy behavior when an OS/local LLM harness triggers its own built-in safety refusal. */

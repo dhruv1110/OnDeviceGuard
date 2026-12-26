@@ -23,6 +23,83 @@ class BuildSiteTests(unittest.TestCase):
             built_caps = json.loads((out / "capabilities.json").read_text(encoding="utf-8"))
             self.assertEqual(len(built_caps["detectors"]), len(caps["detectors"]))
             self.assertEqual(len(built_caps["packs"]), len(caps["packs"]))
+            for page in ("catalog/index.html", "llms-full.txt"):
+                content = (out / page).read_text(encoding="utf-8")
+                for pack in caps["packs"]:
+                    expected = "GuardPacks." + pack["id"].replace("@", ".")
+                    self.assertIn(expected, content)
+
+    def test_first_check_precedes_source_only_examples(self):
+        import html
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            snippets = []
+            for path, target in (
+                ("index.html", "code-flutter-usage"),
+                ("docs/index.html", "doc-flutter-low"),
+            ):
+                page = (out / path).read_text()
+                start = page.index(f'id="{target}"')
+                code = page[page.index(">", start) + 1 : page.index("</code>", start)]
+                snippets.append(html.unescape(re.sub(r"<[^>]+>", "", code)))
+                self.assertIn("import 'package:ondevice_guard/ondevice_guard.dart';", snippets[-1])
+                self.assertIn("result.status != GuardStatus.complete", snippets[-1])
+                self.assertIn("await guard.close()", snippets[-1])
+                self.assertNotIn("GuardPacks", snippets[-1])
+            self.assertEqual(*snippets)
+            home = (out / "index.html").read_text()
+            kotlin = home.split('id="code-kotlin-usage"', 1)[1].split("</code>", 1)[0]
+            self.assertIn("captureUtf8", kotlin)
+            self.assertIn("throwOnInvalidSequence", kotlin)
+            self.assertNotIn("captureText", kotlin)
+            self.assertLess(page.index('id="doc-flutter-low"'), page.index('id="doc-flutter-form"'))
+
+    def test_native_examples_match_the_guide_and_readme(self):
+        import html
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            readme = (build_site.ROOT / "README.md").read_text()
+            for language in ("swift", "kotlin", "rust"):
+                for path, target in (
+                    ("index.html", f"code-{language}-usage"),
+                    ("docs/index.html", f"doc-{language}"),
+                ):
+                    page = (out / path).read_text()
+                    code = page.split(f'id="{target}"', 1)[1].split("</code>", 1)[0]
+                    raw = html.unescape(re.sub(r"<[^>]+>", "", code.split(">", 1)[1]))
+                    self.assertIn(f"```{language}\n{raw}\n```", readme)
+
+    def test_moved_guide_links_preserve_destinations(self):
+        base = "https://example.invalid/subpath"
+        text = "[setup](#flutter) [packs](PACKS.md#native-sessions) [app](../README.md#flutter)"
+        links = build_site.rewrite_md_links(text, base, "docs/LOCAL_AI.md")
+        self.assertIn(f"({base}/docs/local-ai.md#flutter)", links)
+        self.assertIn(f"({base}/docs/packs.md#native-sessions)", links)
+        self.assertIn(
+            "(https://github.com/dhruv1110/OnDeviceGuard/blob/main/README.md#flutter)", links
+        )
+
+    def test_validator_rejects_invalid_anchors_and_copy_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            index = out / "index.html"
+            page = index.read_text()
+            for element, error in (
+                ('<a href="docs/#missing">Guide</a>', "Missing anchor"),
+                ('<button data-copy-target="missing">Copy</button>', "Missing anchor"),
+                ('<p id="quick-start">Extra</p>', "Duplicate element ID"),
+            ):
+                with self.subTest(element=element):
+                    index.write_text(page.replace("</body>", element + "</body>"))
+                    with self.assertRaisesRegex(ValueError, error):
+                        build_site.validate_site(output_dir=out)
 
     def test_source_preview_is_distinct_from_beta(self):
         notice = build_site.source_notice("0.1.0-beta.3")

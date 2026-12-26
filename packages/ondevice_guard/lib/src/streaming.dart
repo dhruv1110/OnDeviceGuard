@@ -1,6 +1,6 @@
 part of '../ondevice_guard.dart';
 
-/// Builds a [GuardStreamConfig] with core defaults for any omitted field.
+/// Builds a [GuardStreamConfig] with 72 KiB holdback and a 1 KiB invisible run limit.
 GuardStreamConfig guardStreamConfig({
   GuardStreamEmitMode emitMode = GuardStreamEmitMode.redactInStream,
   int perPushDeadlineMs = 1000,

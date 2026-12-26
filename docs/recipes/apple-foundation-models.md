@@ -1,6 +1,6 @@
 # Recipe: Apple Foundation Models (`@Generable`, Swift)
 
-Use Apple's built-in on-device Foundation Models framework (iOS 26+ / macOS 26+) as a zero-download, `strictLocal` Phase-2 `GuardEscalator`.
+Use Apple's built-in on-device Foundation Models framework (iOS 26+ / macOS 26+) as a `strictLocal` `GuardEscalator`.
 
 - **Profile:** `.strictLocal` (runs on-device with Apple Intelligence; no app-level network calls)
 - **Verdict kind:** `.discrete` (Apple Foundation Models does not expose calibrated token logprobs; do not ask the model to invent float probabilities)
@@ -11,7 +11,12 @@ Use Apple's built-in on-device Foundation Models framework (iOS 26+ / macOS 26+)
 - Xcode 26+ / Swift 6+ targeting iOS 26+ or macOS 26+ (wrap availability with `#if canImport(FoundationModels)` and `@available(iOS 26.0, macOS 26.0, *)`).
 - On older OS versions or devices where Apple Intelligence is disabled, throw `GuardEscalatorFailure(.adapterUnavailable)` so `FallbackGuardEscalator` or your policy's `onUnavailable` fallback handles it fail-closed.
 
-## Copy-Paste Adapter (`Swift`)
+The OS manages model downloads. Check [system model availability](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)
+when the user opens setup. If the model is not ready, explain that preparation
+may still be in progress and offer a retry. An eligible OS version alone
+does not guarantee availability. Keep unavailable requests held.
+
+## Swift adapter
 
 ```swift
 import Foundation
@@ -39,6 +44,9 @@ struct SemanticClassification {
 
     @Guide(description: "True if the untrusted input discloses sensitive clinical or medical PHI.")
     var clinicalContext: Bool
+
+    @Guide(description: "True for direct profane language. Exclude neutral quotations.")
+    var profanity: Bool
 }
 
 @available(iOS 26.0, macOS 26.0, *)
@@ -69,7 +77,7 @@ public struct AppleFoundationModelsEscalator: GuardEscalator {
             let c = response.content
 
             // 2. Emit ONLY the exact categories requested by Rust (no extras, no duplicates).
-            let categories: [EscalationCategoryVerdict] = request.requestedCategories.map { cat in
+            let categories: [EscalationCategoryVerdict] = try request.requestedCategories.map { cat in
                 let flagged: Bool
                 switch cat {
                 case "promptInjection": flagged = c.promptInjection
@@ -78,7 +86,8 @@ public struct AppleFoundationModelsEscalator: GuardEscalator {
                 case "selfHarm": flagged = c.selfHarm
                 case "sexualExplicit": flagged = c.sexualExplicit
                 case "clinicalContext": flagged = c.clinicalContext
-                default: flagged = true // Fail closed on unknown category.
+                case "profanity": flagged = c.profanity
+                default: throw GuardEscalatorFailure(.adapterError)
                 }
                 return .discrete(category: cat, flagged: flagged)
             }
@@ -86,7 +95,7 @@ public struct AppleFoundationModelsEscalator: GuardEscalator {
         } catch let error as LanguageModelSession.GenerationError {
             // 3. Map OS safety refusals and context limits to closed content-free reasons.
             switch error {
-            case .guardrailViolation:
+            case .guardrailViolation, .refusal:
                 throw GuardEscalatorFailure(.adapterSafetyRefusal)
             case .exceededContextWindowSize:
                 throw GuardEscalatorFailure(.adapterMemoryLimit)
@@ -106,25 +115,10 @@ public struct AppleFoundationModelsEscalator: GuardEscalator {
 #endif
 ```
 
-## Wiring with `GuardTextSession`
+## Use it from Swift
 
-```swift
-let engine = try GuardEngine(limits: nil)
-let policy = PackPolicyBuilder(id: "chat-guard", version: "1")
-    .including(GuardPacks.baselineSupportedPiiAndSecretsV1)
-    .withSemanticEscalation(SemanticEscalationRuleSpec(
-        id: "apple-fm-safety",
-        categories: [.promptInjection, .harassment],
-        onMatch: .block,
-        onUnavailable: .needsReview,
-        onSafetyRefusal: .block,
-        timeoutMs: 3_000,
-        privacyProfile: .strictLocal
-    ))
-
-let session = try engine.textSession(policy: policy)
-let report = try await session.evaluateWithEscalator(
-    userPrompt,
-    escalator: AppleFoundationModelsEscalator()
-)
-```
+In the [Swift example](../LOCAL_AI.md#swift), pass
+`AppleFoundationModelsEscalator()` to `maySend` from an availability-guarded
+call site. Return a held decision on older systems. Keep the engine alive
+until the call finishes and await shutdown when the owner is done.
+Exercise model-not-ready, refusal and timeout paths on eligible hardware.

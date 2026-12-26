@@ -1,6 +1,8 @@
-# Local LLM Escalation Harness Recipes
+# Connect an on-device model
 
-OnDeviceGuard keeps its core Rust, Swift, Kotlin, and Flutter packages **zero-dependency** (0 KB of bundled LLM runtime or model weights). Instead, `schemaVersion: 3` policies connect to whichever on-device LLM runtime your app already uses through the `GuardEscalator` callback contract.
+**[Start with the platform guide](../LOCAL_AI.md)** for installation, two-category checks, model delivery, fallback and testing. You can also filter English profanity and fixed injection phrases with [packs](../PACKS.md) alone.
+
+These are examples for app-owned adapters. OnDeviceGuard includes the callback contract and compact CPU evaluator. You supply the runtime, weights, instructions and validation data for an LLM. Confirm compatibility with your pinned provider version and hardware.
 
 Rust remains authoritative for:
 - Tier-0 deterministic scanning and `preRedactTier0` scrubbing before text reaches the LLM
@@ -15,8 +17,8 @@ Rust remains authoritative for:
 | --- | --- | --- | --- | --- |
 | Apple Foundation Models (`@Generable`) | iOS 26+ / macOS 26+ (Swift) | `strictLocal` | `Discrete` | [apple-foundation-models.md](apple-foundation-models.md) |
 | Android ML Kit GenAI / AICore | Android (Kotlin) | `managedServices` | `Discrete` | [android-mlkit-genai.md](android-mlkit-genai.md) |
-| LiteRT-LM (MediaPipe / Google AI Edge) | Android / iOS / Flutter | `strictLocal` | `Discrete` | [litert-lm.md](litert-lm.md) |
-| `llama.cpp` + GBNF Grammar & Logprobs | Android / iOS / Desktop / Flutter | `strictLocal` | `Scored` | [llamacpp-gbnf.md](llamacpp-gbnf.md) |
+| LiteRT-LM | Android or a Flutter native bridge | `strictLocal` | `Discrete` | [litert-lm.md](litert-lm.md) |
+| `llama.cpp` + constrained output | App-provided native bindings | `strictLocal` | `Scored` | [llamacpp-gbnf.md](llamacpp-gbnf.md) |
 
 ## Chaining Harnesses with `GuardEscalator.fallback`
 

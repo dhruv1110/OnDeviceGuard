@@ -1,10 +1,15 @@
 # Guard many text inputs with one configuration
 
-Pinned policy packs, managed text sessions and guarded Flutter forms are included
-in the published SDK. When developing from a local checkout instead of a
-published release, build matching native artifacts using the
-[build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify).
-No code generation is needed in the consuming app.
+For local AI, see [configure profanity and prompt injection by platform](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md).
+
+**Choose a compatible build before copying these examples.** The registry
+packages on pub.dev, Maven Central and crates.io at 0.1.0-beta.2 support the
+[low-level workflow](https://github.com/dhruv1110/OnDeviceGuard#adopt-the-sdk).
+GitHub 0.1.0-beta.3 includes packs, text sessions and guarded forms.
+The examples below target the current checkout, including whole-form callbacks
+and streaming. Follow the
+[build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify)
+to build matching native artifacts. Consuming apps need no code generation.
 
 | I want to… | Start here |
 | --- | --- |
@@ -192,6 +197,32 @@ shortcuts, retries, autosave, queue insertion, background tasks and exports.
 
 The service caches up to 16 compiled sessions per instance. It checks a batch serially, prioritizes submissions over queued feedback and bounds waiting checks to 32. A form or map may contain 1–512 fields subject to a total UTF-8 byte budget (1 MiB by default) and the engine per-input limit. If a limit is exceeded, reduce the input size or review the configured limits. Never truncate text or drop required checks to obtain approval.
 
+## Choose contact checks
+
+The source checkout adds these opt-in revisions. Choose one row per workflow.
+Earlier selections, including `privacy.extended@v1`, keep their original rules.
+
+| Selection | What it checks |
+| --- | --- |
+| `contact.all@v1` | ASCII email and numbers with an explicit international calling code |
+| `contact.email@v2` | Also recognizes an escaped underscore in the mailbox and Unicode letters in domain labels before the ASCII suffix |
+| `contact.internationalPhone@v2` | Adds a parenthesized trunk zero after +31, +33, +44 or +49 and attached x extensions |
+| `contact.phone@v1` | Also checks phone-labeled local numbers, including `Phone: 202-555-0104` |
+| `contact.all@v2` | Combines `contact.email@v2` with `contact.phone@v1` |
+
+For example, select `GuardPacks.contact.all.v2` in Flutter,
+`GuardPacks.contactAllV2` in Swift, `GuardPacks.CONTACT_ALL_V2` in Kotlin or
+`packs::ids::CONTACT_ALL_V2` in Rust. Submit `Phone: 202-555-0104x12` and
+expect a hold for correction. A redaction request should return
+`Phone: [REDACTED_PHONE_NUMBER]`. The same number without a label or a
+leading plus sign is outside this check. Test your own field labels and
+negative controls before adopting it.
+
+Replace the earlier contact selection when upgrading. Review any detector
+overrides and exclusions. The new detector IDs are `emailAddress@v2`,
+`internationalPhone@v2` and `phoneNumber@v1`. In particular,
+`internationalPhone@v1` overrides do not apply to `phoneNumber@v1`.
+
 ## Compose pinned policies
 
 | Requirement | Selection |
@@ -237,6 +268,48 @@ Use `GuardPackRule` with a pinned `GuardDetectors` constant to reuse a built-in 
 3. Use `await guard.comparePolicies(current, proposed)` to compare rule IDs, detectors, actions and required flags.
 4. Review ordering, versions, patterns and allowlists separately. The helpers omit private pattern and allowlist data.
 5. Exercise synthetic cases before changing pinned references. Restore the previous references to roll back.
+
+## Submit multiple fields
+
+The source SDK adds `submitFields` to Swift, Kotlin and Flutter text sessions
+and `submit_fields` to Rust. Use one compiled deterministic plan for all fields.
+Set `expectedFields` independently of the incoming map to catch missing, extra or
+renamed fields. Without this argument only supplied values are checked.
+
+```dart
+Future<bool> sendForm(
+  GuardTextSession session,
+  Map<String, String> draft,
+  Future<void> Function(Map<String, String>) send,
+) => session.submitFields(
+  values: draft,
+  expectedFields: const {'subject', 'body'},
+  onReady: send,
+);
+```
+
+| Session | Call with a fixed field set |
+| --- | --- |
+| Swift | `try await session.submitFields(values, expectedFields: ["subject", "body"]) { checked in try await send(checked) }` |
+| Kotlin | `session.submitFields(values, setOf("subject", "body")) { checked -> send(checked) }` |
+| Rust | `session.submit_fields(&values, Some(&expected), send).await?` with a `BTreeMap<String, String>`, a `BTreeSet<String>` and a synchronous callback |
+
+Each session call accepts 1–512 fields. Each name occupies 1–128 UTF-8 bytes.
+Values share a 1 MiB budget and must each fit the engine input limit. Names
+are trusted application metadata and are never scanned. Values are checked
+independently, one job at a time. Check the assembled text separately if
+concatenation can create a sensitive value across boundaries.
+
+Only a clean result for every field reaches the callback. A hold returns
+`false` (`None` in Rust). Treat errors and cancellation as a hold too. Send
+only the snapshot passed into the callback. Later edits require a new check.
+The SDK cannot undo a write once the callback starts.
+
+For per-field profiles, use Flutter's `GuardService.submitFields`, which also
+accepts `expectedFields`, checks for edits before handoff and keeps its configured
+batch budget. Service redactions share the 32-entry waiting queue and byte
+budget with other checks. A busy response holds the operation. Retry only
+while the draft is still current.
 
 ## Native sessions
 

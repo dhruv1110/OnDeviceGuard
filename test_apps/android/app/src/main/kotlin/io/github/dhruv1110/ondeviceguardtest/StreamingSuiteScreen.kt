@@ -27,7 +27,7 @@ internal object StreamingSuiteScreen {
             textSize = 12f
         }
 
-        fun runScenario(title: String, tokens: List<String>) {
+        fun runScenario(title: String, tokens: List<String>, contacts: String = GuardPacks.CONTACT_ALL_V1) {
             statusView.text = "Streaming $title..."
             outputView.text = ""
             val emitMode = if (holdOnMatchToggle.isChecked) StreamEmitMode.HOLD_ON_MATCH else StreamEmitMode.REDACT_IN_STREAM
@@ -40,7 +40,7 @@ internal object StreamingSuiteScreen {
                         GuardEngine(null).useSuspending { engine ->
                             engine.textSession(
                                 GuardPacks.BASELINE_SUPPORTED_PII_AND_SECRETS_V1,
-                                GuardPacks.CONTACT_ALL_V1,
+                                contacts,
                                 GuardPacks.MODERATION_ALL_V1,
                             ).use { session ->
                                 val tokenFlow = flow {
@@ -84,6 +84,16 @@ internal object StreamingSuiteScreen {
         return UiHelpers.scrollableColumn(context) {
             addView(holdOnMatchToggle)
             addView(UiHelpers.spacer(context, 8))
+            addView(Button(context).apply {
+                text = "Run: Contact v2"
+                setOnClickListener {
+                    runScenario(
+                        "Contact v2",
+                        listOf("Phone: ", "202-555-", "0104x", "12 and ", "lab@b", "ücher.invalid"),
+                        GuardPacks.CONTACT_ALL_V2,
+                    )
+                }
+            })
             addView(Button(context).apply {
                 text = "Run: Split Card + Email"
                 setOnClickListener {

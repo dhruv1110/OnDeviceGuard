@@ -66,6 +66,14 @@ pub const MODERATION_PROMPT_INJECTION_V1: &str = "moderation.promptInjection@v1"
 pub const MODERATION_PROFANITY_EN_V1: &str = "moderation.profanityEn@v1";
 /// moderation.all@v1
 pub const MODERATION_ALL_V1: &str = "moderation.all@v1";
+/// contact.email@v2
+pub const CONTACT_EMAIL_V2: &str = "contact.email@v2";
+/// contact.internationalPhone@v2
+pub const CONTACT_INTERNATIONAL_PHONE_V2: &str = "contact.internationalPhone@v2";
+/// contact.phone@v1
+pub const CONTACT_PHONE_V1: &str = "contact.phone@v1";
+/// contact.all@v2
+pub const CONTACT_ALL_V2: &str = "contact.all@v2";
 
 /// Official pinned detector IDs.
 pub mod detectors {
@@ -153,4 +161,10 @@ pub mod detectors {
     pub const PROMPT_INJECTION_MARKERS_V1: &str = "promptInjectionMarkers@v1";
     /// profanityEn@v1
     pub const PROFANITY_EN_V1: &str = "profanityEn@v1";
+    /// emailAddress@v2
+    pub const EMAIL_ADDRESS_V2: &str = "emailAddress@v2";
+    /// internationalPhone@v2
+    pub const INTERNATIONAL_PHONE_V2: &str = "internationalPhone@v2";
+    /// phoneNumber@v1
+    pub const PHONE_NUMBER_V1: &str = "phoneNumber@v1";
 }

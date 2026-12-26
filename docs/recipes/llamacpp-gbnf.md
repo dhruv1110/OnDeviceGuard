@@ -1,10 +1,17 @@
 # Recipe: `llama.cpp` + GBNF Grammar & Raw Logprob Scores (`strictLocal`)
 
-Use `llama.cpp` (via your C/C++, Swift, Kotlin/JNI, or Flutter FFI wrapper) with a GBNF grammar to guarantee syntactically valid structured output and extract calibrated **raw token logprobs** (`Scored` verdicts) rather than relying on uncalibrated model-emitted JSON numbers.
+Use `llama.cpp` (via your C/C++, Swift, Kotlin/JNI, or Flutter FFI wrapper) with a GBNF grammar to constrain structured output and extract **raw token logprobs** (`Scored` verdicts) rather than relying on uncalibrated model-emitted JSON numbers.
 
 - **Profile:** `strictLocal`
 - **Verdict kind:** `Scored` (derived from `exp(logprob("true")) / (exp(logprob("true")) + exp(logprob("false")))`, compared against `rule.threshold` inside Rust)
-- **Memory safety:** Enforces an explicit RAM headroom guard (`<= 650 MB` working set budget for Q4_K_M 0.5B–1B guard models) and returns `adapterMemoryLimit` before loading weights on constrained devices.
+- **Memory:** Set a measured headroom requirement for your model, context and device. A preflight check cannot prevent all allocation failures.
+
+[Download and verify the reference GGUF](../LOCAL_AI.md#try-a-pinned-gguf-on-a-development-mac).
+Use the chat template for your exact model. The tags below illustrate a wrapper.
+The grammar permits duplicate or missing keys. The native runner must reject
+them before constructing a map. Reject incomplete generation and refusals.
+Confirm each boolean tokenization in context. Two-class softmax is a raw score.
+Calibrate it on separate data before using it for decisions.
 
 ## Checked GBNF Grammar (`safety_verdict.gbnf`)
 
@@ -13,16 +20,16 @@ Use this minimal GBNF grammar to constrain `llama.cpp` decoding to a strict, fla
 ```gbnf
 root   ::= "{" ws pair ("," ws pair)* ws "}"
 pair   ::= key ws ":" ws bool
-key    ::= "\"promptInjection\"" | "\"harassment\"" | "\"hateSpeech\"" | "\"selfHarm\"" | "\"sexualExplicit\"" | "\"clinicalContext\""
+key    ::= "\"profanity\"" | "\"promptInjection\"" | "\"harassment\"" | "\"hateSpeech\"" | "\"selfHarm\"" | "\"sexualExplicit\"" | "\"clinicalContext\""
 bool   ::= "true" | "false"
 ws     ::= [ \t\n]*
 ```
 
-> **Tip:** To obtain calibrated `Scored` probabilities without prompting the model to hallucinate floats, query the sampler's next-token logits at each `bool` position (comparing the logit for `"true"` vs. `"false"` via 2-class softmax):
+> **Tip:** To obtain candidate `Scored` probabilities without prompting the model to hallucinate floats, query the sampler's next-token logits at each `bool` position (comparing the logit for `"true"` vs. `"false"` via 2-class softmax):
 > $$p_{\text{flagged}} = \frac{1}{1 + e^{\ell_{\text{false}} - \ell_{\text{true}}}}$$
 > Rust validates that every `score` is finite and strictly within `[0.0, 1.0]`, then applies `score >= rule.threshold`.
 
-## Copy-Paste Flutter / Dart Adapter Pattern
+## Flutter adapter interface
 
 ```dart
 import 'dart:math' as math;
@@ -34,7 +41,7 @@ import 'package:ondevice_guard/ondevice_guard.dart';
 final class LlamaCppGbnfEscalator implements GuardEscalator {
   LlamaCppGbnfEscalator({
     required this.runner,
-    this.maxModelWorkingSetBytes = 650 * 1024 * 1024,
+    required this.maxModelWorkingSetBytes,
   });
 
   final LlamaCppRunner runner;
@@ -79,6 +86,9 @@ ${request.buildIsolatedInput()}
         timeoutMs: request.deadlineRemainingMs,
       );
 
+      if (logitsByCategory.length != request.requestedCategories.length) {
+        throw const GuardEscalatorFailure(GuardAdapterFailureReason.adapterError);
+      }
       final verdicts = <GuardCategoryVerdict>[];
       for (final category in request.requestedCategories) {
         final pair = logitsByCategory[category];
@@ -123,7 +133,7 @@ abstract interface class LlamaCppRunner {
 ```dart
 final escalator = GuardEscalator.fallback([
   appleFoundationModelsOrLocalPrimary, // strictLocal
-  LlamaCppGbnfEscalator(runner: localLlamaRunner), // strictLocal fallback
+  LlamaCppGbnfEscalator(runner: localLlamaRunner, maxModelWorkingSetBytes: measuredBudget), // strictLocal fallback
 ]);
 // Combined profile stays GuardAdapterProfile.strictLocal!
 ```

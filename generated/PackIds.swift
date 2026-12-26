@@ -33,6 +33,10 @@ public enum GuardPacks {
     public static let moderationPromptInjectionV1 = "moderation.promptInjection@v1"
     public static let moderationProfanityEnV1 = "moderation.profanityEn@v1"
     public static let moderationAllV1 = "moderation.all@v1"
+    public static let contactEmailV2 = "contact.email@v2"
+    public static let contactInternationalPhoneV2 = "contact.internationalPhone@v2"
+    public static let contactPhoneV1 = "contact.phone@v1"
+    public static let contactAllV2 = "contact.all@v2"
 }
 
 public enum GuardDetectors {
@@ -78,4 +82,7 @@ public enum GuardDetectors {
     public static let termListV1 = "termList@v1"
     public static let promptInjectionMarkersV1 = "promptInjectionMarkers@v1"
     public static let profanityEnV1 = "profanityEn@v1"
+    public static let emailAddressV2 = "emailAddress@v2"
+    public static let internationalPhoneV2 = "internationalPhone@v2"
+    public static let phoneNumberV1 = "phoneNumber@v1"
 }

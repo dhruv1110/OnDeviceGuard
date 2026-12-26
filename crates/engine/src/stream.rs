@@ -1014,6 +1014,14 @@ impl StreamSession {
                         if f_end <= st.left_ctx_len || f_end > safe_cut {
                             continue;
                         }
+                        // A result crossing already emitted context cannot be
+                        // applied to this slice. Hold even for optional rules.
+                        if f_start < st.left_ctx_len {
+                            self.apply_rule_failure(st, idx, ScanFailure::InvalidCandidate);
+                            st.status = Status::Incomplete;
+                            st.action = st.action.combine(Action::NeedsReview);
+                            return AdvanceOutcome::Held;
+                        }
                         let global_start_utf8 = st.buf_base_utf8 + f.start_utf8;
                         let global_end_utf8 = st.buf_base_utf8 + f.end_utf8;
                         let key = (rule.rule.id.clone(), global_start_utf8, global_end_utf8);
@@ -1332,8 +1340,14 @@ fn dynamic_pin_for_rule(
     let orig_pin = match desc.algorithm {
         Algorithm::PrivateKey => pin_private_key(buf),
         Algorithm::Assignment => pin_assignment(buf),
-        Algorithm::Phone => pin_phone(buf),
+        Algorithm::Phone | Algorithm::PhoneV2 => {
+            pin_phone(buf, desc.algorithm == Algorithm::PhoneV2)
+        }
+        // The bounded multilingual label, separators, base number and
+        // extension fit in 160 bytes, including Unicode case equivalents.
+        Algorithm::PhoneNumber => buf.len().saturating_sub(160),
         Algorithm::Email => pin_email(buf),
+        Algorithm::EmailV2 => pin_email_v2(buf),
         Algorithm::Custom => {
             let max_len = rule.max_match_len.unwrap_or(MAX_CUSTOM_STREAM_WIDTH);
             buf.len().saturating_sub(max_len.saturating_add(8))
@@ -1413,25 +1427,25 @@ fn pin_norm_card(nt: &str) -> usize {
     if !last.is_ascii_digit() && last != b' ' && last != b'-' {
         return nt.len();
     }
-    // Walk backward across valid card chars: digits with at most single [ -] separators.
-    let mut i = b.len();
+    // Keep a connected sequence of digit groups intact. Cutting after
+    // 20 total digits can turn a discarded prefix into a new word boundary
+    // when the left context is rescanned. Only 20 *consecutive* digits
+    // prove that no valid 13–19 digit card can cross that group. Longer
+    // ambiguous chains remain subject to the session holdback budget.
     let mut prev_sep = false;
-    let mut digits = 0usize;
+    let mut consecutive = 0;
     let mut earliest_digit = None;
-    while i > 0 && digits < 20 {
-        let c = b[i - 1];
+    for (i, &c) in b.iter().enumerate().rev() {
         if c.is_ascii_digit() {
-            digits += 1;
             prev_sep = false;
-            i -= 1;
             earliest_digit = Some(i);
-        } else if (c == b' ' || c == b'-') && !prev_sep && i < b.len() {
+            consecutive += 1;
+            if consecutive == 20 {
+                break;
+            }
+        } else if matches!(c, b' ' | b'-') && !prev_sep {
             prev_sep = true;
-            i -= 1;
-        } else if (c == b' ' || c == b'-') && i == b.len() {
-            // Single trailing separator right after digits.
-            prev_sep = true;
-            i -= 1;
+            consecutive = 0;
         } else {
             break;
         }
@@ -1779,25 +1793,51 @@ fn pin_assignment(buf: &str) -> usize {
     pin
 }
 
-fn pin_phone(buf: &str) -> usize {
+fn pin_phone(buf: &str, extension: bool) -> usize {
     let b = buf.as_bytes();
     if b.is_empty() {
         return 0;
     }
-    let limit = b.len().saturating_sub(64);
+    // Plus, first digit, 14 groups of up to four bytes and an optional x + six digits.
+    let limit = b.len().saturating_sub(if extension { 65 } else { 64 });
     let mut i = b.len();
     while i > limit {
         let c = b[i - 1];
         if c == b'+' {
             return i - 1;
         }
-        if c.is_ascii_digit() || matches!(c, b' ' | b'(' | b')' | b'-') {
+        if c.is_ascii_digit()
+            || matches!(c, b' ' | b'(' | b')' | b'-')
+            || (extension && matches!(c, b'x' | b'X'))
+        {
             i -= 1;
         } else {
             break;
         }
     }
     buf.len()
+}
+
+fn pin_email_v2(buf: &str) -> usize {
+    // Domain letters can occupy multiple bytes. Keep the mailbox pinned
+    // through an incomplete Unicode domain and a split Markdown escape.
+    let mut start = buf.len();
+    let mut has_at = false;
+    for (index, c) in buf.char_indices().rev() {
+        if c == '@' {
+            has_at = true;
+        } else if !c.is_alphabetic() && !c.is_ascii_digit() && !r".!#$%&'*+/=?^_{}|~^-\".contains(c)
+        {
+            break;
+        }
+        start = index;
+    }
+    if !has_at {
+        // The local part is ASCII and bounded, even when a long Unicode
+        // word or a backslash precedes a new candidate.
+        start = start.max(buf.floor_char_boundary(buf.len().saturating_sub(64)));
+    }
+    start
 }
 
 fn pin_email(buf: &str) -> usize {
