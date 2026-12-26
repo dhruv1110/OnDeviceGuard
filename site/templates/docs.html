@@ -1,9 +1,9 @@
 <section class="page-hero">
   <div class="container">
     <span class="section-kicker">Developer Guide</span>
-    <h1>SDK Integration &amp; Behavioral Contract</h1>
+    <h1>Add your first text check</h1>
     <p>
-      Everything you need to adopt OnDeviceGuard v{{SDK_VERSION}} in Flutter, Swift, Kotlin, or Rust—including platform pins, managed workflows, decision precedence, resource budgets, and security boundaries.
+      Choose a build, try a synthetic card number and check what your app saves. Start with one field before connecting a form or stream.
     </p>
   </div>
 </section>
@@ -16,6 +16,7 @@
       <li><a href="#flutter-guide">Flutter Integration</a></li>
       <li><a href="#native-guide">Swift, Kotlin &amp; Rust</a></li>
       <li><a href="#streaming-and-llm">Streaming, Lexicons &amp; Local LLM</a></li>
+      <li><a href="#field-submission">Whole forms</a></li>
       <li><a href="#decisions">Decisions &amp; Artifacts</a></li>
       <li><a href="#normalization">Normalization &amp; Offsets</a></li>
       <li><a href="#budgets">Resource Defaults</a></li>
@@ -26,7 +27,7 @@
   <article class="prose">
     <h2 id="platform-targets">Platform Targets &amp; Versions</h2>
     <p>
-      GitHub release <strong>{{SDK_VERSION}}</strong>. Consumer builds use prebuilt native artifacts and do not invoke Rust. Keep Dart/Swift/Kotlin package versions aligned with their native binaries.
+      Use registry <strong>{{REGISTRY_VERSION}}</strong> for a single text check. GitHub <strong>{{SDK_VERSION}}</strong> adds packs, sessions and guarded forms. For whole-form submission, streaming or moderation, <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify">build the source checkout</a> with matching native libraries. Keep each package and its binaries on the same version.
     </p>
     <div class="table-wrap">
       <table>
@@ -72,17 +73,28 @@
     </div>
 
     <h2 id="flutter-guide">Flutter Integration</h2>
-    <p>
-      Choose between the high-level <strong>Managed Form &amp; Service API</strong> (holds matches for user correction and only passes verified originals to <code>onReady</code>) or the <strong>Low-Level Redaction API</strong> (returns a reviewed redacted copy on <code>complete / redact</code>).
-    </p>
+    <p>Run <code>flutter pub add ondevice_guard:{{REGISTRY_VERSION}}</code>. Set the iOS deployment target to 15.0 or higher. For Android, <a href="{{ASSET_PREFIX}}#quick-start">copy the Gradle settings</a> and set minSdk to at least 24.</p>
+    <h3>1. Try a single field with pub.dev</h3>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-lang">Dart · Explicit Snapshot, Evaluation &amp; Release Lifecycle</span>
+        <button class="copy-btn" type="button" data-copy-target="doc-flutter-low"><span data-copy-label>Copy</span></button>
+      </div>
+      <pre><code id="doc-flutter-low" data-lang="dart">{{FLUTTER_FIRST_CHECK}}</code></pre>
+    </div>
 
-    <h3>1. Managed Guarded Forms (Recommended for UI)</h3>
+    <p>Call <code>await prepareTextForSubmission('Card 4111 1111 1111 1111.')</code> from a button. Expect <code>Card [REDACTED_PAYMENT_CARD].</code> A clean input like <code>Order ready</code> passes unchanged. Save only the returned value. On null, error or an edit while waiting, hold the submission and check again.</p>
+    <h3>2. Check a form with the source build</h3>
+    <p>Use the current checkout for this example. A match holds the form for edits. Save only inside <code>onReady</code>. The callback receives the checked values.</p>
     <div class="code-block">
       <div class="code-header">
         <span class="code-lang">Dart · GuardScope + GuardForm + GuardedTextFormField</span>
         <button class="copy-btn" type="button" data-copy-target="doc-flutter-form"><span data-copy-label>Copy</span></button>
       </div>
-      <pre><code id="doc-flutter-form" data-lang="dart">final config = GuardConfig(
+      <pre><code id="doc-flutter-form" data-lang="dart">import 'package:flutter/material.dart';
+import 'package:ondevice_guard/ondevice_guard.dart';
+
+final config = GuardConfig(
   mandatoryPacks: [GuardPacks.credentials.all.v1],
   profiles: {
     'support': GuardPlan.compose([
@@ -121,51 +133,19 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
     );</code></pre>
     </div>
 
-    <h3>2. Low-Level Redaction Flow</h3>
-    <div class="code-block">
-      <div class="code-header">
-        <span class="code-lang">Dart · Explicit Snapshot, Evaluation &amp; Release Lifecycle</span>
-        <button class="copy-btn" type="button" data-copy-target="doc-flutter-low"><span data-copy-label>Copy</span></button>
-      </div>
-      <pre><code id="doc-flutter-low" data-lang="dart">Future&lt;String?&gt; prepareTextForSubmission(String input) async {
-  final guard = await OnDeviceGuard.create();
-  GuardValidatedPolicy? policy;
-  GuardTextSnapshot? snapshot;
-  GuardEvaluation? job;
-  try {
-    policy = await guard.validatePolicy(supportedPiiAndSecretsPolicy());
-    snapshot = await guard.captureText(input);
-    job = await guard.startText(snapshot, policy);
-    final result = await job.result;
-    if (result.status != GuardStatus.complete) return null;
-    if (result.action == GuardAction.redact) return await job.readRedactedText();
-    if (result.action == GuardAction.allow) return input;
-    return null; // Hold warnings, review, and block decisions.
-  } finally {
-    try {
-      await job?.release();
-      await snapshot?.release();
-      await policy?.release();
-    } finally {
-      await guard.close();
-    }
-  }
-}</code></pre>
-    </div>
-
     <h2 id="native-guide">Swift, Kotlin &amp; Rust Sessions</h2>
     <p>
-      Native consumers share the exact same policy model and JSON v2 schema via <code>engine.textSession(packs:)</code> or <code>textSessionFromJson(json)</code>. Every owner must await engine shutdown on all exit paths; on Kotlin/JVM, also call <code>destroy()</code> on native wrappers after <code>shutdown()</code> (<code>AutoCloseable.close()</code> only disposes the wrapper and does not wait for worker exit).
+      Start with the <a href="{{ASSET_PREFIX}}#quick-start">platform examples</a>. The source SDK exposes <code>textSession</code> in Swift and Kotlin and <code>text_session</code> in Rust. Reuse a session for a workflow. Await engine shutdown on every exit path. In Kotlin, dispose native wrappers with <code>use</code> or <code>destroy()</code> and await <code>shutdown()</code> before disposing the engine.
     </p>
     <div class="callout">
       <strong>Explicit cancellation:</strong> Dropping a Future, Task, or coroutine does not guarantee cancellation. Call <code>cancel()</code> explicitly and await the terminal result before releasing handles.
     </div>
 
-    <h2 id="streaming-and-llm">Streaming Holdback, Moderation Lexicons &amp; Local LLM Escalation</h2>
+    <h2 id="streaming-and-llm">Source features for streams, wordlists and local models</h2>
     <ul>
-      <li><strong>Streaming Holdback (<code>guardStream</code> / <code>guardLlmCall</code>):</strong> Wraps token-by-token LLM output through Rust dynamic prefix-automaton holdback. Choose <code>RedactInStream</code> (inline redaction with <code>hadPartialOutput</code> tracking) or <code>HoldOnMatch</code> (immediate hold on first match); upstream token streams are canceled automatically on <code>Held</code>.</li>
-      <li><strong>Tier-0 Moderation &amp; Multilingual Lexicons:</strong> Opt into <code>moderation.promptInjection@v1</code>, <code>moderation.profanityEn@v1</code>, or define custom multilingual word/phrase lists with <code>termList@v1</code> (Aho-Corasick, whole-word or substring boundaries, optional homoglyph/diacritic/leetspeak folding, full streaming holdback). Blocking matches short-circuit before waking any local LLM.</li>
-      <li><strong>Zero-Dependency Local LLM Escalation (<code>schemaVersion: 3</code>):</strong> Attach any on-device model via <code>GuardEscalator</code> (and chain adapters with <code>GuardEscalator.fallback([...])</code>). Rust enforces pull-time <code>StrictLocal</code> vs <code>ManagedServices</code> privacy gating, leak-free <code>preRedactTier0</code> scrubbing, zero silent truncation, nonce-bound 8 KiB verdict validation, and worker-enforced timeouts.</li>
+      <li><strong>Stream output safely.</strong> Use <code>guardStream</code> to delay text that might be part of a match. Choose <code>RedactInStream</code> to replace matches or <code>HoldOnMatch</code> to stop delivery. Treat a held or interrupted stream as incomplete.</li>
+      <li><strong>Filter words and phrases.</strong> Opt into <code>moderation.profanityEn@v1</code> or add your own <code>termList@v1</code>. Test benign messages in each language before changing the matching options.</li>
+      <li><strong>Add a model only if needed.</strong> The experimental classifier can miss attacks. If a required model is unavailable, hold the operation. Review the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md">evaluation guide</a> before connecting an adapter.</li>
     </ul>
 
     <h2 id="field-submission">Check a whole form before saving</h2>

@@ -18,12 +18,40 @@ observing integrations in real applications.
   reject overlapping examples and report missed detections, false positives
   and unfinished checks separately.
 
+## Current P0 evidence
+
+The first two priorities now have repeatable tests. Local outcomes from
+December 26, 2026 are scoped to this checkout and the datasets below.
+
+- [Concurrent stress](BENCHMARKS.md#stress-and-resource-checks) passed three
+  100,000-round host runs. Android and iOS integration tests exercise 24
+  rounds of overlapping work with simulated lifecycle events. Repeat on
+  hardware under OS memory pressure and real background transitions.
+- [Detector quality](BENCHMARKS.md#check-detector-spans-by-workflow) passed
+  80 synthetic checks across eight workflows. A separate screen of the first
+  1,000 test documents from [Gretel's synthetic financial corpus](https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual)
+  compared four detectors by language. Of 24 groups, 13 had fewer than ten
+  positive or negative cases. Only German email and English IBAN met the
+  zero-error target among the other 11. Some email annotations lack an
+  at-sign, ranges overlap in two documents and the phone labels include
+  domestic formats outside the international detector contract. Review
+  annotations and detector scope before drawing accuracy conclusions.
+- [Supplemental training](BENCHMARKS.md#evaluate-a-supplemental-training-set)
+  reduced false positives from 33 to 4 of 56 benign prompts on the
+  [deepset test split](https://huggingface.co/datasets/deepset/prompt-injections).
+  INT8 with CPU fallback still missed 12 of 60 attacks. FP16 missed 13.
+  The external split was screened during development. Use a fresh blind
+  evaluation for any promotion decision. No candidate is enabled by default.
+
+See the [developer experience review](DEVELOPER_EXPERIENCE.md) for integration
+checks, developer research and the remaining adoption questions.
+
 ## Next engineering work
 
 | Priority | Deliverable | How to tell it works |
 | --- | --- | --- |
-| 1 | Repeatable mobile stress suite | Exercise simultaneous previews, saves, redactions, streams, cancellation, backgrounding and engine shutdown. Check zero unreleased jobs, retained snapshots and retained input bytes after drain. Fail on late callbacks, leaked markers or hangs. |
-| 2 | Detector quality by workflow | Freeze independently labeled benign and sensitive cases by detector, locale and workflow. Set limits before evaluation. Measure missed matches, false positives, incomplete checks and span accuracy. Record data rights and label review privately. |
+| 1 | Repeatable mobile stress suite | Repeat previews, saves, redactions, streams, cancellation and engine shutdown with actual OS backgrounding on devices. Check zero unreleased jobs, retained snapshots and retained input bytes after drain. Fail on late callbacks, leaked markers or hangs. |
+| 2 | Detector quality by workflow | Review mismatched annotations independently and expand underrepresented detector, locale and workflow groups. Set limits before evaluation. Measure missed matches, false positives, incomplete checks and span accuracy. Record data rights and label review privately. |
 | 3 | Safe policy upgrades | Add a local comparison tool that evaluates the same approved examples under two pinned policies. Summarize changed actions, lost required coverage and new holds without text, labels or policy contents. Verify restoring the previous policy restores the baseline. |
 | 4 | Structured content | Start with bounded JSON strings and nested form values. Specify escaping, duplicate keys, path selection, depth, field counts and total bytes. Reject malformed or partially checked input. Test that failure never returns a partly transformed document. |
 | 5 | Real-device resource budgets | Measure cold start, steady-state memory, peak memory and p50/p95 latency on a lower-memory Android phone and an iPhone. Repeat long documents, streams, pressure and cancellation. Record OS, device, build and policy versions with aggregate timings. |

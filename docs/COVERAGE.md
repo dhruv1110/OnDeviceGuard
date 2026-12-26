@@ -105,7 +105,8 @@ Two explicit emission trust models are supported via `StreamEmitMode`:
 
 Streaming invariants and limits:
 - Every chunk is validated as UTF-8 (`push_utf8` buffers 1–3 incomplete trailing UTF-8 sequence bytes across BPE token boundaries and rejects malformed UTF-8 immediately with `InvalidEncoding`).
-- Bounded defaults: `maxSessionBytes = 256 KiB`, `maxHoldbackBytes = 72 KiB` when `privateKey@v1` is active (else `16 KiB`), `maxInvisibleRunBytes = 1,024`, `maxGraphemeBytes = 256`, `perPushDeadlineMs = 1,000`, and at most 8 concurrent stream sessions per engine.
+- Rust `StreamConfig::default_for_plan` and native calls with no config hold back at most 72,768 bytes with `privateKey@v1` or 8,192 bytes otherwise. The invisible run limit is 256 bytes. Flutter's explicit `guardStreamConfig()` helper sets these limits to 73,728 and 1,024 bytes respectively.
+- Both default to a 256 KiB session limit, 256 bytes per grapheme and a 1,000 ms deadline per push. An engine admits at most eight concurrent stream sessions.
 - Unbounded `customRegex@v1` rules are rejected at `startStream` by default (`UnboundedCustomMode::Reject`), or explicitly buffered until `finish()` (`UnboundedCustomMode::BufferUntilFinish`).
 - On `Held`, `cancel()`, `release()`, or engine `shutdown()`, Rust immediately latches a terminal hold and zeroizes holdback buffers on a best-effort basis; the language wrappers cancel the upstream token stream immediately.
 

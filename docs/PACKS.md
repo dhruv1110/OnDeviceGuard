@@ -1,10 +1,13 @@
 # Guard many text inputs with one configuration
 
-Pinned policy packs, managed text sessions and guarded Flutter forms are included
-in the published SDK. When developing from a local checkout instead of a
-published release, build matching native artifacts using the
-[build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify).
-No code generation is needed in the consuming app.
+**Choose a compatible build before copying these examples.** The registry
+packages on pub.dev, Maven Central and crates.io at 0.1.0-beta.2 support the
+[low-level workflow](https://github.com/dhruv1110/OnDeviceGuard#adopt-the-sdk).
+GitHub 0.1.0-beta.3 includes packs, text sessions and guarded forms.
+The examples below target the current checkout, including whole-form callbacks
+and streaming. Follow the
+[build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify)
+to build matching native artifacts. Consuming apps need no code generation.
 
 | I want to… | Start here |
 | --- | --- |

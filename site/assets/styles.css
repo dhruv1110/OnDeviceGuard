@@ -1197,7 +1197,7 @@ td code {
 /* Cards & Bento Grid */
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 
@@ -1209,7 +1209,7 @@ td code {
 
 @media (min-width: 740px) {
   .grid-2 {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .grid-3 {
     grid-template-columns: repeat(2, 1fr);
@@ -1328,7 +1328,14 @@ td code {
   border-bottom: 1px solid var(--border-code);
 }
 
+.prose :is(p, li, .callout) code,
+.tab-panel p code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .code-lang {
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 600;
@@ -1775,9 +1782,9 @@ tbody tr:hover {
 
 .docs-layout {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 36px;
-  padding: 40px 0 72px;
+  padding-block: 40px 72px;
 }
 
 @media (min-width: 1020px) {

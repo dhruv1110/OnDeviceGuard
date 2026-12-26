@@ -28,13 +28,18 @@ qualification require separate evidence. See [qualification](docs/QUALIFICATION.
 
 ## Release and source availability
 
-The beta.3 GitHub release includes policy packs, managed text sessions and guarded forms.
-The checkout also includes streaming, moderation and wordlists, diagnostic export,
-local LLM callbacks and an experimental compact classifier. Build matching native
-artifacts from source to try these additions. See the [release notes](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/NEXT_RELEASE.md)
-and [offline evaluation guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md).
+**Start with one field.** Pick the build that supports your workflow. Keep
+the language package and its native binaries on the same version.
+
+| Goal | Build | First step |
+| --- | --- | --- |
+| Redact a card before a support ticket leaves the app | Registry 0.1.0-beta.2 | [Flutter](#flutter), [Kotlin](#kotlin--android) or [Rust](https://docs.rs/ondevice-guard-core/0.1.0-beta.2/) |
+| Reuse a policy or hold a form for edits | GitHub 0.1.0-beta.3 | [SwiftPM](#swift) or the [tagged form guide](https://github.com/dhruv1110/OnDeviceGuard/blob/v0.1.0-beta.3/docs/PACKS.md) |
+| Check multiple fields together, guard streams, moderate terms or add a local classifier | Current source checkout | [Build matching artifacts](#run-locally) and review [preview features](docs/NEXT_RELEASE.md) |
 
 ## Choose your integration
+
+The following examples target the **source checkout**. For a registry install, skip to [Adopt the SDK](#adopt-the-sdk).
 
 The source SDK can [check a whole form](docs/PACKS.md#submit-multiple-fields)
 before a single save in Flutter, Swift, Kotlin or Rust. Specify the expected
@@ -162,6 +167,11 @@ Future<String?> prepareTextForSubmission(String input) async {
 }
 ```
 
+**Check the integration.** Call `await prepareTextForSubmission('Card 4111 1111 1111 1111.')`
+from a button on an iOS or Android device. Expect `Card [REDACTED_PAYMENT_CARD].`
+Try `Order ready` and expect the original text. In a test, close the engine before
+a check and confirm your save callback never runs. Keep inputs and results out of logs.
+
 Submit only the returned value after your application's own checks. A `null`
 result or an exception must hold the submission; never fall back to sending the
 original input. If the user edits the text, evaluate a new snapshot. Only
@@ -204,7 +214,10 @@ dependencies {
 ```
 
 Import `io.github.dhruv1110.ondeviceguard.*`. Use `GuardEngine(null)`,
-`defaultPolicy()`, `captureText(String)` and `startText(snapshot, policy)`;
+`defaultPolicy()`, `captureUtf8(bytes)` and `startText(snapshot, policy)`.
+Bound input length before encoding and use `text.encodeToByteArray(throwOnInvalidSequence = true)`.
+See the [Kotlin example](https://dhruv1110.github.io/OnDeviceGuard/#quick-start).
+Both
 `job.result()` and `engine.shutdown()` are suspending calls. Release handles,
 await shutdown and explicitly `destroy()` native wrappers. The generated
 `AutoCloseable.close()` only disposes a wrapper; it does not wait for worker exit.
@@ -320,6 +333,8 @@ then a tag-triggered workflow publishes all four SDK channels and checks fresh
 consumers. Publication completes before the separate metadata-sync PR is merged.
 
 ## Documentation
+
+See the [developer experience review](docs/DEVELOPER_EXPERIENCE.md) for first-run checks and integration gaps.
 
 - [Forms, save and send callbacks, and custom packs](docs/PACKS.md)
 - [Agent integration guide](docs/agents/INTEGRATION.md) and [machine-readable inventory](docs/agents/capabilities.json)

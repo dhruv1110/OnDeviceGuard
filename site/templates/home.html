@@ -3,36 +3,36 @@
     <div>
       <div class="hero-eyebrow">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span>SDK v{{SDK_VERSION}}</span>
+        <span>GitHub v{{SDK_VERSION}}</span>
         <span>·</span>
-        <span>100% On-Device</span>
+        <span>Beta</span>
         <span>·</span>
         <span>MIT / Apache-2.0</span>
       </div>
 
-      <h1>Keep unsafe text <span class="gradient-text">off the wire</span> — right on the device.</h1>
+      <h1>Check text <span class="gradient-text">before you send it.</span></h1>
 
       <p class="hero-lead">
-        Stop <strong>profanity, custom sensitive words, prompt injections, payment cards, and API secrets</strong> locally in milliseconds. One lightweight Rust engine for <strong>Flutter, Swift, Kotlin, and Rust</strong> — zero cloud calls, zero bundled AI weights.
+        Detect supported payment cards and credentials on the device. Your app can hold a submission for edits or use a redacted copy. Works with <strong>Flutter, Swift, Kotlin and Rust</strong> without a model download.
       </p>
 
       <div class="hero-actions">
-        <a class="btn btn-primary" href="#live-labs">
-          Try Interactive Demos
+        <a class="btn btn-primary" href="#quick-start">
+          Add to your app
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
         </a>
-        <a class="btn btn-secondary" href="#quick-start">Quick Start</a>
+        <a class="btn btn-secondary" href="#live-labs">Try the demos</a>
         <a class="btn btn-secondary" href="{{ASSET_PREFIX}}catalog/">Explore {{DETECTOR_COUNT}} Detectors</a>
       </div>
 
       <div class="hero-meta">
         <span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-          Catches disguised slang (<code>sh1t</code>, <code>@sshole</code>, <code>f*u*c*k</code>)
+          Check before saving or sending
         </span>
         <span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-          Live AI stream holdback &amp; optional local LLM
+          Streaming and moderation in the source build
         </span>
         <span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
@@ -109,19 +109,19 @@
   <div class="container trust-grid">
     <div class="trust-item">
       <span class="trust-value">0 Cloud Calls</span>
-      <span class="trust-label">Runs offline in milliseconds — no servers, API keys, or tracking</span>
+      <span class="trust-label">Check locally without a server or account</span>
     </div>
     <div class="trust-item">
-      <span class="trust-value">&lt;2 MB Core</span>
-      <span class="trust-label">Zero bundled AI weights; bring your own local LLM only if needed</span>
+      <span class="trust-value">Shared Rust Core</span>
+      <span class="trust-label">Use one engine across platforms without bundled model weights</span>
     </div>
     <div class="trust-item">
       <span class="trust-value">{{DETECTOR_COUNT}} Detectors</span>
-      <span class="trust-label">Profanity, wordlists, prompt injection, PII &amp; 25+ API secrets</span>
+      <span class="trust-label">Explore the source catalog and opt-in rules</span>
     </div>
     <div class="trust-item">
       <span class="trust-value">Fail-Closed</span>
-      <span class="trust-label">Timeouts, cancellations, or errors never approve or leak text</span>
+      <span class="trust-label">A timeout, cancellation or error holds the submission</span>
     </div>
   </div>
 </section>
@@ -327,9 +327,9 @@
   <div class="container">
     <div class="section-header reveal">
       <span class="section-kicker">Quick Start</span>
-      <h2>Add to your app in minutes</h2>
+      <h2>Check one field</h2>
       <p>
-        The install commands show registry or GitHub versions. The moderation examples use the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify">source build</a> and matching native artifacts.
+        Choose your platform. Flutter and Kotlin use registry v{{REGISTRY_VERSION}}, Swift uses GitHub v{{SDK_VERSION}} and Rust uses a checkout. See <a href="{{ASSET_PREFIX}}docs/#platform-targets">platform requirements</a> before building.
       </p>
     </div>
 
@@ -365,39 +365,17 @@
 // With Flutter 3.44.6+, also add to android/gradle.properties:
 // disable-abi-filtering=true</code></pre>
             </div>
+            <p>Set the iOS deployment target to 15.0 or higher. On Android, merge the settings above with your existing configuration.</p>
+            <p><strong>Try it.</strong> Call <code>await prepareTextForSubmission('Card 4111 1111 1111 1111.')</code> from a button. Expect <code>Card [REDACTED_PAYMENT_CARD].</code> Save only the returned value. On null or error, hold the submission.</p>
+            <p>For forms, wordlists and streams, follow the <a href="{{ASSET_PREFIX}}docs/#flutter-guide">source guide</a>.</p>
           </div>
 
           <div class="code-block">
             <div class="code-header">
-              <span class="code-lang">Dart · Profanity, Custom Wordlist &amp; PII Guard</span>
+              <span class="code-lang">Dart · Check before saving</span>
               <button class="copy-btn" type="button" data-copy-target="code-flutter-usage"><span data-copy-label>Copy</span></button>
             </div>
-            <pre><code id="code-flutter-usage" data-lang="dart">import 'package:ondevice_guard/ondevice_guard.dart';
-
-final config = GuardConfig(
-  mandatoryPacks: [GuardPacks.credentials.all.v1],
-  profiles: {
-    'chatAndAi': GuardPlan.compose(
-      [
-        GuardPacks.moderation.all.v1, // profanity + prompt injection
-        GuardPacks.financial.all.v1,  // payment cards + IBANs
-        GuardPacks.contact.all.v1,    // email + phone
-        GuardPack.define(
-          id: 'com.example.chat', version: 1,
-          rules: [
-            GuardPackRule.termList(
-              id: 'brandTerms',
-              terms: ['Project Apollo', 'गोपनीय', '机密'],
-              onMatch: GuardAction.block,
-            ),
-          ],
-        ),
-      ],
-    ),
-  },
-);
-
-// Guard UI forms with GuardForm, or wrap live AI outputs with guardStream()!</code></pre>
+            <pre><code id="code-flutter-usage" data-lang="dart">{{FLUTTER_FIRST_CHECK}}</code></pre>
           </div>
         </div>
       </div>
@@ -418,7 +396,7 @@ final config = GuardConfig(
           </div>
           <div class="code-block">
             <div class="code-header">
-              <span class="code-lang">Swift · Source moderation session</span>
+              <span class="code-lang">Swift · Hold matches for edits</span>
               <button class="copy-btn" type="button" data-copy-target="code-swift-usage"><span data-copy-label>Copy</span></button>
             </div>
             <pre><code id="code-swift-usage" data-lang="swift">import OnDeviceGuard
@@ -427,12 +405,17 @@ func submitChat(
     engine: GuardEngine, text: String, send: @Sendable (String) -&gt; Void
 ) async throws -&gt; Bool {
     let session = try engine.textSession(packs: [
-        GuardPacks.moderationAllV1,
-        GuardPacks.contactAllV1,
+        GuardPacks.financialPaymentCardsV1,
         GuardPacks.credentialsAllV1
     ])
-    defer { Task { await session.close() } }
-    return try await session.submit(text, onReady: send)
+    do {
+        let approved = try await session.submit(text, onReady: send)
+        await session.close()
+        return approved
+    } catch {
+        await session.close()
+        throw error
+    }
 }
 // Owner awaits engine.shutdown() on all exit paths.</code></pre>
           </div>
@@ -452,19 +435,32 @@ func submitChat(
           </div>
           <div class="code-block">
             <div class="code-header">
-              <span class="code-lang">Kotlin · Source moderation session</span>
+              <span class="code-lang">Kotlin · Check before saving</span>
               <button class="copy-btn" type="button" data-copy-target="code-kotlin-usage"><span data-copy-label>Copy</span></button>
             </div>
             <pre><code id="code-kotlin-usage" data-lang="kotlin">import io.github.dhruv1110.ondeviceguard.*
 
-suspend fun submitChat(
-    engine: GuardEngine, text: String, send: (String) -&gt; Unit
-): Boolean = engine.textSession(
-    GuardPacks.MODERATION_ALL_V1,
-    GuardPacks.CONTACT_ALL_V1,
-    GuardPacks.CREDENTIALS_ALL_V1
-).use { session -&gt;
-    session.submit(text, send)
+// The caller owns the engine. Hold on null or exception.
+suspend fun prepareText(
+    engine: GuardEngine, text: String
+): String? = engine.validatePolicy(defaultPolicy()).use { policy -&gt;
+    if (text.length &gt; engine.maxInputBytes().toInt()) return null
+    val bytes = text.encodeToByteArray(throwOnInvalidSequence = true)
+    engine.captureUtf8(bytes).use { snapshot -&gt;
+        try {
+            engine.startText(snapshot, policy).use { job -&gt;
+                try {
+                    val result = job.result()
+                    when {
+                        result.status != Status.COMPLETE -&gt; null
+                        result.action == Action.REDACT -&gt; job.readRedactedText()
+                        result.action == Action.ALLOW -&gt; text
+                        else -&gt; null
+                    }
+                } finally { job.release() }
+            }
+        } finally { snapshot.release() }
+    }
 }
 // Owner calls engine.shutdown() then engine.destroy() in nested finally blocks.</code></pre>
           </div>
@@ -492,7 +488,7 @@ async fn submit_chat(
     engine: &amp;GuardEngine, text: &amp;str, send: impl FnOnce(&amp;str),
 ) -&gt; Result&lt;bool, Error&gt; {
     let session = engine.text_session(&amp;[
-        ids::MODERATION_ALL_V1, ids::CONTACT_ALL_V1, ids::CREDENTIALS_ALL_V1,
+        ids::FINANCIAL_PAYMENT_CARDS_V1, ids::CREDENTIALS_ALL_V1,
     ])?;
     Ok(session.submit(text, send).await?.is_some())
 }
@@ -662,7 +658,7 @@ async fn submit_chat(
           <text x="98" y="194" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-weight="500">Maven Central AAR</text>
 
           <rect x="234" y="34" width="346" height="154" rx="14" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
-          <text x="407" y="64" text-anchor="middle" fill="var(--accent)" font-size="15" font-weight="800">Shared Rust Core (&lt;2 MB · 0 Network)</text>
+          <text x="407" y="64" text-anchor="middle" fill="var(--accent)" font-size="15" font-weight="800">Shared Rust Core</text>
           <text x="407" y="90" text-anchor="middle" fill="var(--text)" font-size="12">Tier-0 Lexicons: Profanity · Prompt Injection · Custom Words</text>
           <text x="407" y="112" text-anchor="middle" fill="var(--text)" font-size="12">{{DETECTOR_COUNT}} Deterministic Scanners (PII · Cards · 25+ API Keys)</text>
           <text x="407" y="134" text-anchor="middle" fill="var(--text)" font-size="12">Live Token Stream Holdback &amp; Unicode Span Mapping</text>
@@ -698,7 +694,7 @@ async fn submit_chat(
       <div class="card">
         <h3>What It Intentionally Doesn't Do</h3>
         <ul class="scope-list">
-          <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No bundled neural weights or hidden downloads:</strong> Core binaries stay lightweight (&lt;2 MB). Semantic AI checks plug into a local model you choose via <code>GuardEscalator</code>.</span></li>
+          <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No bundled neural weights or hidden downloads:</strong> Semantic AI checks plug into a local model you choose via <code>GuardEscalator</code>.</span></li>
           <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No cloud calls or live bank/provider checks:</strong> Validates structure and checksums locally; never contacts card networks, API providers, or analytics servers.</span></li>
           <li><span class="scope-dot no" aria-hidden="true">&#10005;</span><span><strong>No automatic compliance certification:</strong> Your app calls the SDK at send/save/stream boundaries. Local guardrails help reduce leaks, not replace legal GDPR/HIPAA/PCI audits.</span></li>
         </ul>
@@ -716,37 +712,37 @@ async fn submit_chat(
 
     <div class="faq-list reveal">
       <details class="faq-item" open>
-        <summary>How does profanity, obfuscated slang, and custom wordlist filtering work?</summary>
+        <summary>How do I filter words and phrases?</summary>
         <div class="faq-body">
-          Enable <code>moderation.profanityEn@v1</code>, <code>moderation.promptInjection@v1</code>, or supply up to 2,048 custom words/phrases per rule in any language via <code>termList@v1</code>. Rust's Aho-Corasick engine optionally folds leetspeak (<code>sh1t</code>, <code>@sshole</code>), inline asterisks (<code>f*u*c*k</code>), accents, and Cyrillic/Greek lookalikes on a dedicated lexicon view—while respecting whole-word boundaries by default so normal words like <em>classic</em>, <em>assistant</em>, or prices like <code>$50</code> aren't falsely flagged.
+          In the source build, enable <code>moderation.profanityEn@v1</code> or define up to 2,048 phrases per <code>termList@v1</code> rule. Start with whole-word matching. Test ordinary messages alongside disguised terms before enabling broader matching.
         </div>
       </details>
 
       <details class="faq-item">
-        <summary>Will adding OnDeviceGuard bloat my mobile app with a huge AI model?</summary>
+        <summary>Do I need to install a model?</summary>
         <div class="faq-body">
-          No. The core SDK contains zero bundled neural weights and stays lightweight (&lt;2 MB). All {{DETECTOR_COUNT}} deterministic detectors, custom wordlists, and live streaming holdback run purely in Rust with zero downloads. If your app also wants semantic AI moderation, you can opt into <code>schemaVersion: 3</code> and connect your own local LLM via <code>GuardEscalator</code> (Apple Foundation Models, ML Kit GenAI, LiteRT-LM, or <code>llama.cpp</code>).
+          The SDK ships without model weights. The source build lets you connect an optional adapter with <code>GuardEscalator</code>. Evaluate model size, memory, errors and data handling separately.
         </div>
       </details>
 
       <details class="faq-item">
         <summary>Does OnDeviceGuard ever send user messages or telemetry to the internet?</summary>
         <div class="faq-body">
-          Never. The Rust core has zero networking, persistence, or analytics code. Even diagnostic exports (<code>exportDiagnosticsBundle()</code> and <code>toSafeLogMap()</code>) are strictly allowlisted to version numbers, counts, and timings—never user text, matched words, or policy strings.
+          The Rust engine makes no network calls. Review your own logging, storage, model adapters and telemetry. Use the SDK’s aggregate diagnostics for troubleshooting and keep text, findings and policy details out of logs.
         </div>
       </details>
 
       <details class="faq-item">
         <summary>What happens if a check times out, is canceled, or hits an input limit?</summary>
         <div class="faq-body">
-          OnDeviceGuard always fails closed. Incomplete, canceled, busy, or errored checks never return <code>allow</code> or expose a redacted copy—managed forms and streams hold the action so raw sensitive text never slips through.
+          Hold the save or send. An unfinished check cannot approve a submission or return a redacted copy. A stream may already have emitted a safe prefix. Treat an interrupted stream as incomplete.
         </div>
       </details>
 
       <details class="faq-item">
         <summary>Do Flutter, Swift, or Kotlin developers need Rust installed?</summary>
         <div class="faq-body">
-          No. Published packages on pub.dev, Swift Package Manager, and Maven Central ship with prebuilt iOS XCFramework and Android <code>arm64-v8a</code> / <code>x86_64</code> binaries. You only need Rust if you are contributing to the engine itself.
+          Registry and SwiftPM releases include native binaries. Building the current source preview requires Rust and the platform build tools.
         </div>
       </details>
     </div>

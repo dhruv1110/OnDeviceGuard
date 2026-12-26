@@ -182,9 +182,9 @@ def source_notice(version: str) -> str:
     if version != "0.1.0-beta.3":
         return ""
     return (
-        "Source preview. Streaming, moderation, custom wordlists, diagnostics export, "
-        "local LLM escalation and experimental compact classification require a source "
-        "build. GitHub beta.3 includes forms and policy packs. Registry beta.2 supports the low-level API."
+        "Registry beta.2 supports single text checks. GitHub beta.3 adds forms and packs. "
+        "Build from source for streaming, moderation, diagnostics export, local LLM "
+        "adapters and experimental classification."
     )
 
 
@@ -534,7 +534,20 @@ def build_site(
     templates_dir = root / "site/templates"
     base_tpl = (templates_dir / "base.html").read_text(encoding="utf-8")
 
+    # Publish the same complete function tested by a fresh registry consumer.
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    examples = [
+        code
+        for code in re.findall(r"```dart\n(.*?)\n```", readme, re.S)
+        if "Future<String?> prepareTextForSubmission(" in code
+    ]
+    if (
+        len(examples) != 1
+        or "import 'package:ondevice_guard/ondevice_guard.dart';" not in examples[0]
+    ):
+        raise ValueError("Missing standalone Flutter quick start")
     shared_tokens = {
+        "FLUTTER_FIRST_CHECK": html.escape(examples[0], quote=False),
         "BASE_URL": base_url,
         "SDK_VERSION": version,
         "REGISTRY_VERSION": registry_version(version),
@@ -555,9 +568,8 @@ def build_site(
             "@type": "SoftwareSourceCode",
             "name": "OnDeviceGuard",
             "description": (
-                "On-device text safety SDK for Flutter, Swift, Kotlin, and Rust: stop PII, "
-                "API secrets, obfuscated profanity, custom sensitive words, and prompt "
-                "injections locally with live AI streaming holdback and zero cloud calls."
+                "Check text before saving or sending it in Flutter, Swift, Kotlin or Rust. "
+                "Redact supported payment identifiers and credentials on the device."
             ),
             "version": version,
             "url": f"{base_url}/",
@@ -583,11 +595,10 @@ def build_site(
                     "acceptedAnswer": {
                         "@type": "Answer",
                         "text": (
-                            "Yes. Opt into moderation.profanityEn@v1, "
+                            "In the source build, opt into moderation.profanityEn@v1, "
                             "moderation.promptInjection@v1, or pass your own multilingual "
-                            "wordlists via termList@v1. Aho-Corasick scanning with optional "
-                            "homoglyph, diacritic, and leetspeak folding catches evasive "
-                            "text while avoiding common false positives."
+                            "wordlists via termList@v1. Test both benign and disguised terms "
+                            "before enabling broader matching."
                         ),
                     },
                 },
@@ -602,7 +613,7 @@ def build_site(
                             "No. The core Rust engine is lightweight, 100% offline, and "
                             "contains zero networking, analytics, or bundled neural weights. "
                             "Apps that want nuanced semantic checks can optionally attach "
-                            "their own on-device LLM via GuardEscalator."
+                            "their own on-device LLM via GuardEscalator in the source build."
                         ),
                     },
                 },
@@ -650,8 +661,8 @@ def build_site(
             "template": "home.html",
             "title": "OnDeviceGuard — On-Device PII, Profanity & AI Guardrails",
             "description": (
-                "Offline safety SDK for Flutter, Swift, Kotlin, and Rust. Stop profanity, "
-                "custom wordlists, prompt injections, PII & secrets locally with zero cloud calls."
+                "Check text on the device before saving or sending it. Try a payment card "
+                "redaction in Flutter, Swift, Kotlin or Rust and see which SDK build you need."
             ),
             "canonical": f"{base_url}/",
             "asset_prefix": "./",

@@ -24,6 +24,34 @@ class BuildSiteTests(unittest.TestCase):
             self.assertEqual(len(built_caps["detectors"]), len(caps["detectors"]))
             self.assertEqual(len(built_caps["packs"]), len(caps["packs"]))
 
+    def test_first_check_precedes_source_only_examples(self):
+        import html
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "site"
+            build_site.build_site(output_dir=out)
+            snippets = []
+            for path, target in (
+                ("index.html", "code-flutter-usage"),
+                ("docs/index.html", "doc-flutter-low"),
+            ):
+                page = (out / path).read_text()
+                start = page.index(f'id="{target}"')
+                code = page[page.index(">", start) + 1 : page.index("</code>", start)]
+                snippets.append(html.unescape(re.sub(r"<[^>]+>", "", code)))
+                self.assertIn("import 'package:ondevice_guard/ondevice_guard.dart';", snippets[-1])
+                self.assertIn("result.status != GuardStatus.complete", snippets[-1])
+                self.assertIn("await guard.close()", snippets[-1])
+                self.assertNotIn("GuardPacks", snippets[-1])
+            self.assertEqual(*snippets)
+            home = (out / "index.html").read_text()
+            kotlin = home.split('id="code-kotlin-usage"', 1)[1].split("</code>", 1)[0]
+            self.assertIn("captureUtf8", kotlin)
+            self.assertIn("throwOnInvalidSequence", kotlin)
+            self.assertNotIn("captureText", kotlin)
+            self.assertLess(page.index('id="doc-flutter-low"'), page.index('id="doc-flutter-form"'))
+
     def test_source_preview_is_distinct_from_beta(self):
         notice = build_site.source_notice("0.1.0-beta.3")
         self.assertIn("local LLM", notice)
