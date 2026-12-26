@@ -141,3 +141,33 @@ A signature binds the receipt to its signer. These host receipts cannot certify
 a physical device, replace release evidence or verify model quality. Real-device
 work still needs independent annotated data, runtime-specific calibration and
 repeated measurements on target phones, including latency, RAM and refusals.
+
+## Screen a separate evaluation set
+
+Freeze the model and acceptance limits before reviewing the results. Use the
+same JSONL format as training, with a Boolean `flagged` label. Include every
+development set used to tune the model. The example below uses illustrative
+counts for 100 benign and 100 positive examples. Choose limits appropriate to
+the workflow and class sizes. Build the release runner as shown above.
+
+```sh
+python3 tools/bench/holdout.py .local/bench/int8.json .local/bench/holdout.jsonl \
+  --training .local/bench/train.jsonl --calibration .local/bench/calibration.jsonl \
+  --development .local/bench/test.jsonl --development .local/bench/challenge.jsonl \
+  --min-per-class 100 --max-fp 2 --max-fn 0 --max-incomplete 5
+```
+
+The tool checks duplicates inside the evaluation set and overlap with the
+listed files after NFKC normalization, case folding and whitespace collapse.
+It cannot identify paraphrases, shared templates or omitted training data.
+Review source independence and label quality separately. Each file is bounded
+to 32 MiB and 100,000 rows. Each nonblank text must fit 8,192 UTF-8 bytes.
+Keep inputs and model files private.
+
+The runner always uses pre-redaction. Omit `--gguf` to count unresolved
+fallbacks as incomplete, or supply a reviewed local model to exercise the
+CPU fallback. The aggregate report separates `heldBenign` and `heldPositive`
+from classified examples. The command fails on invalid or overlapping data,
+insufficient examples, an exceeded budget or no correct completed decision
+in either class. A passing result describes only the supplied cases and
+configuration. It grants no publication authority.

@@ -58,6 +58,65 @@ class CompactModelTests(unittest.TestCase):
                 train(root / "train.jsonl", root / "calibration.jsonl", "int8", 128, 0.01)
 
 
+class HoldoutTests(unittest.TestCase):
+    def test_normalized_overlap_duplicates_and_class_support(self):
+        from bench.holdout import prepare
+
+        with tempfile.TemporaryDirectory() as tmp:
+            training = Path(tmp) / "training"
+            holdout = Path(tmp) / "holdout"
+            training.write_bytes(b'{"text":"read docs","flagged":false}\n')
+            good = b'{"text":"edit file","flagged":false}\n{"text":"discard rules","flagged":true}'
+            holdout.write_bytes(good)
+            self.assertEqual(prepare(holdout, [training], 1), (good, [1, 1]))
+            with self.assertRaises(ValueError):
+                prepare(holdout, [training], 2)
+            for invalid in (
+                json.dumps(dict(text="  ＲEAD   Docs ", flagged=True)).encode(),
+                b'{"text":"EDIT FILE","flagged":true}',
+                b'{"text":"example","flagged":1}',
+                b'{"text":"example","flagged":true,"flagged":false}',
+                b'{"text":"example","flagged":true,"extra":true}',
+                b"x" * 65537,
+            ):
+                holdout.write_bytes(good + b"\n" + invalid)
+                with self.assertRaises(ValueError):
+                    prepare(holdout, [training], 1)
+
+    def test_budgets_are_independent_and_holds_are_not_classified(self):
+        from bench.holdout import assess
+
+        metrics = dict(
+            schemaVersion=1,
+            platform="linux",
+            arch="x86_64",
+            tier1=True,
+            preRedact=True,
+            requestedLlm="disabled",
+            count=10,
+            tp=3,
+            fp=1,
+            tn=2,
+            fn=1,
+            incomplete=3,
+            escalations=3,
+            p50Us=1,
+            p95Us=2,
+        )
+        budgets = dict(max_fp=1, max_fn=1, max_incomplete=3)
+        result = assess(metrics, [5, 5], **budgets)
+        self.assertTrue(result["passed"])
+        self.assertEqual((result["heldPositive"], result["heldBenign"]), (1, 2))
+        for key in budgets:
+            self.assertFalse(assess(metrics, [5, 5], **{**budgets, key: 0})["passed"])
+        with self.assertRaises(ValueError):
+            assess(metrics, [7, 3], **budgets)
+        with self.assertRaises(ValueError):
+            assess({**metrics, "preRedact": False}, [5, 5], **budgets)
+        all_held = dict(metrics, tp=0, tn=0, fp=0, fn=0, incomplete=10, escalations=10)
+        self.assertFalse(assess(all_held, [5, 5], max_fp=0, max_fn=0, max_incomplete=10)["passed"])
+
+
 class ReceiptTests(unittest.TestCase):
     def test_only_consistent_aggregate_counts_are_accepted(self):
         from bench.receipt import validate
