@@ -5,6 +5,7 @@ part of '../ondevice_guard.dart';
 /// [GuardedTextFormField] while preserving IME composing underlines and
 /// automatically clearing stale highlights on edit.
 class GuardedTextEditingController extends TextEditingController {
+  /// Creates a controller with optional initial text and highlight styling.
   GuardedTextEditingController({super.text, this.highlightStyle});
 
   /// Custom highlight style for flagged spans. Defaults to a theme-aware

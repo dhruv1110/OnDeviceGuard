@@ -142,6 +142,7 @@ impl Workflow {
         let parts = json_parts(input)?;
         let mut output = Zeroizing::new(String::with_capacity(input.len()));
         let mut cursor = 0;
+        let mut replaced = 0;
         for part in parts {
             let report = call.evaluate(&self.plan, &part.value).await?;
             let mut replacement = checked_copy(&self.plan, &report, &part.value)?;
@@ -167,12 +168,19 @@ impl Workflow {
                 }
                 output.push_str(&input[cursor..part.start]);
                 output.push_str(&serde_json::to_string(&text).map_err(|_| Error::InternalFailure)?);
+                replaced += 1;
                 cursor = part.end;
                 call.limit(output.len())?;
             }
         }
         output.push_str(&input[cursor..]);
         call.limit(output.len())?;
+        let mut m = lock(&self.engine.shared.impact);
+        crate::impact::add(&mut m.json_documents_checked, 1);
+        if replaced > 0 {
+            crate::impact::add(&mut m.json_documents_redacted, 1);
+            crate::impact::add(&mut m.json_values_redacted, replaced);
+        }
         Ok(std::mem::take(&mut output))
     }
 
@@ -245,6 +253,9 @@ impl Workflow {
         aliases.values.extend(staged.values);
         aliases.bytes += staged.bytes;
         aliases.allowed = staged.allowed;
+        if !aliases.allowed.is_empty() {
+            crate::impact::add(&mut lock(&self.engine.shared.impact).texts_pseudonymized, 1);
+        }
         Ok(std::mem::take(&mut output))
     }
 
@@ -361,7 +372,7 @@ impl Call<'_> {
         self.limit(text.len())?;
         let engine = &self.0.engine;
         let snapshot = engine.capture_text(text)?;
-        let started = engine.start_plan(&snapshot, plan.clone());
+        let started = engine.start_preview(&snapshot, plan.clone());
         snapshot.release();
         let job = Managed(started?);
         *lock(&self.0.job) = Arc::downgrade(&job.0);
@@ -407,7 +418,7 @@ fn checked_copy(
         return Ok(None);
     }
     crate::engine::redact_text(text, report.findings.clone())
-        .map(Some)
+        .map(|(text, _)| Some(text))
         .ok_or(Error::ArtifactUnavailable)
 }
 

@@ -294,12 +294,13 @@ internal class GuardBridge(
         }
     }
 
-    override suspend fun startText(engineId: String, snapshotId: String, policyId: String): String = safe {
+    override suspend fun startText(engineId: String, snapshotId: String, policyId: String, preview: Boolean): String = safe {
         access(engineId) { session ->
             if (session.jobs.size >= 64) error("ResourceLimit")
             val snapshot = session.snapshots[snapshotId] ?: error("InvalidReference")
             val policy = session.policies[policyId] ?: error("InvalidReference")
-            val job = session.engine.startText(snapshot, policy)
+            val job = if (preview) session.engine.startPreview(snapshot, policy)
+                else session.engine.startText(snapshot, policy)
             val id = job.id()
             session.jobs[id] = OwnedEvaluation(job)
             id
@@ -528,6 +529,10 @@ internal class GuardBridge(
             val job = session.jobs[jobId] ?: error("ReleasedReference")
             job.handle.failEscalation(requestNonce, reason.toNative()).toFlutter()
         }
+    }
+
+    override suspend fun exportImpactMetrics(engineId: String): String = safe {
+        access(engineId) { it.engine.exportImpactMetrics() }
     }
 
     override suspend fun exportDiagnosticsBundle(engineId: String): String = safe {

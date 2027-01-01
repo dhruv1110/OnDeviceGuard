@@ -10,6 +10,16 @@ final class ContractTests: XCTestCase {
                 XCTAssertTrue(result.redactedText == "😀 Call us at [REDACTED_PHONE_NUMBER].")
                 let control = try await session.evaluateReport("Order ID: 202.555.0104")
                 XCTAssertTrue(control.canSubmit)
+                let impact = engine.impactMetrics()
+                XCTAssertEqual(impact.textsEvaluated, 2)
+                XCTAssertEqual(impact.textsFlagged, 1)
+                XCTAssertEqual(impact.redactDecisions, 1)
+                XCTAssertEqual(impact.textsRedacted, 1)
+                XCTAssertEqual(impact.redactionsPerformed, 1)
+                let data = try engine.exportImpactMetrics()
+                let envelope = try JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any]
+                XCTAssertEqual(envelope?["schemaVersion"] as? Int, 1)
+                XCTAssertEqual((envelope?["metrics"] as? [String: Int])?["textsRedacted"], 1)
             } catch {
                 await session.close()
                 throw error
@@ -37,6 +47,10 @@ final class ContractTests: XCTestCase {
             XCTAssertThrowsError(try scope.restoreLocal(reply: alias))
             let summary = try await scope.compare(samples: ["user@example.invalid", "चूतिया"])
             XCTAssertTrue(summary.contains(#""newHolds":1"#))
+            let counts = engine.impactMetrics()
+            XCTAssertEqual(counts.textsEvaluated, 0)
+            XCTAssertEqual(counts.jsonDocumentsRedacted, 1)
+            XCTAssertEqual(counts.textsPseudonymized, 1)
             scope.release()
             do {
                 _ = try await scope.protectJson(input: "{}")

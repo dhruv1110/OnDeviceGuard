@@ -58,6 +58,8 @@ mod cascade;
 mod detectors;
 mod developer_notice;
 mod engine;
+mod impact;
+pub use impact::ImpactMetrics;
 mod escalation;
 mod normalize;
 pub mod packs;

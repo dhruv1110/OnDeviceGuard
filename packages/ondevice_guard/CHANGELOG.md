@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Read engine-local impact counts and export a versioned JSON snapshot with no telemetry.
+- Document public Flutter APIs and enforce 90% Dart documentation coverage in CI.
+
 - Add opt-in phone v2 and contact v3 packs for English call cues, standalone formats and spaced extensions.
 
 - Add eight pinned policies and a bounded workflow for JSON, local aliases and policy comparison.

@@ -44,6 +44,7 @@ class _EscalationLexiconSuiteScreenState
         candidate: GuardPlan.compose([GuardPacks.moderation.multilingual.v1]),
       );
       try {
+        final timings = <int>[];
         final durations = <int>[];
         const email = 'user@example.invalid';
         for (var i = 0; i < 100; i++) {
@@ -60,7 +61,21 @@ class _EscalationLexiconSuiteScreenState
             throw StateError('Workflow result mismatch');
           }
           durations.add(watch.elapsedMicroseconds);
+          watch.reset();
+          final counts = await guard.impactMetrics();
+          timings.add(watch.elapsedMicroseconds);
+          if (counts.jsonDocumentsRedacted != i + 1 ||
+              counts.textsPseudonymized != i + 1 ||
+              counts.textsEvaluated != 0) {
+            throw StateError('Impact count mismatch');
+          }
         }
+        timings.sort();
+        _results.add((
+          name: 'Local impact snapshot',
+          passed: true,
+          detail: '100 rounds • p50 ${timings[49]} µs • p95 ${timings[94]} µs',
+        ));
         durations.sort();
         _results.add((
           name: 'JSON, aliases and paired policy comparison',

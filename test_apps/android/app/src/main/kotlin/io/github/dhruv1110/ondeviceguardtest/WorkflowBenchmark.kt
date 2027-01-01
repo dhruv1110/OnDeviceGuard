@@ -64,6 +64,14 @@ internal object WorkflowBenchmark {
                                     val summary = JSONObject(workflow.compare(samples))
                                     check(summary.getInt("newHolds") == 1 && summary.getInt("newApprovals") == 1)
                                     record("compare", tick)
+                                    tick = System.nanoTime()
+                                    val impact = engine.impactMetrics()
+                                    val expected = (it + 1).toULong()
+                                    check(impact.jsonDocumentsRedacted == expected && impact.textsPseudonymized == expected)
+                                    record("impact", tick)
+                                    tick = System.nanoTime()
+                                    check(engine.exportImpactMetrics().isNotEmpty())
+                                    record("impactExport", tick)
                                 }
                             } finally {
                                 workflow.release()
@@ -86,6 +94,10 @@ internal object WorkflowBenchmark {
         }
         for ((key, values) in times) {
             values.sort()
+            if (key == "impact") {
+                metrics.put("impactP50Ns", values[49])
+                metrics.put("impactP95Ns", values[94])
+            }
             metrics.put(key + "P50Us", values[49] / 1000)
             metrics.put(key + "P95Us", values[94] / 1000)
         }

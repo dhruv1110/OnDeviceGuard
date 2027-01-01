@@ -63,6 +63,8 @@ cd packages/ondevice_guard
 flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed lib test pigeons
 flutter analyze
+dart doc --output=../../.local/guard-api
+python3 ../../tools/check_dartdoc.py ../../.local/guard-api/index.json
 flutter test
 cd example
 flutter pub get --enforce-lockfile
@@ -74,7 +76,11 @@ flutter test
 The helper copies only `generated/ThirdPartyNotices.txt`. It does not resolve a license
 inventory, refresh notices or build compliant release artifacts. Do not use it in place
 of `tools/third_party.py` for distribution. The `flutter-source` CI job runs this lane and
-checks Pigeon reproducibility on pushes and pull requests.
+checks Pigeon reproducibility on pushes and pull requests. It also requires at
+least 90% public API documentation in the generated Dartdoc index, including
+exported generated types. Maintain model and field comments in the Pigeon schema
+and pack documentation in the catalog generator. The gate uses the symbol
+counting rules from Pana 0.23.20 and checks both public Dart libraries.
 
 If the Pigeon schema changes, regenerate all three outputs and review their diffs with the
 authored adapters. See [generation ownership](docs/ARCHITECTURE.md#generated-and-copied-files).

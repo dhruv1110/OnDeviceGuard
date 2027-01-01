@@ -184,6 +184,7 @@ private func nilOrValue<T>(_ value: Any?) -> T? {
 }
 
 
+/// Strongest requested action. Check completion before using any output.
 enum GuardAction: Int, CaseIterable {
   case allow = 0
   case warn = 1
@@ -192,6 +193,7 @@ enum GuardAction: Int, CaseIterable {
   case block = 4
 }
 
+/// Terminal state of a check. Only complete results can authorize a handoff.
 enum GuardStatus: Int, CaseIterable {
   case complete = 0
   case incomplete = 1
@@ -199,6 +201,7 @@ enum GuardStatus: Int, CaseIterable {
   case failed = 3
 }
 
+/// Supported legacy detector types. Use a pack for versioned detector IDs.
 enum GuardDetector: Int, CaseIterable {
   case paymentCard = 0
   case iban = 1
@@ -208,12 +211,14 @@ enum GuardDetector: Int, CaseIterable {
   case customRegex = 5
 }
 
+/// Fallback when a rule cannot run. Required failures always hold submission.
 enum GuardUnavailable: Int, CaseIterable {
   case recordWarning = 0
   case needsReview = 1
   case block = 2
 }
 
+/// How far a rule progressed on the evaluated snapshot.
 enum GuardCoverageState: Int, CaseIterable {
   case completed = 0
   case skipped = 1
@@ -222,26 +227,31 @@ enum GuardCoverageState: Int, CaseIterable {
   case canceled = 4
 }
 
+/// Whether cancellation won the race with the terminal result.
 enum GuardCancelAck: Int, CaseIterable {
   case requested = 0
   case alreadyTerminal = 1
 }
 
+/// Whether to replace supported matches inline or stop output on a match.
 enum GuardStreamEmitMode: Int, CaseIterable {
   case redactInStream = 0
   case holdOnMatch = 1
 }
 
+/// Handling for patterns without a bounded safe streaming window.
 enum GuardUnboundedCustomMode: Int, CaseIterable {
   case reject = 0
   case bufferUntilFinish = 1
 }
 
+/// Processing location supported by a caller-provided semantic adapter.
 enum GuardAdapterProfile: Int, CaseIterable {
   case strictLocal = 0
   case managedServices = 1
 }
 
+/// Fixed failure codes for semantic checks. Never pass exception text.
 enum GuardAdapterFailureReason: Int, CaseIterable {
   case adapterUnavailable = 0
   case adapterSafetyRefusal = 1
@@ -253,19 +263,29 @@ enum GuardAdapterFailureReason: Int, CaseIterable {
   case adapterError = 7
 }
 
+/// Whether the native job accepted a reply before reaching a terminal state.
 enum GuardSubmitAck: Int, CaseIterable {
   case accepted = 0
   case alreadyTerminal = 1
 }
 
+/// Per-engine admission, memory and processing budgets validated at creation.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardLimits: Hashable, CustomStringConvertible {
+  /// Largest accepted original input in UTF-8 bytes.
   var maxInputBytes: Int64
+  /// Byte ceiling for the engine's normalized working view.
   var maxNormalizedBytes: Int64
+  /// Maximum number of findings collected in one evaluation.
   var maxFindings: Int64
+  /// Maximum retained text allocations for this engine.
   var maxSnapshots: Int64
+  /// Combined original byte budget across retained inputs.
   var maxRetainedBytes: Int64
+  /// Maximum waiting evaluations before admission reports busy.
   var maxQueuedJobs: Int64
+  /// Wall-clock evaluation budget in milliseconds, including queue wait.
   var deadlineMs: Int64
 
 
@@ -323,14 +343,23 @@ struct GuardLimits: Hashable, CustomStringConvertible {
   }
 }
 
+/// A legacy detector with its match action, fallback and exact exceptions.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardRule: Hashable, CustomStringConvertible {
+  /// Caller-defined identifier. Keep it free of user data.
   var id: String
+  /// Detector selected by the rule.
   var detector: GuardDetector
+  /// Whether an unavailable check prevents a complete result.
   var required: Bool
+  /// Action requested when the detector returns a finding.
   var onMatch: GuardAction
+  /// Fallback if this check cannot finish.
   var onUnavailable: GuardUnavailable
+  /// Expression for the custom regex detector only.
   var pattern: String? = nil
+  /// Exact candidate strings to exclude from this rule.
   var allowlist: [String]
 
 
@@ -388,10 +417,15 @@ struct GuardRule: Hashable, CustomStringConvertible {
   }
 }
 
+/// An ordered legacy rule set validated before use.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardPolicy: Hashable, CustomStringConvertible {
+  /// Caller-defined identifier. Keep it free of user data.
   var id: String
+  /// Caller-defined policy revision used to identify the evaluated rules.
   var version: String
+  /// Ordered detector declarations, validated together by the engine.
   var rules: [GuardRule]
 
 
@@ -433,15 +467,25 @@ struct GuardPolicy: Hashable, CustomStringConvertible {
   }
 }
 
+/// A half-open range in original text. Contains offsets, never the substring.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardFinding: Hashable, CustomStringConvertible {
+  /// Inclusive byte offset in the original UTF-8 text.
   var startUtf8: Int64
+  /// Exclusive byte offset in the original UTF-8 text.
   var endUtf8: Int64
+  /// Inclusive code unit offset for indexing the original Dart string.
   var startUtf16: Int64
+  /// Exclusive code unit offset for indexing the original Dart string.
   var endUtf16: Int64
+  /// Detector selected by the rule.
   var detector: GuardDetector
+  /// Identifier of the rule responsible for this entry.
   var ruleId: String
+  /// Grouping of the detected content for presentation.
   var category: String
+  /// Structural match reason, without the matched value.
   var evidence: String
 
 
@@ -503,13 +547,21 @@ struct GuardFinding: Hashable, CustomStringConvertible {
   }
 }
 
+/// Execution state and processed byte count for one rule.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardCoverage: Hashable, CustomStringConvertible {
+  /// Identifier of the rule responsible for this entry.
   var ruleId: String
+  /// Detector selected by the rule.
   var detector: GuardDetector
+  /// Whether an unavailable check prevents a complete result.
   var required: Bool
+  /// Whether this rule completed, stopped or failed.
   var state: GuardCoverageState
+  /// Number of original UTF-8 bytes covered by this rule.
   var processedUtf8Bytes: Int64
+  /// Optional structural reason for unavailable or partial coverage.
   var reason: String? = nil
 
 
@@ -563,17 +615,29 @@ struct GuardCoverage: Hashable, CustomStringConvertible {
   }
 }
 
+/// Legacy evaluation outcome. A complete status alone cannot authorize sending.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardResult: Hashable, CustomStringConvertible {
+  /// Opaque identifier of this evaluation. Never use as an analytics key.
   var evaluationId: String
+  /// Opaque identifier binding this result to its original text.
   var snapshotId: String
+  /// Identifier supplied when defining the evaluated policy.
   var policyId: String
+  /// Revision of the evaluated policy.
   var policyVersion: String
+  /// Completion state. Hold input on incomplete, failed or canceled checks.
   var status: GuardStatus
+  /// Strongest action selected by the policy.
   var action: GuardAction
+  /// Original ranges reported by matching rules. Ranges can overlap.
   var findings: [GuardFinding]
+  /// Per-rule processing outcomes, including unavailable checks.
   var coverage: [GuardCoverage]
+  /// Structural warnings that require attention before submission.
   var warnings: [String]
+  /// Native evaluation time in microseconds, excluding queue wait.
   var elapsedMicros: Int64
 
 
@@ -643,16 +707,27 @@ struct GuardResult: Hashable, CustomStringConvertible {
   }
 }
 
+/// Features and format support reported by the loaded native core.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardCapabilities: Hashable, CustomStringConvertible {
+  /// Revision of the native data format.
   var schemaVersion: Int64
+  /// Version of the Rust library loaded by the plugin.
   var coreVersion: String
+  /// Native execution profile reported by the engine.
   var profile: String
+  /// Legacy detectors available in this build.
   var detectors: [GuardDetector]
+  /// Country codes supported by the legacy IBAN validator.
   var ibanCountries: [String]
+  /// Whether the core reports model support.
   var models: Bool
+  /// Whether optical character recognition is supported.
   var ocr: Bool
+  /// Whether the engine accepts image inputs.
   var images: Bool
+  /// Whether the native build supports incremental text checks.
   var streaming: Bool
 
 
@@ -718,15 +793,25 @@ struct GuardCapabilities: Hashable, CustomStringConvertible {
   }
 }
 
+/// A local engine utilization sample. Counts may be sampled at different times.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardDiagnostics: Hashable, CustomStringConvertible {
+  /// Revision of the native data format.
   var schemaVersion: Int64
+  /// Version of the Rust library loaded by the plugin.
   var coreVersion: String
+  /// Native execution profile reported by the engine.
   var profile: String
+  /// Dequeued jobs, including cancellations. Use impact metrics for completed checks.
   var completedEvaluations: Int64
+  /// Accumulated processing time in microseconds, excluding queue wait.
   var totalExecutionMicros: Int64
+  /// Original bytes still retained by the engine.
   var retainedInputBytes: Int64
+  /// Original text allocations still held by snapshots or jobs.
   var retainedSnapshots: Int64
+  /// Whether the engine has stopped accepting new work.
   var closing: Bool
 
 
@@ -828,14 +913,23 @@ struct GuardCreated: Hashable, CustomStringConvertible {
   }
 }
 
+/// Processing and holdback limits for a single incremental text stream.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardStreamConfig: Hashable, CustomStringConvertible {
+  /// Inline replacement or hold-on-match behavior.
   var emitMode: GuardStreamEmitMode
+  /// Time budget in milliseconds for processing each push.
   var perPushDeadlineMs: Int64
+  /// Total UTF-8 input budget for one stream.
   var maxSessionBytes: Int64
+  /// Maximum pending input bytes before the stream must hold.
   var maxHoldbackBytes: Int64
+  /// Bound on consecutive invisible bytes during stream processing.
   var maxInvisibleRunBytes: Int64
+  /// Largest permitted grapheme cluster in UTF-8 bytes.
   var maxGraphemeBytes: Int64
+  /// Fallback for patterns with no finite streaming width.
   var unboundedCustomMode: GuardUnboundedCustomMode
 
 
@@ -893,14 +987,23 @@ struct GuardStreamConfig: Hashable, CustomStringConvertible {
   }
 }
 
+/// One push result. Stop reading upstream when the stream is held.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardStreamStep: Hashable, CustomStringConvertible {
+  /// Whether the caller must stop and withhold any remaining input.
   var held: Bool
+  /// Processed output ready for this step, possibly empty.
   var text: String
+  /// Number of original bytes still pending a safe boundary.
   var withheldUtf8: Int64
+  /// Cumulative original byte position advanced by the stream.
   var emittedUtf8: Int64
+  /// Cumulative number of confirmed findings.
   var findingsCount: Int64
+  /// Whether any output has already been emitted.
   var hadPartialOutput: Bool
+  /// Native report metadata. Contains caller labels and must stay private.
   var reportJson: String? = nil
 
 
@@ -958,11 +1061,17 @@ struct GuardStreamStep: Hashable, CustomStringConvertible {
   }
 }
 
+/// Terminal stream result. Earlier emitted output cannot be revoked.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardStreamFinal: Hashable, CustomStringConvertible {
+  /// Final processed suffix. Repeat finish calls return an empty string.
   var emittedText: String
+  /// Whether the caller must stop and withhold any remaining input.
   var held: Bool
+  /// Whether any output has already been emitted.
   var hadPartialOutput: Bool
+  /// Native report metadata. Contains caller labels and must stay private.
   var reportJson: String
 
 
@@ -1008,16 +1117,27 @@ struct GuardStreamFinal: Hashable, CustomStringConvertible {
   }
 }
 
+/// Time-limited adapter input for one job. Never log the text or identifiers.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct GuardEscalationRequest: Hashable, CustomStringConvertible {
+  /// Revision of the native data format.
   var schemaVersion: Int64
+  /// Opaque identifier of this evaluation. Never use as an analytics key.
   var evaluationId: String
+  /// Opaque identifier binding this result to its original text.
   var snapshotId: String
+  /// One-use binding between this request and its adapter response.
   var requestNonce: String
+  /// Identifier of the rule responsible for this entry.
   var ruleId: String
+  /// Private adapter input after any configured local redaction.
   var inputText: String
+  /// Categories requiring one verdict each.
   var requestedCategories: [String]
+  /// Milliseconds remaining when the request was prepared.
   var deadlineRemainingMs: Int64
+  /// Processing location constraint the adapter must satisfy.
   var requiredPrivacyProfile: GuardAdapterProfile
 
 
@@ -1291,7 +1411,7 @@ protocol GuardHostApi {
   func releaseWorkflow(engineId: String, workflowId: String) async throws
   func packReport(engineId: String, jobId: String) async throws -> String
   func captureText(engineId: String, utf16: [Int64]) async throws -> String
-  func startText(engineId: String, snapshotId: String, policyId: String) async throws -> String
+  func startText(engineId: String, snapshotId: String, policyId: String, preview: Bool) async throws -> String
   func result(engineId: String, jobId: String) async throws -> GuardResult
   func cancel(engineId: String, jobId: String) async throws -> GuardCancelAck
   func readRedactedText(engineId: String, jobId: String) async throws -> String
@@ -1310,6 +1430,7 @@ protocol GuardHostApi {
   func submitEscalationVerdictJson(engineId: String, jobId: String, verdictJson: String) async throws -> GuardSubmitAck
   func failEscalation(engineId: String, jobId: String, requestNonce: String, reason: GuardAdapterFailureReason) async throws -> GuardSubmitAck
   func exportDiagnosticsBundle(engineId: String) async throws -> String
+  func exportImpactMetrics(engineId: String) async throws -> String
   func normalizeLexiconTerm(term: String, foldObfuscation: Bool) async throws -> String
 }
 
@@ -1509,9 +1630,10 @@ class GuardHostApiSetup {
         let engineIdArg = args[0] as! String
         let snapshotIdArg = args[1] as! String
         let policyIdArg = args[2] as! String
+        let previewArg = args[3] as! Bool
         Task { @MainActor in
           do {
-            let result = try await api.startText(engineId: engineIdArg, snapshotId: snapshotIdArg, policyId: policyIdArg)
+            let result = try await api.startText(engineId: engineIdArg, snapshotId: snapshotIdArg, policyId: policyIdArg, preview: previewArg)
             reply(wrapResult(result))
           } catch {
             reply(wrapError(error))
@@ -1847,6 +1969,23 @@ class GuardHostApiSetup {
       }
     } else {
       exportDiagnosticsBundleChannel.setMessageHandler(nil)
+    }
+    let exportImpactMetricsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.exportImpactMetrics\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      exportImpactMetricsChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        Task { @MainActor in
+          do {
+            let result = try await api.exportImpactMetrics(engineId: engineIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      exportImpactMetricsChannel.setMessageHandler(nil)
     }
     let normalizeLexiconTermChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.normalizeLexiconTerm\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

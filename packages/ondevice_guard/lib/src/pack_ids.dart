@@ -2,10 +2,13 @@
 // dart format off
 part of '../ondevice_guard.dart';
 
+/// Pinned policy packs grouped by use case and revision.
 abstract final class GuardPacks {
+  /// Available baseline packs with explicit revision selectors.
   static const baseline = (
     supportedPiiAndSecrets: (v1: GuardPack.ref('baseline.supportedPiiAndSecrets@v1'),),
   );
+  /// Available identity packs with explicit revision selectors.
   static const identity = (
     india: (v1: GuardPack.ref('identity.india@v1'),),
     unitedStates: (v1: GuardPack.ref('identity.unitedStates@v1'),),
@@ -13,6 +16,7 @@ abstract final class GuardPacks {
     canada: (v1: GuardPack.ref('identity.canada@v1'),),
     all: (v1: GuardPack.ref('identity.all@v1'),),
   );
+  /// Available financial packs with explicit revision selectors.
   static const financial = (
     paymentCards: (v1: GuardPack.ref('financial.paymentCards@v1'),),
     iban: (v1: GuardPack.ref('financial.iban@v1'),),
@@ -20,12 +24,14 @@ abstract final class GuardPacks {
     usRouting: (v1: GuardPack.ref('financial.usRouting@v1'),),
     all: (v1: GuardPack.ref('financial.all@v1'),),
   );
+  /// Available contact packs with explicit revision selectors.
   static const contact = (
     email: (v1: GuardPack.ref('contact.email@v1'), v2: GuardPack.ref('contact.email@v2'),),
     internationalPhone: (v1: GuardPack.ref('contact.internationalPhone@v1'), v2: GuardPack.ref('contact.internationalPhone@v2'),),
     all: (v1: GuardPack.ref('contact.all@v1'), v2: GuardPack.ref('contact.all@v2'), v3: GuardPack.ref('contact.all@v3'),),
     phone: (v1: GuardPack.ref('contact.phone@v1'), v2: GuardPack.ref('contact.phone@v2'),),
   );
+  /// Available credentials packs with explicit revision selectors.
   static const credentials = (
     github: (v1: GuardPack.ref('credentials.github@v1'),),
     gitlab: (v1: GuardPack.ref('credentials.gitlab@v1'),),
@@ -42,12 +48,15 @@ abstract final class GuardPacks {
     privateKeys: (v1: GuardPack.ref('credentials.privateKeys@v1'),),
     all: (v1: GuardPack.ref('credentials.all@v1'),),
   );
+  /// Available contextual packs with explicit revision selectors.
   static const contextual = (
     labeledSecrets: (v1: GuardPack.ref('contextual.labeledSecrets@v1'),),
   );
+  /// Available privacy packs with explicit revision selectors.
   static const privacy = (
     extended: (v1: GuardPack.ref('privacy.extended@v1'),),
   );
+  /// Available moderation packs with explicit revision selectors.
   static const moderation = (
     promptInjection: (v1: GuardPack.ref('moderation.promptInjection@v1'),),
     profanityEn: (v1: GuardPack.ref('moderation.profanityEn@v1'), v2: GuardPack.ref('moderation.profanityEn@v2'),),
@@ -64,6 +73,7 @@ abstract final class GuardPacks {
     granularEn: (v1: GuardPack.ref('moderation.granularEn@v1'),),
     multilingual: (v1: GuardPack.ref('moderation.multilingual@v1'),),
   );
+  /// Available preset packs with explicit revision selectors.
   static const preset = (
     chatSafety: (v1: GuardPack.ref('preset.chatSafety@v1'),),
     childSafety: (v1: GuardPack.ref('preset.childSafety@v1'),),
@@ -76,61 +86,118 @@ abstract final class GuardPacks {
   );
 }
 
+/// Versioned detector IDs for use in custom pack rules.
 abstract final class GuardDetectors {
+  /// 13–19 digits with Luhn, spaces or hyphens.
   static const paymentCardV1 = 'paymentCard@v1';
+  /// Original 17 countries, declared length and mod-97.
   static const ibanV1 = 'iban@v1';
+  /// Formatted or labeled US SSN candidates.
   static const usSsnV1 = 'usSsn@v1';
+  /// Classic and fine-grained GitHub PAT shapes.
   static const githubPatV1 = 'githubPat@v1';
+  /// Supported PEM private key blocks.
   static const privateKeyV1 = 'privateKey@v1';
+  /// Caller-provided bounded regex.
   static const customRegexV1 = 'customRegex@v1';
+  /// PAN holder-type and structure.
   static const indiaPanV1 = 'indiaPan@v1';
+  /// 12 digits with Verhoeff check.
   static const indiaAadhaarV1 = 'indiaAadhaar@v1';
+  /// Permitted UK prefixes, six digits and suffix A–D.
   static const ukNinoV1 = 'ukNino@v1';
+  /// 3-3-3 groups or labeled SIN, Luhn.
   static const canadaSinV1 = 'canadaSin@v1';
+  /// ABA or routing label and nine-digit weighted checksum.
   static const usRoutingNumberV1 = 'usRoutingNumber@v1';
+  /// Additional fixed country lengths with mod-97.
   static const ibanExtendedV1 = 'ibanExtended@v1';
+  /// ASCII non-quoted mailbox and dotted DNS domain.
   static const emailAddressV1 = 'emailAddress@v1';
+  /// Explicit + and supported calling code, 7–15 digits.
   static const internationalPhoneV1 = 'internationalPhone@v1';
+  /// GitHub OAuth, user and installation token shapes.
   static const githubAppV1 = 'githubApp@v1';
+  /// GitLab personal access token shape.
   static const gitlabTokenV1 = 'gitlabToken@v1';
+  /// AWS access key identifiers only.
   static const awsAccessKeyIdV1 = 'awsAccessKeyId@v1';
+  /// Google API key shape.
   static const googleApiKeyV1 = 'googleApiKey@v1';
+  /// Azure storage AccountKey field.
   static const azureStorageV1 = 'azureStorage@v1';
+  /// Secret and restricted keys, excluding publishable keys.
   static const stripeKeyV1 = 'stripeKey@v1';
+  /// Project and service account key shapes.
   static const openAiKeyV1 = 'openAiKey@v1';
+  /// Anthropic API key candidates.
   static const anthropicKeyV1 = 'anthropicKey@v1';
+  /// Hugging Face user tokens.
   static const huggingFaceTokenV1 = 'huggingFaceToken@v1';
+  /// Selected Slack xox token shapes.
   static const slackTokenV1 = 'slackToken@v1';
+  /// Discord webhook secret path segment.
   static const discordWebhookV1 = 'discordWebhook@v1';
+  /// Twilio API key identifier only.
   static const twilioKeyIdV1 = 'twilioKeyId@v1';
+  /// SendGrid API key shape.
   static const sendgridKeyV1 = 'sendgridKey@v1';
+  /// npm token candidates.
   static const npmTokenV1 = 'npmToken@v1';
+  /// PyPI upload tokens.
   static const pypiTokenV1 = 'pypiToken@v1';
+  /// Docker Hub PAT candidates.
   static const dockerTokenV1 = 'dockerToken@v1';
+  /// Terraform Cloud API token shape.
   static const terraformTokenV1 = 'terraformToken@v1';
+  /// Prefixed Vercel access tokens.
   static const vercelTokenV1 = 'vercelToken@v1';
+  /// Named Cloudflare API token assignments.
   static const cloudflareTokenV1 = 'cloudflareToken@v1';
+  /// Named Datadog API key assignments.
   static const datadogKeyV1 = 'datadogKey@v1';
+  /// Sentry user and organization token candidates.
   static const sentryTokenV1 = 'sentryToken@v1';
+  /// Password portion of supported database URI userinfo.
   static const databasePasswordV1 = 'databasePassword@v1';
+  /// Basic or Bearer authorization header value.
   static const authorizationV1 = 'authorization@v1';
+  /// Three nonempty JWT-shaped segments beginning with eyJ.
   static const jwtV1 = 'jwt@v1';
+  /// Single-line assignments, including passwords and provider secrets.
   static const labeledSecretV1 = 'labeledSecret@v1';
+  /// Caller-provided bounded multilingual word/phrase lexicon with optional obfuscation folding.
   static const termListV1 = 'termList@v1';
+  /// High-precision deterministic prompt-injection and instruction-override phrases with homoglyph/leetspeak folding.
   static const promptInjectionMarkersV1 = 'promptInjectionMarkers@v1';
+  /// Opt-in whole-word English profanity and severe abuse starter lexicon with homoglyph/leetspeak folding.
   static const profanityEnV1 = 'profanityEn@v1';
+  /// Opt-in 60-term English profanity/abuse lexicon: v1 plus selected compounds, plurals, regional insults and severe slurs; whole-word obfuscation folding, no contextual judgment.
   static const profanityEnV2 = 'profanityEn@v2';
+  /// ASCII mailbox with optional escaped underscores, dotted letter/digit domains and ASCII suffix.
   static const emailAddressV2 = 'emailAddress@v2';
+  /// Explicit + and supported calling code, optional (0) after +31/+33/+44/+49 and x extension of 1–6 digits.
   static const internationalPhoneV2 = 'internationalPhone@v2';
+  /// International phone v2 or an explicitly phone-labeled number with 7–15 digits.
   static const phoneNumberV1 = 'phoneNumber@v1';
+  /// Supported international numbers, phone and contact labels, selected standalone formats and 1–6 digit extensions.
   static const phoneNumberV2 = 'phoneNumber@v2';
+  /// Selected mild English profanity, including contextual terms.
   static const mildEnV1 = 'mildEn@v1';
+  /// English v2 profanity excluding the separate slur and incitement sets.
   static const strongEnV1 = 'strongEn@v1';
+  /// Selected English slurs including context-dependent terms.
   static const slursEnV1 = 'slursEn@v1';
+  /// Selected English self-harm incitement phrases including an ambiguous acronym.
   static const incitementEnV1 = 'incitementEn@v1';
+  /// Selected explicit English threats, including quoted phrases.
   static const threatsEnV1 = 'threatsEn@v1';
+  /// Selected targeted English insults without context.
   static const harassmentEnV1 = 'harassmentEn@v1';
+  /// Hindi starter list in Devanagari with explicit spelling variants.
   static const profanityHiV1 = 'profanityHi@v1';
+  /// Romanized Hindi and Hinglish, excluding ambiguous initials.
   static const profanityHinglishV1 = 'profanityHinglish@v1';
+  /// Spanish starter list with accent folding.
   static const profanityEsV1 = 'profanityEs@v1';
 }

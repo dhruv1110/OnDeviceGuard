@@ -244,7 +244,7 @@ private func benchmarkWorkflows() async throws -> Data {
         let large = String(repeating: "hello ", count: 1706) + "end."
         let samples = [input, "चूतिया", "hello"]
         var durations = [String: [UInt64]]()
-        for _ in 0..<100 {
+        for round in 1...100 {
             try Task.checkCancellation()
             var tick = now()
             guard try await session.evaluateReport(large).canSubmit else { throw BenchmarkError.mismatch }
@@ -261,9 +261,23 @@ private func benchmarkWorkflows() async throws -> Data {
             let summary = try await workflow.compare(samples: samples)
             guard summary.contains(#""newHolds":1"#), summary.contains(#""newApprovals":1"#) else { throw BenchmarkError.mismatch }
             durations["compare", default: []].append(now() - tick)
+            tick = now()
+            let impact = engine.impactMetrics()
+            let expected = UInt64(round)
+            guard impact.jsonDocumentsRedacted == expected,
+                  impact.textsPseudonymized == expected else { throw BenchmarkError.mismatch }
+            durations["impact", default: []].append(now() - tick)
+            tick = now()
+            let snapshot = try engine.exportImpactMetrics()
+            guard !snapshot.isEmpty else { throw BenchmarkError.mismatch }
+            durations["impactExport", default: []].append(now() - tick)
         }
         for (key, values) in durations {
             let sorted = values.sorted()
+            if key == "impact" {
+                metrics["impactP50Ns"] = sorted[49]
+                metrics["impactP95Ns"] = sorted[94]
+            }
             metrics[key + "P50Us"] = sorted[49] / 1000
             metrics[key + "P95Us"] = sorted[94] / 1000
         }

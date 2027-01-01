@@ -1,5 +1,6 @@
 part of '../ondevice_guard.dart';
 
+/// Creates bounded scopes for structured redaction and policy comparison.
 extension GuardWorkflowAccess on OnDeviceGuard {
   /// Opens an independent, single-flight scope. Close it to revoke aliases.
   Future<GuardWorkflow> openWorkflow(
@@ -82,6 +83,8 @@ final class GuardWorkflow {
 
   /// Returns a checked JSON document. Hold the operation on any exception.
   Future<String> protectJson(String input) => _run('json', [input]);
+
+  /// Replaces matching spans with scoped aliases for one reversible request.
   Future<String> pseudonymize(String input) => _run('alias', [input]);
 
   /// Sensitive local display only. Never submit this result automatically.
@@ -92,6 +95,8 @@ final class GuardWorkflow {
     () async =>
         jsonDecode(await _run('compare', samples)) as Map<String, dynamic>,
   );
+
+  /// Revokes restoration permissions and releases the local scope.
   Future<void> close() => _closing ??= _guardCall(
     () => _guard._closing ?? _guard._api.releaseWorkflow(_guard._id, _id),
   );

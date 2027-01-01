@@ -205,14 +205,16 @@ private actor GuardBridge: GuardHostApi {
         }
     }
 
-    func startText(engineId: String, snapshotId: String, policyId: String) async throws -> String {
+    func startText(engineId: String, snapshotId: String, policyId: String, preview: Bool) async throws -> String {
         try safe {
             let value = try session(engineId)
             guard value.jobs.count < 64 else { throw failure("ResourceLimit") }
             guard let snapshot = value.snapshots[snapshotId], let policy = value.policies[policyId] else {
                 throw failure("InvalidReference")
             }
-            let job = try value.engine.startText(snapshot: snapshot, policy: policy)
+            let job = try preview
+                ? value.engine.startPreview(snapshot: snapshot, policy: policy)
+                : value.engine.startText(snapshot: snapshot, policy: policy)
             let id = job.id()
             value.jobs[id] = job
             return id
@@ -393,6 +395,10 @@ private actor GuardBridge: GuardHostApi {
                 reason: reason.nativeValue
             ).flutterValue
         }
+    }
+
+    func exportImpactMetrics(engineId: String) async throws -> String {
+        try safe { try session(engineId).engine.exportImpactMetrics() }
     }
 
     func exportDiagnosticsBundle(engineId: String) async throws -> String {

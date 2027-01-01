@@ -64,9 +64,28 @@ pub(crate) struct Quota {
     pub(crate) snapshots: usize,
 }
 
+struct Artifact {
+    text: Zeroizing<String>,
+    unread_spans: usize,
+}
+
+impl Artifact {
+    // Both read paths hold the completion lock. Retries cannot inflate counts.
+    fn copy(&mut self, owner: &Shared) -> String {
+        let text = self.text.to_string();
+        if self.unread_spans > 0 {
+            let mut m = lock(&owner.impact);
+            impact::add(&mut m.texts_redacted, 1);
+            impact::add(&mut m.redactions_performed, self.unread_spans);
+            self.unread_spans = 0;
+        }
+        text
+    }
+}
+
 struct Completed {
     result: EvaluationResult<String>,
-    artifact: Option<Zeroizing<String>>,
+    artifact: Option<Artifact>,
 }
 
 #[derive(Default)]
@@ -103,7 +122,7 @@ struct PendingEscalation {
     request_nonce: String,
     input_text: Option<Zeroizing<String>>,
     partial_result: EvaluationResult<String>,
-    precomputed_artifact: Option<Zeroizing<String>>,
+    precomputed_artifact: Option<Artifact>,
     deadline: Instant,
     started: Instant,
     pulled: bool,
@@ -117,9 +136,24 @@ struct EscalationSlot {
 
 #[derive(Default)]
 struct Completion {
+    impact: Option<Arc<Mutex<ImpactMetrics>>>,
     value: Option<Completed>,
     waiters: Vec<Weak<Waiter>>,
 }
+
+impl Completion {
+    // The winner of the terminal race consumes the counter reference exactly
+    // once, even if release later clears the result and cancellation repeats.
+    fn publish(&mut self, mut completed: Completed) {
+        if let Some(impact) = self.impact.take() {
+            lock(&impact).record(&completed.result);
+        } else if let Some(artifact) = &mut completed.artifact {
+            artifact.unread_spans = 0;
+        }
+        self.value = Some(completed);
+    }
+}
+
 struct JobData {
     id: String,
     snapshot_id: String,
@@ -192,7 +226,7 @@ impl JobData {
             if c.value.is_some() || self.released.load(Ordering::Acquire) {
                 return false;
             }
-            c.value = Some(completed);
+            c.publish(completed);
             let w = std::mem::take(&mut c.waiters);
             drop(c);
             let mut esc = lock(&self.escalation);
@@ -220,7 +254,7 @@ impl JobData {
                 return (CancelAck::AlreadyTerminal, Vec::new());
             }
             self.canceled.store(true, Ordering::Release);
-            c.value = Some(Completed {
+            c.publish(Completed {
                 result: self.base_result(Status::Canceled, Action::NeedsReview, "canceled"),
                 artifact: None,
             });
@@ -277,7 +311,7 @@ impl JobData {
                     owner.canceled.fetch_add(1, Ordering::Relaxed);
                 }
             }
-            c.value = Some(Completed {
+            c.publish(Completed {
                 result: pending.partial_result,
                 artifact,
             });
@@ -488,16 +522,16 @@ impl EvaluationHandle {
         if self.data.released.load(Ordering::Acquire) {
             return Err(Error::ReleasedReference);
         }
-        let c = lock(&self.data.completion);
-        let value = c.value.as_ref().ok_or(Error::ReleasedReference)?;
+        let mut c = lock(&self.data.completion);
+        let value = c.value.as_mut().ok_or(Error::ReleasedReference)?;
         let redacted_text =
             if value.result.status == Status::Complete && value.result.action == Action::Redact {
                 Some(
                     value
                         .artifact
-                        .as_ref()
+                        .as_mut()
                         .ok_or(Error::ArtifactUnavailable)?
-                        .to_string(),
+                        .copy(&owner),
                 )
             } else {
                 None
@@ -530,15 +564,15 @@ impl EvaluationHandle {
         if self.data.released.load(Ordering::Acquire) {
             return Err(Error::ReleasedReference);
         }
-        let c = lock(&self.data.completion);
-        let value = c.value.as_ref().ok_or(Error::ArtifactUnavailable)?;
+        let mut c = lock(&self.data.completion);
+        let value = c.value.as_mut().ok_or(Error::ArtifactUnavailable)?;
         if value.result.status != Status::Complete || value.result.action != Action::Redact {
             return Err(Error::ArtifactUnavailable);
         }
         value
             .artifact
-            .as_ref()
-            .map(|s| s.to_string())
+            .as_mut()
+            .map(|s| s.copy(&owner))
             .ok_or(Error::ArtifactUnavailable)
     }
 }
@@ -688,6 +722,7 @@ pub(crate) struct Shared {
     pub(crate) active_stream_ops: Mutex<usize>,
     pub(crate) stream_idle: std::sync::Condvar,
     close_waiters: Mutex<Vec<Weak<Waiter>>>,
+    pub(crate) impact: Arc<Mutex<ImpactMetrics>>,
     completed: AtomicU64,
     total_micros: AtomicU64,
     total_queue_wait_micros: AtomicU64,
@@ -836,6 +871,7 @@ impl GuardEngine {
             active_stream_ops: Mutex::new(0),
             stream_idle: std::sync::Condvar::new(),
             close_waiters: Mutex::new(vec![]),
+            impact: Arc::default(),
             completed: AtomicU64::new(0),
             total_micros: AtomicU64::new(0),
             total_queue_wait_micros: AtomicU64::new(0),
@@ -1094,6 +1130,24 @@ impl GuardEngine {
         snapshot: &Arc<TextSnapshot>,
         policy: Arc<ExecutionPlan>,
     ) -> Result<Arc<EvaluationHandle>, Error> {
+        self.admit_plan(snapshot, policy, true)
+    }
+
+    /// Run a preview with the same policy and quotas, excluded from impact counts.
+    pub fn start_preview(
+        &self,
+        snapshot: &Arc<TextSnapshot>,
+        policy: Arc<ExecutionPlan>,
+    ) -> Result<Arc<EvaluationHandle>, Error> {
+        self.admit_plan(snapshot, policy, false)
+    }
+
+    fn admit_plan(
+        &self,
+        snapshot: &Arc<TextSnapshot>,
+        policy: Arc<ExecutionPlan>,
+        count: bool,
+    ) -> Result<Arc<EvaluationHandle>, Error> {
         let _admission = lock(&self.shared.admission);
         if !self.shared.open.load(Ordering::Acquire) {
             return Err(Error::Closed);
@@ -1142,7 +1196,10 @@ impl GuardEngine {
             canceled: Arc::new(AtomicBool::new(false)),
             released: AtomicBool::new(false),
             escalation: Mutex::new(EscalationSlot::default()),
-            completion: Mutex::new(Completion::default()),
+            completion: Mutex::new(Completion {
+                impact: count.then(|| self.shared.impact.clone()),
+                ..Completion::default()
+            }),
         });
         let sender = lock(&self.shared.sender);
         let sender = sender.as_ref().ok_or(Error::Closed)?;
@@ -1215,6 +1272,19 @@ impl GuardEngine {
             shared: self.shared.clone(),
             waiter: Arc::new(Waiter::default()),
         }
+    }
+
+    /// Copy the coherent engine-lifetime counters, also available after close.
+    pub fn impact_metrics(&self) -> ImpactMetrics {
+        *lock(&self.shared.impact)
+    }
+
+    /// Return a versioned JSON snapshot in memory. Never writes or transmits it.
+    pub fn export_impact_metrics_json(&self) -> Result<String, Error> {
+        serde_json::to_string(
+            &serde_json::json!({"schemaVersion": 1, "metrics": self.impact_metrics()}),
+        )
+        .map_err(|_| Error::InternalFailure)
     }
 
     /// Samples aggregate content-free counters; remains available after close.
@@ -1472,7 +1542,7 @@ fn evaluate_phase1(
     };
     let scrubbed = if sem.pre_redact_tier0 && !completed.result.findings.is_empty() {
         match redact_text(&text.text, completed.result.findings.clone()) {
-            Some(redacted) => Some(Zeroizing::new(redacted)),
+            Some((redacted, _)) => Some(Zeroizing::new(redacted)),
             None => {
                 apply_semantic_failure(
                     sem,
@@ -1739,7 +1809,10 @@ fn evaluate(job: &JobData, limits: &Limits, queue_wait_micros: u64) -> Option<Co
         .findings
         .sort_by_key(|f| (f.start_utf8, f.end_utf8, f.rule_id.clone()));
     let mut artifact = if result.status == Status::Complete && result.action == Action::Redact {
-        let artifact = redact_text(original, redact).map(Zeroizing::new);
+        let artifact = redact_text(original, redact).map(|(text, unread_spans)| Artifact {
+            text: Zeroizing::new(text),
+            unread_spans,
+        });
         if artifact.is_none() {
             result.status = Status::Failed;
             result.action = Action::NeedsReview;
@@ -1762,7 +1835,10 @@ fn evaluate(job: &JobData, limits: &Limits, queue_wait_micros: u64) -> Option<Co
     Some(Completed { result, artifact })
 }
 
-pub(crate) fn redact_text(original: &str, mut findings: Vec<Finding<String>>) -> Option<String> {
+pub(crate) fn redact_text(
+    original: &str,
+    mut findings: Vec<Finding<String>>,
+) -> Option<(String, usize)> {
     findings.sort_by_key(|f| (f.start_utf8, f.end_utf8));
     let mut merged: Vec<(usize, usize, String)> = Vec::new();
     for f in findings {
@@ -1777,6 +1853,7 @@ pub(crate) fn redact_text(original: &str, mut findings: Vec<Finding<String>>) ->
     }
     let mut output = String::new();
     let mut cursor = 0;
+    let replacements = merged.len();
     for (start, end, detector) in merged {
         output.push_str(original.get(cursor..start)?);
         output.push_str("[REDACTED_");
@@ -1785,7 +1862,7 @@ pub(crate) fn redact_text(original: &str, mut findings: Vec<Finding<String>>) ->
         cursor = end;
     }
     output.push_str(original.get(cursor..)?);
-    Some(output)
+    Some((output, replacements))
 }
 
 #[cfg(test)]

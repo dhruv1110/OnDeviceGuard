@@ -32,6 +32,7 @@ void main() {
         await session.close();
       }
     }
+    final before = await guard.impactMetrics();
     final scope = await guard.openWorkflow(
       GuardPolicies.safeLogging(),
       candidate: GuardPolicies.childSafety(),
@@ -73,6 +74,15 @@ void main() {
     } finally {
       await improved.close();
     }
+    final after = await guard.impactMetrics();
+    expect(after.textsEvaluated - before.textsEvaluated, 2);
+    expect(after.textsFlagged - before.textsFlagged, 1);
+    expect(after.redactDecisions - before.redactDecisions, 1);
+    expect(after.textsRedacted - before.textsRedacted, 1);
+    expect(after.redactionsPerformed - before.redactionsPerformed, 1);
+    expect(after.jsonDocumentsRedacted - before.jsonDocumentsRedacted, 1);
+    expect(after.textsPseudonymized - before.textsPseudonymized, 1);
+    expect(await guard.exportImpactMetrics(), after.toJson());
     final contacts = await guard.createTextSession(
       GuardPlan.compose([GuardPacks.contact.all.v2]),
     );

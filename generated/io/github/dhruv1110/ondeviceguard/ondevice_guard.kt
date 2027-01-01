@@ -784,6 +784,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_export_diagnostics_bundle(
     ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_export_impact_metrics(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_impact_metrics(
+    ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_open_workflow(
@@ -793,6 +797,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_ondevice_guard_checksum_method_guardengine_set_max_pending_escalations(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_shutdown(
+    ): Int
+    external fun uniffi_ondevice_guard_checksum_method_guardengine_start_preview(
     ): Int
     external fun uniffi_ondevice_guard_checksum_method_guardengine_start_stream(
     ): Int
@@ -897,6 +903,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_guardengine_export_diagnostics_bundle(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_guardengine_export_impact_metrics(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_ondevice_guard_fn_method_guardengine_impact_metrics(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_ondevice_guard_fn_method_guardengine_max_input_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_ondevice_guard_fn_method_guardengine_open_workflow(`ptr`: Long,`policy`: Long,`candidate`: RustBuffer.ByValue,`ttlSeconds`: Int,uniffi_out_err: Pointer, 
@@ -906,6 +916,8 @@ internal object UniffiLib {
     external fun uniffi_ondevice_guard_fn_method_guardengine_set_max_pending_escalations(`ptr`: Long,`max`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_ondevice_guard_fn_method_guardengine_shutdown(`ptr`: Long,
+    ): Long
+    external fun uniffi_ondevice_guard_fn_method_guardengine_start_preview(`ptr`: Long,`snapshot`: Long,`policy`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_ondevice_guard_fn_method_guardengine_start_stream(`ptr`: Long,`policy`: Long,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
@@ -1154,6 +1166,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_export_diagnostics_bundle() and 0xFFFF) != 57514) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_export_impact_metrics() and 0xFFFF) != 54649) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_impact_metrics() and 0xFFFF) != 6617) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() and 0xFFFF) != 7358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1167,6 +1185,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_shutdown() and 0xFFFF) != 23380) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_start_preview() and 0xFFFF) != 63884) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_ondevice_guard_checksum_method_guardengine_start_stream() and 0xFFFF) != 32527) {
@@ -2284,6 +2305,16 @@ public interface GuardEngineInterface {
     fun `exportDiagnosticsBundle`(): kotlin.String
     
     /**
+     * Return an in-memory versioned impact snapshot. No network or disk I/O.
+     */
+    fun `exportImpactMetrics`(): kotlin.String
+    
+    /**
+     * Read a coherent snapshot of in-memory impact counters.
+     */
+    fun `impactMetrics`(): ImpactMetrics
+    
+    /**
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */
     fun `maxInputBytes`(): kotlin.UInt
@@ -2309,6 +2340,11 @@ public interface GuardEngineInterface {
      * retained until job release. Host-owned copies are outside SDK control.
      */
     suspend fun `shutdown`()
+    
+    /**
+     * Admit a UI preview excluded from the engine's impact counts.
+     */
+    fun `startPreview`(`snapshot`: TextSnapshot, `policy`: ValidatedPolicy): EvaluationHandle
     
     /**
      * Starts a bounded streaming evaluation session for a validated policy or compiled plan.
@@ -2572,6 +2608,39 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
 
     
     /**
+     * Return an in-memory versioned impact snapshot. No network or disk I/O.
+     */
+    @Throws(GuardException::class)override fun `exportImpactMetrics`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_export_impact_metrics(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Read a coherent snapshot of in-memory impact counters.
+     */override fun `impactMetrics`(): ImpactMetrics {
+            return FfiConverterTypeImpactMetrics.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_impact_metrics(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */override fun `maxInputBytes`(): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -2665,6 +2734,25 @@ open class GuardEngine: Disposable, AutoCloseable, GuardEngineInterface
         UniffiNullRustCallStatusErrorHandler,
     )
     }
+
+    
+    /**
+     * Admit a UI preview excluded from the engine's impact counts.
+     */
+    @Throws(GuardException::class)override fun `startPreview`(`snapshot`: TextSnapshot, `policy`: ValidatedPolicy): EvaluationHandle {
+            return FfiConverterTypeEvaluationHandle.lift(
+    callWithHandle {
+    uniffiRustCallWithError(GuardException) { _status ->
+    UniffiLib.uniffi_ondevice_guard_fn_method_guardengine_start_preview(
+        it,
+        
+        FfiConverterTypeTextSnapshot.lower(`snapshot`),
+        FfiConverterTypeValidatedPolicy.lower(`policy`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -4767,6 +4855,189 @@ public object FfiConverterTypeFinding: FfiConverterRustBuffer<Finding> {
             FfiConverterString.write(value.`ruleId`, buf)
             FfiConverterString.write(value.`category`, buf)
             FfiConverterString.write(value.`evidence`, buf)
+    }
+}
+
+
+
+/**
+ * Local per-engine activity. No content or identifiers are retained.
+ */
+data class ImpactMetrics (
+    /**
+     * Text evaluations with complete status, including clean results.
+     */
+    var `textsEvaluated`: kotlin.ULong
+    , 
+    /**
+     * Complete evaluations with at least one finding or a non-allow decision.
+     */
+    var `textsFlagged`: kotlin.ULong
+    , 
+    /**
+     * Individual findings in complete evaluations, including overlapping rules.
+     */
+    var `findings`: kotlin.ULong
+    , 
+    /**
+     * Complete evaluations whose final action was warn.
+     */
+    var `warningsIssued`: kotlin.ULong
+    , 
+    /**
+     * Complete evaluations whose final action was redact, even if unread.
+     */
+    var `redactDecisions`: kotlin.ULong
+    , 
+    /**
+     * Complete evaluations whose final action was block.
+     */
+    var `blockDecisions`: kotlin.ULong
+    , 
+    /**
+     * Complete evaluations whose final action was needs review.
+     */
+    var `reviewDecisions`: kotlin.ULong
+    , 
+    /**
+     * Evaluations whose transformed copy was read successfully at least once.
+     */
+    var `textsRedacted`: kotlin.ULong
+    , 
+    /**
+     * Merged spans replaced in those copies, counted once per evaluation.
+     */
+    var `redactionsPerformed`: kotlin.ULong
+    , 
+    /**
+     * Terminal text checks with incomplete coverage or an expired deadline.
+     */
+    var `incompleteEvaluations`: kotlin.ULong
+    , 
+    /**
+     * Text checks where cancellation won before a terminal result.
+     */
+    var `canceledEvaluations`: kotlin.ULong
+    , 
+    /**
+     * Text checks ending in internal failure.
+     */
+    var `failedEvaluations`: kotlin.ULong
+    , 
+    /**
+     * Streams that finished without a hold, counted once per stream.
+     */
+    var `streamsFinished`: kotlin.ULong
+    , 
+    /**
+     * Streams that terminated on a hold, excluding explicit cancellation.
+     */
+    var `streamsHeld`: kotlin.ULong
+    , 
+    /**
+     * Merged spans replaced in emitted chunks, even before a later hold.
+     */
+    var `streamRedactions`: kotlin.ULong
+    , 
+    /**
+     * Successful JSON protection calls, including unchanged documents.
+     */
+    var `jsonDocumentsChecked`: kotlin.ULong
+    , 
+    /**
+     * Successful JSON calls that replaced at least one value.
+     */
+    var `jsonDocumentsRedacted`: kotlin.ULong
+    , 
+    /**
+     * JSON values replaced across successful document transformations.
+     */
+    var `jsonValuesRedacted`: kotlin.ULong
+    , 
+    /**
+     * Successful alias transformations that replaced at least one span.
+     */
+    var `textsPseudonymized`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImpactMetrics: FfiConverterRustBuffer<ImpactMetrics> {
+    override fun read(buf: ByteBuffer): ImpactMetrics {
+        return ImpactMetrics(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImpactMetrics) = (
+            FfiConverterULong.allocationSize(value.`textsEvaluated`) +
+            FfiConverterULong.allocationSize(value.`textsFlagged`) +
+            FfiConverterULong.allocationSize(value.`findings`) +
+            FfiConverterULong.allocationSize(value.`warningsIssued`) +
+            FfiConverterULong.allocationSize(value.`redactDecisions`) +
+            FfiConverterULong.allocationSize(value.`blockDecisions`) +
+            FfiConverterULong.allocationSize(value.`reviewDecisions`) +
+            FfiConverterULong.allocationSize(value.`textsRedacted`) +
+            FfiConverterULong.allocationSize(value.`redactionsPerformed`) +
+            FfiConverterULong.allocationSize(value.`incompleteEvaluations`) +
+            FfiConverterULong.allocationSize(value.`canceledEvaluations`) +
+            FfiConverterULong.allocationSize(value.`failedEvaluations`) +
+            FfiConverterULong.allocationSize(value.`streamsFinished`) +
+            FfiConverterULong.allocationSize(value.`streamsHeld`) +
+            FfiConverterULong.allocationSize(value.`streamRedactions`) +
+            FfiConverterULong.allocationSize(value.`jsonDocumentsChecked`) +
+            FfiConverterULong.allocationSize(value.`jsonDocumentsRedacted`) +
+            FfiConverterULong.allocationSize(value.`jsonValuesRedacted`) +
+            FfiConverterULong.allocationSize(value.`textsPseudonymized`)
+    )
+
+    override fun write(value: ImpactMetrics, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`textsEvaluated`, buf)
+            FfiConverterULong.write(value.`textsFlagged`, buf)
+            FfiConverterULong.write(value.`findings`, buf)
+            FfiConverterULong.write(value.`warningsIssued`, buf)
+            FfiConverterULong.write(value.`redactDecisions`, buf)
+            FfiConverterULong.write(value.`blockDecisions`, buf)
+            FfiConverterULong.write(value.`reviewDecisions`, buf)
+            FfiConverterULong.write(value.`textsRedacted`, buf)
+            FfiConverterULong.write(value.`redactionsPerformed`, buf)
+            FfiConverterULong.write(value.`incompleteEvaluations`, buf)
+            FfiConverterULong.write(value.`canceledEvaluations`, buf)
+            FfiConverterULong.write(value.`failedEvaluations`, buf)
+            FfiConverterULong.write(value.`streamsFinished`, buf)
+            FfiConverterULong.write(value.`streamsHeld`, buf)
+            FfiConverterULong.write(value.`streamRedactions`, buf)
+            FfiConverterULong.write(value.`jsonDocumentsChecked`, buf)
+            FfiConverterULong.write(value.`jsonDocumentsRedacted`, buf)
+            FfiConverterULong.write(value.`jsonValuesRedacted`, buf)
+            FfiConverterULong.write(value.`textsPseudonymized`, buf)
     }
 }
 

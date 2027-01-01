@@ -1020,6 +1020,16 @@ public protocol GuardEngineProtocol: AnyObject, Sendable {
     func exportDiagnosticsBundle() throws  -> String
     
     /**
+     * Return an in-memory versioned impact snapshot. No network or disk I/O.
+     */
+    func exportImpactMetrics() throws  -> String
+    
+    /**
+     * Read a coherent snapshot of in-memory impact counters.
+     */
+    func impactMetrics()  -> ImpactMetrics
+    
+    /**
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */
     func maxInputBytes()  -> UInt32
@@ -1045,6 +1055,11 @@ public protocol GuardEngineProtocol: AnyObject, Sendable {
      * retained until job release. Host-owned copies are outside SDK control.
      */
     func shutdown() async 
+    
+    /**
+     * Admit a UI preview excluded from the engine's impact counts.
+     */
+    func startPreview(snapshot: TextSnapshot, policy: ValidatedPolicy) throws  -> EvaluationHandle
     
     /**
      * Starts a bounded streaming evaluation session for a validated policy or compiled plan.
@@ -1226,6 +1241,30 @@ open func exportDiagnosticsBundle()throws  -> String  {
 }
     
     /**
+     * Return an in-memory versioned impact snapshot. No network or disk I/O.
+     */
+open func exportImpactMetrics()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_export_impact_metrics(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Read a coherent snapshot of in-memory impact counters.
+     */
+open func impactMetrics() -> ImpactMetrics  {
+    return try!  FfiConverterTypeImpactMetrics_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_impact_metrics(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Configured capture UTF-8 byte budget; remains readable after shutdown.
      */
 open func maxInputBytes() -> UInt32  {
@@ -1296,6 +1335,20 @@ open func shutdown()async   {
             errorHandler: nil
             
         )
+}
+    
+    /**
+     * Admit a UI preview excluded from the engine's impact counts.
+     */
+open func startPreview(snapshot: TextSnapshot, policy: ValidatedPolicy)throws  -> EvaluationHandle  {
+    return try  FfiConverterTypeEvaluationHandle_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_start_preview(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeTextSnapshot_lower(snapshot),
+        FfiConverterTypeValidatedPolicy_lower(policy),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -2990,6 +3043,245 @@ public func FfiConverterTypeFinding_lift(_ buf: RustBuffer) throws -> Finding {
 #endif
 @Sendable public func FfiConverterTypeFinding_lower(_ value: Finding) -> RustBuffer {
     return FfiConverterTypeFinding.lower(value)
+}
+
+
+/**
+ * Local per-engine activity. No content or identifiers are retained.
+ */
+public struct ImpactMetrics: Equatable, Hashable {
+    /**
+     * Text evaluations with complete status, including clean results.
+     */
+    public var textsEvaluated: UInt64
+    /**
+     * Complete evaluations with at least one finding or a non-allow decision.
+     */
+    public var textsFlagged: UInt64
+    /**
+     * Individual findings in complete evaluations, including overlapping rules.
+     */
+    public var findings: UInt64
+    /**
+     * Complete evaluations whose final action was warn.
+     */
+    public var warningsIssued: UInt64
+    /**
+     * Complete evaluations whose final action was redact, even if unread.
+     */
+    public var redactDecisions: UInt64
+    /**
+     * Complete evaluations whose final action was block.
+     */
+    public var blockDecisions: UInt64
+    /**
+     * Complete evaluations whose final action was needs review.
+     */
+    public var reviewDecisions: UInt64
+    /**
+     * Evaluations whose transformed copy was read successfully at least once.
+     */
+    public var textsRedacted: UInt64
+    /**
+     * Merged spans replaced in those copies, counted once per evaluation.
+     */
+    public var redactionsPerformed: UInt64
+    /**
+     * Terminal text checks with incomplete coverage or an expired deadline.
+     */
+    public var incompleteEvaluations: UInt64
+    /**
+     * Text checks where cancellation won before a terminal result.
+     */
+    public var canceledEvaluations: UInt64
+    /**
+     * Text checks ending in internal failure.
+     */
+    public var failedEvaluations: UInt64
+    /**
+     * Streams that finished without a hold, counted once per stream.
+     */
+    public var streamsFinished: UInt64
+    /**
+     * Streams that terminated on a hold, excluding explicit cancellation.
+     */
+    public var streamsHeld: UInt64
+    /**
+     * Merged spans replaced in emitted chunks, even before a later hold.
+     */
+    public var streamRedactions: UInt64
+    /**
+     * Successful JSON protection calls, including unchanged documents.
+     */
+    public var jsonDocumentsChecked: UInt64
+    /**
+     * Successful JSON calls that replaced at least one value.
+     */
+    public var jsonDocumentsRedacted: UInt64
+    /**
+     * JSON values replaced across successful document transformations.
+     */
+    public var jsonValuesRedacted: UInt64
+    /**
+     * Successful alias transformations that replaced at least one span.
+     */
+    public var textsPseudonymized: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Text evaluations with complete status, including clean results.
+         */textsEvaluated: UInt64, 
+        /**
+         * Complete evaluations with at least one finding or a non-allow decision.
+         */textsFlagged: UInt64, 
+        /**
+         * Individual findings in complete evaluations, including overlapping rules.
+         */findings: UInt64, 
+        /**
+         * Complete evaluations whose final action was warn.
+         */warningsIssued: UInt64, 
+        /**
+         * Complete evaluations whose final action was redact, even if unread.
+         */redactDecisions: UInt64, 
+        /**
+         * Complete evaluations whose final action was block.
+         */blockDecisions: UInt64, 
+        /**
+         * Complete evaluations whose final action was needs review.
+         */reviewDecisions: UInt64, 
+        /**
+         * Evaluations whose transformed copy was read successfully at least once.
+         */textsRedacted: UInt64, 
+        /**
+         * Merged spans replaced in those copies, counted once per evaluation.
+         */redactionsPerformed: UInt64, 
+        /**
+         * Terminal text checks with incomplete coverage or an expired deadline.
+         */incompleteEvaluations: UInt64, 
+        /**
+         * Text checks where cancellation won before a terminal result.
+         */canceledEvaluations: UInt64, 
+        /**
+         * Text checks ending in internal failure.
+         */failedEvaluations: UInt64, 
+        /**
+         * Streams that finished without a hold, counted once per stream.
+         */streamsFinished: UInt64, 
+        /**
+         * Streams that terminated on a hold, excluding explicit cancellation.
+         */streamsHeld: UInt64, 
+        /**
+         * Merged spans replaced in emitted chunks, even before a later hold.
+         */streamRedactions: UInt64, 
+        /**
+         * Successful JSON protection calls, including unchanged documents.
+         */jsonDocumentsChecked: UInt64, 
+        /**
+         * Successful JSON calls that replaced at least one value.
+         */jsonDocumentsRedacted: UInt64, 
+        /**
+         * JSON values replaced across successful document transformations.
+         */jsonValuesRedacted: UInt64, 
+        /**
+         * Successful alias transformations that replaced at least one span.
+         */textsPseudonymized: UInt64) {
+        self.textsEvaluated = textsEvaluated
+        self.textsFlagged = textsFlagged
+        self.findings = findings
+        self.warningsIssued = warningsIssued
+        self.redactDecisions = redactDecisions
+        self.blockDecisions = blockDecisions
+        self.reviewDecisions = reviewDecisions
+        self.textsRedacted = textsRedacted
+        self.redactionsPerformed = redactionsPerformed
+        self.incompleteEvaluations = incompleteEvaluations
+        self.canceledEvaluations = canceledEvaluations
+        self.failedEvaluations = failedEvaluations
+        self.streamsFinished = streamsFinished
+        self.streamsHeld = streamsHeld
+        self.streamRedactions = streamRedactions
+        self.jsonDocumentsChecked = jsonDocumentsChecked
+        self.jsonDocumentsRedacted = jsonDocumentsRedacted
+        self.jsonValuesRedacted = jsonValuesRedacted
+        self.textsPseudonymized = textsPseudonymized
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImpactMetrics: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImpactMetrics: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImpactMetrics {
+        return
+            try ImpactMetrics(
+                textsEvaluated: FfiConverterUInt64.read(from: &buf), 
+                textsFlagged: FfiConverterUInt64.read(from: &buf), 
+                findings: FfiConverterUInt64.read(from: &buf), 
+                warningsIssued: FfiConverterUInt64.read(from: &buf), 
+                redactDecisions: FfiConverterUInt64.read(from: &buf), 
+                blockDecisions: FfiConverterUInt64.read(from: &buf), 
+                reviewDecisions: FfiConverterUInt64.read(from: &buf), 
+                textsRedacted: FfiConverterUInt64.read(from: &buf), 
+                redactionsPerformed: FfiConverterUInt64.read(from: &buf), 
+                incompleteEvaluations: FfiConverterUInt64.read(from: &buf), 
+                canceledEvaluations: FfiConverterUInt64.read(from: &buf), 
+                failedEvaluations: FfiConverterUInt64.read(from: &buf), 
+                streamsFinished: FfiConverterUInt64.read(from: &buf), 
+                streamsHeld: FfiConverterUInt64.read(from: &buf), 
+                streamRedactions: FfiConverterUInt64.read(from: &buf), 
+                jsonDocumentsChecked: FfiConverterUInt64.read(from: &buf), 
+                jsonDocumentsRedacted: FfiConverterUInt64.read(from: &buf), 
+                jsonValuesRedacted: FfiConverterUInt64.read(from: &buf), 
+                textsPseudonymized: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImpactMetrics, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.textsEvaluated, into: &buf)
+        FfiConverterUInt64.write(value.textsFlagged, into: &buf)
+        FfiConverterUInt64.write(value.findings, into: &buf)
+        FfiConverterUInt64.write(value.warningsIssued, into: &buf)
+        FfiConverterUInt64.write(value.redactDecisions, into: &buf)
+        FfiConverterUInt64.write(value.blockDecisions, into: &buf)
+        FfiConverterUInt64.write(value.reviewDecisions, into: &buf)
+        FfiConverterUInt64.write(value.textsRedacted, into: &buf)
+        FfiConverterUInt64.write(value.redactionsPerformed, into: &buf)
+        FfiConverterUInt64.write(value.incompleteEvaluations, into: &buf)
+        FfiConverterUInt64.write(value.canceledEvaluations, into: &buf)
+        FfiConverterUInt64.write(value.failedEvaluations, into: &buf)
+        FfiConverterUInt64.write(value.streamsFinished, into: &buf)
+        FfiConverterUInt64.write(value.streamsHeld, into: &buf)
+        FfiConverterUInt64.write(value.streamRedactions, into: &buf)
+        FfiConverterUInt64.write(value.jsonDocumentsChecked, into: &buf)
+        FfiConverterUInt64.write(value.jsonDocumentsRedacted, into: &buf)
+        FfiConverterUInt64.write(value.jsonValuesRedacted, into: &buf)
+        FfiConverterUInt64.write(value.textsPseudonymized, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImpactMetrics_lift(_ buf: RustBuffer) throws -> ImpactMetrics {
+    return try FfiConverterTypeImpactMetrics.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeImpactMetrics_lower(_ value: ImpactMetrics) -> RustBuffer {
+    return FfiConverterTypeImpactMetrics.lower(value)
 }
 
 
@@ -5406,6 +5698,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ondevice_guard_checksum_method_guardengine_export_diagnostics_bundle() != 57514) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_export_impact_metrics() != 54649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_impact_metrics() != 6617) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() != 7358) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5419,6 +5717,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_shutdown() != 23380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_start_preview() != 63884) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_start_stream() != 32527) {

@@ -10,6 +10,15 @@ class ContractTest {
                 val result = session.redact("😀 Call us at (202) 555-0104 ext. 12.")
                 assertTrue(result.redactedText == "😀 Call us at [REDACTED_PHONE_NUMBER].")
                 assertTrue(session.evaluateReport("Order ID: 202.555.0104").canSubmit)
+                val impact = engine.impactMetrics()
+                assertEquals(2uL, impact.textsEvaluated)
+                assertEquals(1uL, impact.textsFlagged)
+                assertEquals(1uL, impact.redactDecisions)
+                assertEquals(1uL, impact.textsRedacted)
+                assertEquals(1uL, impact.redactionsPerformed)
+                val envelope = org.json.JSONObject(engine.exportImpactMetrics())
+                assertEquals(1, envelope.getInt("schemaVersion"))
+                assertEquals(1, envelope.getJSONObject("metrics").getInt("textsRedacted"))
             }
         }
     }
@@ -28,6 +37,10 @@ class ContractTest {
                             assertFailsWith<GuardException.InvalidReference> { scope.restoreLocal(alias) }
                             val summary = scope.compare(listOf("user@example.invalid", "चूतिया"))
                             assertEquals(1, org.json.JSONObject(summary).getInt("newHolds"))
+                            val counts = engine.impactMetrics()
+                            assertEquals(0uL, counts.textsEvaluated)
+                            assertEquals(1uL, counts.jsonDocumentsRedacted)
+                            assertEquals(1uL, counts.textsPseudonymized)
                         } finally { scope.release() }
                         assertFailsWith<GuardException.ReleasedReference> { scope.protectJson("{}") }
                     }

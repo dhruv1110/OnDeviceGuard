@@ -7,10 +7,15 @@ final class GuardCheck {
     result = _finish(snapshot, done);
   }
   final GuardEvaluation _job;
+
+  /// Opaque native job reference valid for the lifetime of this check.
   String get id => _job.id;
+
+  /// Terminal report, shared across waiters. Native resources release automatically.
   late final Future<GuardReport> result;
   bool _finished = false;
 
+  /// Requests cooperative cancellation and reports if completion already won.
   Future<GuardCancelAck> cancel() async {
     if (_finished) return GuardCancelAck.alreadyTerminal;
     return _job.cancel();
@@ -32,12 +37,15 @@ final class GuardCheck {
   }
 }
 
+/// Discovers supported packs and compiles reusable text sessions.
 extension GuardPlanApi on OnDeviceGuard {
+  /// Reads the native inventory of supported detector and pack revisions.
   Future<Map<String, dynamic>> packCatalog() => _guardCall(() async {
     _checkOpen();
     return jsonDecode(await _api.packCatalog(_id)) as Map<String, dynamic>;
   });
 
+  /// Compiles a plan into a reusable session. Close the session when finished.
   Future<GuardTextSession> createTextSession(GuardPlan plan) =>
       _compileDocument(plan.document());
 
@@ -74,18 +82,22 @@ final class GuardTextSession {
     }
   }
 
+  /// Returns the resolved rule descriptions. These can contain caller labels.
   Future<Map<String, dynamic>> describe() => _guardCall(() async {
     _ensure();
     return jsonDecode(await _guard._api.describePlan(_guard._id, _policy._id))
         as Map<String, dynamic>;
   });
 
-  Future<GuardCheck> start(String text) async {
+  /// Admits a managed evaluation with an independently cancellable handle.
+  Future<GuardCheck> start(String text) => _start(text, false);
+
+  Future<GuardCheck> _start(String text, bool preview) async {
     _ensure();
     if (_pending.length + _jobs.length + _rawJobs.length >= 64) {
       throw const GuardException(GuardErrorCode.busy);
     }
-    final pending = _admit(text);
+    final pending = _admit(text, preview);
     _pending.add(pending);
     try {
       return await pending;
@@ -94,13 +106,13 @@ final class GuardTextSession {
     }
   }
 
-  Future<GuardCheck> _admit(String text) async {
+  Future<GuardCheck> _admit(String text, bool preview) async {
     final snapshot = await _guard.captureText(text);
     GuardEvaluation? job;
     try {
       try {
         _ensure();
-        job = await _guard.startText(snapshot, _policy);
+        job = await _guard._startText(snapshot, _policy, preview);
       } finally {
         await snapshot.release();
       }
@@ -115,6 +127,7 @@ final class GuardTextSession {
     }
   }
 
+  /// Checks a captured copy and returns its terminal report without sending it.
   Future<GuardReport> evaluate(String text) async => (await start(text)).result;
 
   // Reserve before the first await. Closing must drain captures and releases,
@@ -191,6 +204,7 @@ final class GuardTextSession {
     return true;
   }
 
+  /// Calls the supplied handler only for an approved and current snapshot.
   Future<bool> submit({
     required String text,
     required FutureOr<void> Function(String) onReady,
@@ -202,6 +216,7 @@ final class GuardTextSession {
     return true;
   }
 
+  /// Cancels outstanding checks and releases the compiled policy.
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
     _closed = true;
@@ -327,6 +342,7 @@ final class GuardService {
     this._fake,
   );
 
+  /// Initializes a managed engine and optional in-process metrics callback.
   static Future<GuardService> create({
     GuardConfig? config,
     GuardLimits? limits,
@@ -373,6 +389,8 @@ final class GuardService {
 
   final OnDeviceGuard? _guard;
   final _FakeDelegate? _fake;
+
+  /// Default checks, profiles and trigger settings for this service.
   final GuardConfig config;
   final int _maxInputBytes;
   final int _maxBatchBytes;
@@ -443,6 +461,7 @@ final class GuardService {
     return GuardPlan.compose(const []);
   }
 
+  /// Checks a captured copy and returns its terminal report without sending it.
   Future<GuardReport> evaluate(
     String text, {
     String? profile,
@@ -545,9 +564,8 @@ final class GuardService {
   Future<void> _pump() async {
     try {
       while (_submissions.isNotEmpty || _previews.isNotEmpty) {
-        final item = (_submissions.isEmpty ? _previews : _submissions).removeAt(
-          0,
-        );
+        final preview = _submissions.isEmpty;
+        final item = (preview ? _previews : _submissions).removeAt(0);
         _waitingBytes -= item.utf8Bytes;
         bool stale() => _closed || item.current?.call() == false;
         try {
@@ -569,7 +587,7 @@ final class GuardService {
           } else {
             final session = await _session(item.plan);
             if (stale()) throw const GuardException(GuardErrorCode.canceled);
-            final job = await session.start(item.text);
+            final job = await session._start(item.text, preview);
             _active = job;
             item.onStart?.call(job);
             if (stale()) unawaited(_cancelQuietly(job));
@@ -591,6 +609,7 @@ final class GuardService {
     }
   }
 
+  /// Calls the supplied handler only for an approved and current snapshot.
   Future<bool> submit({
     required String text,
     String? profile,
@@ -602,12 +621,14 @@ final class GuardService {
     return true;
   }
 
+  /// Wraps a callback so it receives only an approved original snapshot.
   Future<bool> Function(String) protect(
     FutureOr<void> Function(String) callback, {
     String? profile,
   }) =>
       (text) => submit(text: text, profile: profile, onReady: callback);
 
+  /// Checks the captured fields and invokes the handler only when all pass.
   Future<bool> submitFields({
     required Map<String, String> values,
     Set<String>? expectedFields,
@@ -643,6 +664,7 @@ final class GuardService {
   Map<String, String> _capture(Map<String, String> input) =>
       _captureFields(input, _maxInputBytes, _maxBatchBytes, utf8Names: false);
 
+  /// Returns the locally resolved rules, including mandatory packs. Keep private.
   Future<Map<String, dynamic>> describePolicy(GuardPlan plan) async {
     final guard = _guard;
     if (guard == null) {
@@ -664,6 +686,7 @@ final class GuardService {
     }
   }
 
+  /// Compares resolved rules without evaluating any user input.
   Future<({Set<String> added, Set<String> removed, Set<String> changed})>
   comparePolicies(GuardPlan current, GuardPlan proposed) async {
     Future<Map<String, String>> rules(GuardPlan plan) async {
@@ -681,6 +704,7 @@ final class GuardService {
     );
   }
 
+  /// Reads the native inventory of supported detector and pack revisions.
   Future<Map<String, dynamic>> packCatalog() {
     final guard = _guard;
     if (guard == null) {
@@ -693,6 +717,21 @@ final class GuardService {
     return guard.packCatalog();
   }
 
+  /// Reads local counts for this service. Synthetic test services have no native counters.
+  Future<GuardImpactMetrics> impactMetrics() async {
+    if (_closed) throw const GuardException(GuardErrorCode.closed);
+    final guard = _guard;
+    if (guard == null) {
+      throw const GuardException(GuardErrorCode.unsupportedCapability);
+    }
+    return guard.impactMetrics();
+  }
+
+  /// Returns a content-free JSON object without persisting or transmitting it.
+  Future<Map<String, Object>> exportImpactMetrics() async =>
+      (await impactMetrics()).toJson();
+
+  /// Samples service engine utilization independently of impact counts.
   Future<GuardDiagnostics> diagnostics() {
     final guard = _guard;
     if (guard == null) {
@@ -740,6 +779,7 @@ final class GuardService {
     return guard.exportDiagnosticsBundle();
   }
 
+  /// Stops admissions, drains in-flight work and closes owned resources.
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {

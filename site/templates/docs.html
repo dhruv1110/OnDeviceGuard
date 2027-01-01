@@ -356,6 +356,12 @@ try {
     </div>
 
     <h2 id="security">Privacy and testing</h2>
+    <h3>Count local checks and redactions</h3>
+    <p>With matching source builds, call <code>await guard.impactMetrics()</code> in Flutter,
+      <code>engine.impactMetrics()</code> in Swift or Kotlin, or <code>engine.impact_metrics()</code>
+      in Rust. A redact decision counts even if the app never reads the transformed copy.
+      Repeated reads count once. The SDK keeps totals in memory for one engine lifetime
+      and sends no telemetry. Read the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/WORKFLOWS.md#local-impact-metrics">counting rules</a>.</p>
     <p>Use aggregate counts, timings and SDK error codes to diagnose failures. Keep input, findings, policies, full reports and native exception messages out of logs. Review the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/SECURITY.md">privacy boundaries</a> for your app and any model adapters.</p>
     <p>Before shipping, test a match, a benign message and a failed check on each target device. Confirm the last case cannot save or send. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/QUALIFICATION.md">beta qualification</a> and <a href="https://github.com/dhruv1110/OnDeviceGuard/security/advisories/new">report vulnerabilities privately</a>.</p>
   </article>

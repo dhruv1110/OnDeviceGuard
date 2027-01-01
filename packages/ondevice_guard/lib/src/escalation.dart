@@ -18,6 +18,7 @@ enum GuardSemanticCategory {
 /// built-in safety refusal rather than returning a structured verdict.
 enum GuardSafetyRefusalBehavior { needsReview, block, useOnUnavailable }
 
+/// Overrides the shared threshold and action for one semantic category.
 typedef GuardCategoryPolicy = ({
   GuardSemanticCategory category,
   GuardAction onMatch,
@@ -26,6 +27,7 @@ typedef GuardCategoryPolicy = ({
 
 /// Policy configuration for an optional Phase-2 local LLM semantic escalation rule.
 final class GuardSemanticEscalationRule {
+  /// Sets required categories, processing limits and fallback behavior.
   GuardSemanticEscalationRule({
     required this.id,
     required List<GuardSemanticCategory> categories,
@@ -42,21 +44,44 @@ final class GuardSemanticEscalationRule {
     this.privacyProfile = GuardAdapterProfile.strictLocal,
   }) : categoryPolicies = List.unmodifiable(categoryPolicies),
        categories = List<GuardSemanticCategory>.unmodifiable(categories);
+
+  /// Per-category overrides for the shared threshold and action.
   final List<GuardCategoryPolicy> categoryPolicies;
 
+  /// Caller-defined identifier. Keep it free of user data.
   final String id;
+
+  /// Categories that the adapter must evaluate.
   final List<GuardSemanticCategory> categories;
+
+  /// Whether unavailable semantic processing makes the check incomplete.
   final bool requiredCoverage;
+
+  /// Action requested when the detector returns a finding.
   final GuardAction onMatch;
+
+  /// Fallback if this check cannot finish.
   final GuardUnavailable onUnavailable;
+
+  /// Policy applied when an adapter declines for safety reasons.
   final GuardSafetyRefusalBehavior onSafetyRefusal;
 
   /// Optional local model from the offline trainer. Rust validates it at compilation.
   final String? compactModelJson;
+
+  /// Default score at which a category is flagged.
   final double threshold;
+
+  /// Whether to replace deterministic matches before adapter processing.
   final bool preRedactTier0;
+
+  /// Maximum UTF-8 bytes allowed for adapter input.
   final int maxInputBytes;
+
+  /// Maximum time to await an adapter reply in milliseconds.
   final int timeoutMs;
+
+  /// Permitted adapter processing location.
   final GuardAdapterProfile privacyProfile;
 
   Map<String, Object> _toJson() => {
@@ -123,8 +148,10 @@ final class GuardSemanticEscalationRule {
 /// Content-free exception thrown by a [GuardEscalator] implementation to report
 /// a closed [GuardAdapterFailureReason] without exposing raw model/OS error text.
 final class GuardEscalatorFailure implements Exception {
+  /// Describes adapter failure without retaining the underlying exception.
   const GuardEscalatorFailure(this.reason);
 
+  /// Safe failure code used when applying fallback policy.
   final GuardAdapterFailureReason reason;
 
   @override
@@ -147,6 +174,7 @@ sealed class GuardCategoryVerdict {
     required double score,
   }) = _ScoredCategoryVerdict;
 
+  /// Requested semantic category name echoed by this response.
   final String category;
 
   Map<String, Object> _toJson();
@@ -184,6 +212,7 @@ final class _ScoredCategoryVerdict extends GuardCategoryVerdict {
 
 /// Nonce-bound structured verdict returned by a [GuardEscalator].
 final class GuardEscalationVerdict {
+  /// Binds one set of category responses to a specific escalation request.
   GuardEscalationVerdict({
     required this.evaluationId,
     required this.snapshotId,
@@ -202,9 +231,16 @@ final class GuardEscalationVerdict {
     categories: categories,
   );
 
+  /// Opaque identifier of this evaluation. Never use as an analytics key.
   final String evaluationId;
+
+  /// Opaque identifier binding this result to its original text.
   final String snapshotId;
+
+  /// One-use binding between this request and its adapter response.
   final String requestNonce;
+
+  /// Adapter replies, one per requested category.
   final List<GuardCategoryVerdict> categories;
 
   /// Serializes this verdict to the strict Rust Phase-2 verdict JSON schema.
@@ -332,6 +368,7 @@ final class _FallbackGuardEscalator implements GuardEscalator {
   }
 }
 
+/// Applies an adapter to semantic requests from a compiled session.
 extension GuardTextSessionEscalation on GuardTextSession {
   /// Evaluates [text] through Tier-0 deterministic rules and, when configured
   /// (`schemaVersion: 3` `semanticEscalation`), drives Phase-2 local LLM
@@ -396,6 +433,7 @@ Future<void> _failQuietly(
   }
 }
 
+/// Runs semantic checks with an adapter provided by the application.
 extension GuardServiceEscalation on GuardService {
   /// Configures the maximum number of concurrent pending semantic escalations
   /// on the underlying engine (1..=8; default 2).

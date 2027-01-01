@@ -22,6 +22,7 @@ enum GuardErrorCode {
 /// fixed camelCase structural reason token. Never contains user text, regex
 /// patterns, allowlist entries, or caller labels.
 final class GuardException implements Exception {
+  /// Constructs a local error with an optional structural reason token.
   const GuardException(this.code, {this.reason});
 
   /// Coarse error category.

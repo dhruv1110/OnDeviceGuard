@@ -198,6 +198,7 @@ class FlutterError (
   val details: Any? = null
 ) : RuntimeException()
 
+/** Strongest requested action. Check completion before using any output. */
 enum class GuardAction(val raw: Int) {
   ALLOW(0),
   WARN(1),
@@ -214,6 +215,7 @@ enum class GuardAction(val raw: Int) {
   }
 }
 
+/** Terminal state of a check. Only complete results can authorize a handoff. */
 enum class GuardStatus(val raw: Int) {
   COMPLETE(0),
   INCOMPLETE(1),
@@ -229,6 +231,7 @@ enum class GuardStatus(val raw: Int) {
   }
 }
 
+/** Supported legacy detector types. Use a pack for versioned detector IDs. */
 enum class GuardDetector(val raw: Int) {
   PAYMENT_CARD(0),
   IBAN(1),
@@ -246,6 +249,7 @@ enum class GuardDetector(val raw: Int) {
   }
 }
 
+/** Fallback when a rule cannot run. Required failures always hold submission. */
 enum class GuardUnavailable(val raw: Int) {
   RECORD_WARNING(0),
   NEEDS_REVIEW(1),
@@ -260,6 +264,7 @@ enum class GuardUnavailable(val raw: Int) {
   }
 }
 
+/** How far a rule progressed on the evaluated snapshot. */
 enum class GuardCoverageState(val raw: Int) {
   COMPLETED(0),
   SKIPPED(1),
@@ -276,6 +281,7 @@ enum class GuardCoverageState(val raw: Int) {
   }
 }
 
+/** Whether cancellation won the race with the terminal result. */
 enum class GuardCancelAck(val raw: Int) {
   REQUESTED(0),
   ALREADY_TERMINAL(1);
@@ -289,6 +295,7 @@ enum class GuardCancelAck(val raw: Int) {
   }
 }
 
+/** Whether to replace supported matches inline or stop output on a match. */
 enum class GuardStreamEmitMode(val raw: Int) {
   REDACT_IN_STREAM(0),
   HOLD_ON_MATCH(1);
@@ -302,6 +309,7 @@ enum class GuardStreamEmitMode(val raw: Int) {
   }
 }
 
+/** Handling for patterns without a bounded safe streaming window. */
 enum class GuardUnboundedCustomMode(val raw: Int) {
   REJECT(0),
   BUFFER_UNTIL_FINISH(1);
@@ -315,6 +323,7 @@ enum class GuardUnboundedCustomMode(val raw: Int) {
   }
 }
 
+/** Processing location supported by a caller-provided semantic adapter. */
 enum class GuardAdapterProfile(val raw: Int) {
   STRICT_LOCAL(0),
   MANAGED_SERVICES(1);
@@ -328,6 +337,7 @@ enum class GuardAdapterProfile(val raw: Int) {
   }
 }
 
+/** Fixed failure codes for semantic checks. Never pass exception text. */
 enum class GuardAdapterFailureReason(val raw: Int) {
   ADAPTER_UNAVAILABLE(0),
   ADAPTER_SAFETY_REFUSAL(1),
@@ -347,6 +357,7 @@ enum class GuardAdapterFailureReason(val raw: Int) {
   }
 }
 
+/** Whether the native job accepted a reply before reaching a terminal state. */
 enum class GuardSubmitAck(val raw: Int) {
   ACCEPTED(0),
   ALREADY_TERMINAL(1);
@@ -360,14 +371,25 @@ enum class GuardSubmitAck(val raw: Int) {
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Per-engine admission, memory and processing budgets validated at creation.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardLimits (
+  /** Largest accepted original input in UTF-8 bytes. */
   val maxInputBytes: Long,
+  /** Byte ceiling for the engine's normalized working view. */
   val maxNormalizedBytes: Long,
+  /** Maximum number of findings collected in one evaluation. */
   val maxFindings: Long,
+  /** Maximum retained text allocations for this engine. */
   val maxSnapshots: Long,
+  /** Combined original byte budget across retained inputs. */
   val maxRetainedBytes: Long,
+  /** Maximum waiting evaluations before admission reports busy. */
   val maxQueuedJobs: Long,
+  /** Wall-clock evaluation budget in milliseconds, including queue wait. */
   val deadlineMs: Long
 )
  {
@@ -421,14 +443,25 @@ data class GuardLimits (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * A legacy detector with its match action, fallback and exact exceptions.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardRule (
+  /** Caller-defined identifier. Keep it free of user data. */
   val id: String,
+  /** Detector selected by the rule. */
   val detector: GuardDetector,
+  /** Whether an unavailable check prevents a complete result. */
   val required: Boolean,
+  /** Action requested when the detector returns a finding. */
   val onMatch: GuardAction,
+  /** Fallback if this check cannot finish. */
   val onUnavailable: GuardUnavailable,
+  /** Expression for the custom regex detector only. */
   val pattern: String? = null,
+  /** Exact candidate strings to exclude from this rule. */
   val allowlist: List<String>
 )
  {
@@ -482,10 +515,17 @@ data class GuardRule (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * An ordered legacy rule set validated before use.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardPolicy (
+  /** Caller-defined identifier. Keep it free of user data. */
   val id: String,
+  /** Caller-defined policy revision used to identify the evaluated rules. */
   val version: String,
+  /** Ordered detector declarations, validated together by the engine. */
   val rules: List<GuardRule>
 )
  {
@@ -527,15 +567,27 @@ data class GuardPolicy (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * A half-open range in original text. Contains offsets, never the substring.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardFinding (
+  /** Inclusive byte offset in the original UTF-8 text. */
   val startUtf8: Long,
+  /** Exclusive byte offset in the original UTF-8 text. */
   val endUtf8: Long,
+  /** Inclusive code unit offset for indexing the original Dart string. */
   val startUtf16: Long,
+  /** Exclusive code unit offset for indexing the original Dart string. */
   val endUtf16: Long,
+  /** Detector selected by the rule. */
   val detector: GuardDetector,
+  /** Identifier of the rule responsible for this entry. */
   val ruleId: String,
+  /** Grouping of the detected content for presentation. */
   val category: String,
+  /** Structural match reason, without the matched value. */
   val evidence: String
 )
  {
@@ -592,13 +644,23 @@ data class GuardFinding (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Execution state and processed byte count for one rule.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardCoverage (
+  /** Identifier of the rule responsible for this entry. */
   val ruleId: String,
+  /** Detector selected by the rule. */
   val detector: GuardDetector,
+  /** Whether an unavailable check prevents a complete result. */
   val required: Boolean,
+  /** Whether this rule completed, stopped or failed. */
   val state: GuardCoverageState,
+  /** Number of original UTF-8 bytes covered by this rule. */
   val processedUtf8Bytes: Long,
+  /** Optional structural reason for unavailable or partial coverage. */
   val reason: String? = null
 )
  {
@@ -649,17 +711,31 @@ data class GuardCoverage (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Legacy evaluation outcome. A complete status alone cannot authorize sending.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardResult (
+  /** Opaque identifier of this evaluation. Never use as an analytics key. */
   val evaluationId: String,
+  /** Opaque identifier binding this result to its original text. */
   val snapshotId: String,
+  /** Identifier supplied when defining the evaluated policy. */
   val policyId: String,
+  /** Revision of the evaluated policy. */
   val policyVersion: String,
+  /** Completion state. Hold input on incomplete, failed or canceled checks. */
   val status: GuardStatus,
+  /** Strongest action selected by the policy. */
   val action: GuardAction,
+  /** Original ranges reported by matching rules. Ranges can overlap. */
   val findings: List<GuardFinding>,
+  /** Per-rule processing outcomes, including unavailable checks. */
   val coverage: List<GuardCoverage>,
+  /** Structural warnings that require attention before submission. */
   val warnings: List<String>,
+  /** Native evaluation time in microseconds, excluding queue wait. */
   val elapsedMicros: Long
 )
  {
@@ -722,16 +798,29 @@ data class GuardResult (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Features and format support reported by the loaded native core.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardCapabilities (
+  /** Revision of the native data format. */
   val schemaVersion: Long,
+  /** Version of the Rust library loaded by the plugin. */
   val coreVersion: String,
+  /** Native execution profile reported by the engine. */
   val profile: String,
+  /** Legacy detectors available in this build. */
   val detectors: List<GuardDetector>,
+  /** Country codes supported by the legacy IBAN validator. */
   val ibanCountries: List<String>,
+  /** Whether the core reports model support. */
   val models: Boolean,
+  /** Whether optical character recognition is supported. */
   val ocr: Boolean,
+  /** Whether the engine accepts image inputs. */
   val images: Boolean,
+  /** Whether the native build supports incremental text checks. */
   val streaming: Boolean
 )
  {
@@ -791,15 +880,27 @@ data class GuardCapabilities (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * A local engine utilization sample. Counts may be sampled at different times.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardDiagnostics (
+  /** Revision of the native data format. */
   val schemaVersion: Long,
+  /** Version of the Rust library loaded by the plugin. */
   val coreVersion: String,
+  /** Native execution profile reported by the engine. */
   val profile: String,
+  /** Dequeued jobs, including cancellations. Use impact metrics for completed checks. */
   val completedEvaluations: Long,
+  /** Accumulated processing time in microseconds, excluding queue wait. */
   val totalExecutionMicros: Long,
+  /** Original bytes still retained by the engine. */
   val retainedInputBytes: Long,
+  /** Original text allocations still held by snapshots or jobs. */
   val retainedSnapshots: Long,
+  /** Whether the engine has stopped accepting new work. */
   val closing: Boolean
 )
  {
@@ -897,14 +998,25 @@ data class GuardCreated (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Processing and holdback limits for a single incremental text stream.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardStreamConfig (
+  /** Inline replacement or hold-on-match behavior. */
   val emitMode: GuardStreamEmitMode,
+  /** Time budget in milliseconds for processing each push. */
   val perPushDeadlineMs: Long,
+  /** Total UTF-8 input budget for one stream. */
   val maxSessionBytes: Long,
+  /** Maximum pending input bytes before the stream must hold. */
   val maxHoldbackBytes: Long,
+  /** Bound on consecutive invisible bytes during stream processing. */
   val maxInvisibleRunBytes: Long,
+  /** Largest permitted grapheme cluster in UTF-8 bytes. */
   val maxGraphemeBytes: Long,
+  /** Fallback for patterns with no finite streaming width. */
   val unboundedCustomMode: GuardUnboundedCustomMode
 )
  {
@@ -958,14 +1070,25 @@ data class GuardStreamConfig (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * One push result. Stop reading upstream when the stream is held.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardStreamStep (
+  /** Whether the caller must stop and withhold any remaining input. */
   val held: Boolean,
+  /** Processed output ready for this step, possibly empty. */
   val text: String,
+  /** Number of original bytes still pending a safe boundary. */
   val withheldUtf8: Long,
+  /** Cumulative original byte position advanced by the stream. */
   val emittedUtf8: Long,
+  /** Cumulative number of confirmed findings. */
   val findingsCount: Long,
+  /** Whether any output has already been emitted. */
   val hadPartialOutput: Boolean,
+  /** Native report metadata. Contains caller labels and must stay private. */
   val reportJson: String? = null
 )
  {
@@ -1019,11 +1142,19 @@ data class GuardStreamStep (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Terminal stream result. Earlier emitted output cannot be revoked.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardStreamFinal (
+  /** Final processed suffix. Repeat finish calls return an empty string. */
   val emittedText: String,
+  /** Whether the caller must stop and withhold any remaining input. */
   val held: Boolean,
+  /** Whether any output has already been emitted. */
   val hadPartialOutput: Boolean,
+  /** Native report metadata. Contains caller labels and must stay private. */
   val reportJson: String
 )
  {
@@ -1068,16 +1199,29 @@ data class GuardStreamFinal (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * Time-limited adapter input for one job. Never log the text or identifiers.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class GuardEscalationRequest (
+  /** Revision of the native data format. */
   val schemaVersion: Long,
+  /** Opaque identifier of this evaluation. Never use as an analytics key. */
   val evaluationId: String,
+  /** Opaque identifier binding this result to its original text. */
   val snapshotId: String,
+  /** One-use binding between this request and its adapter response. */
   val requestNonce: String,
+  /** Identifier of the rule responsible for this entry. */
   val ruleId: String,
+  /** Private adapter input after any configured local redaction. */
   val inputText: String,
+  /** Categories requiring one verdict each. */
   val requestedCategories: List<String>,
+  /** Milliseconds remaining when the request was prepared. */
   val deadlineRemainingMs: Long,
+  /** Processing location constraint the adapter must satisfy. */
   val requiredPrivacyProfile: GuardAdapterProfile
 )
  {
@@ -1378,7 +1522,7 @@ interface GuardHostApi {
   suspend fun releaseWorkflow(engineId: String, workflowId: String)
   suspend fun packReport(engineId: String, jobId: String): String
   suspend fun captureText(engineId: String, utf16: List<Long>): String
-  suspend fun startText(engineId: String, snapshotId: String, policyId: String): String
+  suspend fun startText(engineId: String, snapshotId: String, policyId: String, preview: Boolean): String
   suspend fun result(engineId: String, jobId: String): GuardResult
   suspend fun cancel(engineId: String, jobId: String): GuardCancelAck
   suspend fun readRedactedText(engineId: String, jobId: String): String
@@ -1397,6 +1541,7 @@ interface GuardHostApi {
   suspend fun submitEscalationVerdictJson(engineId: String, jobId: String, verdictJson: String): GuardSubmitAck
   suspend fun failEscalation(engineId: String, jobId: String, requestNonce: String, reason: GuardAdapterFailureReason): GuardSubmitAck
   suspend fun exportDiagnosticsBundle(engineId: String): String
+  suspend fun exportImpactMetrics(engineId: String): String
   suspend fun normalizeLexiconTerm(term: String, foldObfuscation: Boolean): String
 
   companion object {
@@ -1620,9 +1765,10 @@ interface GuardHostApi {
             val engineIdArg = args[0] as String
             val snapshotIdArg = args[1] as String
             val policyIdArg = args[2] as String
+            val previewArg = args[3] as Boolean
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.startText(engineIdArg, snapshotIdArg, policyIdArg))
+                listOf(api.startText(engineIdArg, snapshotIdArg, policyIdArg, previewArg))
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }
@@ -1992,6 +2138,25 @@ interface GuardHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.exportDiagnosticsBundle(engineIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.exportImpactMetrics$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.exportImpactMetrics(engineIdArg))
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }

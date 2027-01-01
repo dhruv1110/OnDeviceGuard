@@ -43,6 +43,10 @@ suspending call holds a lease. Flutter suppresses late output on close.
   implement the local versioned policy API. The original enum facade projects the same execution plan into v1 types.
 - [`crates/engine/src/normalize.rs`](../crates/engine/src/normalize.rs): normalized views
   and original UTF-8/UTF-16/grapheme span mapping.
+- [`crates/engine/src/impact.rs`](../crates/engine/src/impact.rs) defines the fixed
+  [local impact metrics](WORKFLOWS.md#local-impact-metrics). The engine records the
+  winning terminal decision before waking waiters. The first native copy consumes
+  the merged span count. Snapshot locks never invoke adapters or callbacks.
 - [`crates/engine/src/types.rs`](../crates/engine/src/types.rs): public policy, result,
   capability, coverage and error types. [`lib.rs`](../crates/engine/src/lib.rs) exports the API.
 - [`crates/bindings/src/lib.rs`](../crates/bindings/src/lib.rs): authored UniFFI facade

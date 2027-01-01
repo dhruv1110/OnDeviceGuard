@@ -40,6 +40,7 @@ sealed class GuardStreamEvent {
 
 /// Confirmed safe or inline-redacted text prefix emitted from the Rust holdback window.
 final class GuardStreamChunk extends GuardStreamEvent {
+  /// Describes one processed output chunk and the remaining holdback.
   const GuardStreamChunk({
     required this.text,
     required this.withheldUtf8,
@@ -47,9 +48,16 @@ final class GuardStreamChunk extends GuardStreamEvent {
     required this.findingsCount,
   });
 
+  /// Processed output ready for this step, possibly empty.
   final String text;
+
+  /// Number of original bytes still pending a safe boundary.
   final int withheldUtf8;
+
+  /// Cumulative original byte position advanced by the stream.
   final int emittedUtf8;
+
+  /// Cumulative number of confirmed findings.
   final int findingsCount;
 
   @override
@@ -63,9 +71,13 @@ final class GuardStreamChunk extends GuardStreamEvent {
 /// Check [hadPartialOutput] when running in [GuardStreamEmitMode.redactInStream]
 /// to decide whether the UI should revoke or replace previously rendered chunks.
 final class GuardStreamHeld extends GuardStreamEvent {
+  /// Indicates a terminal hold, possibly after earlier output.
   const GuardStreamHeld({required this.report, required this.hadPartialOutput});
 
+  /// Terminal stream decision with coverage for the processed input.
   final GuardReport report;
+
+  /// Whether any output has already been emitted.
   final bool hadPartialOutput;
 
   @override
@@ -76,12 +88,16 @@ final class GuardStreamHeld extends GuardStreamEvent {
 
 /// Terminal completion event emitted after all buffered holdback bytes are flushed.
 final class GuardStreamCompleted extends GuardStreamEvent {
+  /// Indicates normal end of stream with its final report.
   const GuardStreamCompleted({
     required this.report,
     required this.hadPartialOutput,
   });
 
+  /// Terminal stream decision with coverage for the processed input.
   final GuardReport report;
+
+  /// Whether any output has already been emitted.
   final bool hadPartialOutput;
 
   @override
@@ -98,6 +114,8 @@ final class GuardStreamSession {
   GuardStreamSession._(this._owner, this.id);
 
   final OnDeviceGuard _owner;
+
+  /// Opaque reference to this native stream.
   final String id;
   Future<void>? _released;
 
@@ -137,6 +155,7 @@ final class GuardStreamSession {
   );
 }
 
+/// Guards incremental text using this session's compiled rules.
 extension GuardTextSessionStreaming on GuardTextSession {
   /// Opens a low-level [GuardStreamSession] backed by this session's compiled policy.
   Future<GuardStreamSession> startStream({GuardStreamConfig? config}) async {
@@ -405,6 +424,7 @@ extension GuardTextSessionStreaming on GuardTextSession {
   }
 }
 
+/// Checks a stream using the service's configured profiles.
 extension GuardServiceStreaming on GuardService {
   /// Wraps an upstream LLM token stream under the resolved policy.
   ///

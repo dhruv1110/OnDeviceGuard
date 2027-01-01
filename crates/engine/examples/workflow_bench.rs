@@ -151,6 +151,30 @@ fn main() {
         assert!(out.starts_with("😀 [REDACTED_") && !out.contains("चूतिया"));
         stream.release();
     });
+    let runs = if cfg!(debug_assertions) { 6 } else { 101 };
+    let counts = e.impact_metrics();
+    assert_eq!(counts.json_documents_redacted, runs);
+    assert_eq!(counts.texts_pseudonymized, runs);
+    assert_eq!(counts.stream_redactions, runs);
+    measure("impactSnapshot", || {
+        assert_eq!(std::hint::black_box(e.impact_metrics()), counts);
+    });
+    measure("impactJson", || {
+        let json = e.export_impact_metrics_json().unwrap();
+        assert!(!std::hint::black_box(json).is_empty());
+    });
+    measure("redactAndReadImpact", || {
+        let prior = e.impact_metrics();
+        assert!(
+            wait(session.redact("a@b.invalid"))
+                .unwrap()
+                .redacted_text
+                .is_some()
+        );
+        let m = e.impact_metrics();
+        assert_eq!(m.texts_redacted, prior.texts_redacted + 1);
+        assert_eq!(m.redactions_performed, prior.redactions_performed + 1);
+    });
     w.release();
     original.release();
     wait(e.close());

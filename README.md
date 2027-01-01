@@ -46,6 +46,7 @@ your app should offer a redacted copy or ask the user to edit a match.
 
 | Next task in the source checkout | Guide |
 | --- | --- |
+| Count checks, flags and redacted copies on device | [Local impact metrics](docs/WORKFLOWS.md#local-impact-metrics) |
 | Protect a JSON payload or use short-lived aliases | [Workflows and eight policy presets](docs/WORKFLOWS.md) |
 | Compare two policies before deploying | [Approval, coverage and span changes](docs/WORKFLOWS.md#compare-stage-and-roll-back) |
 | Choose separate actions for harassment, threats and slurs | [Granular and multilingual moderation](docs/MODERATION.md#granular-moderation) |

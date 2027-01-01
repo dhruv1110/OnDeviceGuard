@@ -21,6 +21,7 @@ GuardLimits guardLimits({
 
 /// Convenience `copyWith` for Pigeon-generated [GuardLimits].
 extension GuardLimitsCopy on GuardLimits {
+  /// Copies all limits, replacing only the supplied budgets.
   GuardLimits copyWith({
     int? maxInputBytes,
     int? maxNormalizedBytes,
@@ -47,6 +48,7 @@ enum GuardLexiconMatchMode { wholeWord, substring }
 
 /// A rule is only a declaration. Rust validates it and makes every decision.
 final class GuardPackRule {
+  /// Declares a detector and the requested match and failure actions.
   GuardPackRule({
     required String id,
     required String detector,
@@ -71,6 +73,7 @@ final class GuardPackRule {
          'foldObfuscation': ?foldObfuscation,
        });
 
+  /// Declares a required regular expression validated by Rust.
   GuardPackRule.customRegex({
     required String id,
     required String pattern,
@@ -148,8 +151,10 @@ final class GuardPackRule {
 
 /// Pinned official reference or a local data-only definition.
 final class GuardPack {
+  /// References an exact pack revision from the native catalog.
   const GuardPack.ref(this.id) : _includes = const [], _rules = null;
 
+  /// Declares an application-owned group of rules and included packs.
   GuardPack.define({
     required String id,
     required int version,
@@ -159,6 +164,7 @@ final class GuardPack {
        _includes = List.unmodifiable(includes),
        _rules = List.unmodifiable(rules);
 
+  /// Pack identifier including its pinned revision.
   final String id;
   final List<GuardPack> _includes;
   final List<GuardPackRule>? _rules;
@@ -181,6 +187,7 @@ final class GuardPack {
 
 /// Immutable, composable v2/v3 policy. Keep the document private.
 final class GuardPlan {
+  /// Combines packs under a policy name and revision for native validation.
   GuardPlan.compose(
     List<GuardPack> packs, {
     this.id = 'default',
@@ -206,26 +213,38 @@ final class GuardPlan {
            ? semanticEscalation
            : base.semanticEscalation;
 
+  /// Caller-defined policy identifier used in reports.
   final String id;
+
+  /// Caller-defined policy revision used to identify the evaluated rules.
   final String version;
   final List<GuardPack> _packs;
   final List<String> _excluded;
   final List<Map<String, String>> _changes;
+
+  /// Optional full-document evaluation requiring an adapter.
   final GuardSemanticEscalationRule? semanticEscalation;
 
   /// True when this plan includes a `schemaVersion: 3` semantic escalation rule.
   bool get hasSemanticEscalation => semanticEscalation != null;
 
+  /// Adds an explicit pack to a copy of this plan.
   GuardPlan include(GuardPack pack) =>
       GuardPlan._(this, packs: [..._packs, pack]);
+
+  /// Returns a plan excluding the named detector where permitted.
   GuardPlan exclude(String detector) =>
       GuardPlan._(this, exclude: [..._excluded, detector]);
+
+  /// Returns a copy with the supplied semantic check.
   GuardPlan withSemanticEscalation(GuardSemanticEscalationRule rule) =>
       GuardPlan._(
         this,
         semanticEscalation: rule,
         replaceSemanticEscalation: true,
       );
+
+  /// Returns a plan with the requested detector overrides.
   GuardPlan configure(
     String detector, {
     GuardAction? onMatch,
@@ -242,6 +261,7 @@ final class GuardPlan {
     ],
   );
 
+  /// Encodes the policy for local compilation. May contain private caller rules.
   String document({List<GuardPack> mandatory = const []}) {
     final definitions = <String, Map<String, Object>>{};
     final visited = <GuardPack>{};
@@ -330,35 +350,57 @@ final class GuardPlan {
   );
 }
 
+/// Factories for versioned plans. Inspect their coverage before deployment.
 abstract final class GuardPolicies {
+  /// Applies severity-specific actions to selected English terms.
   static GuardPlan chatSafety() =>
       GuardPlan.compose([GuardPacks.preset.chatSafety.v1]);
+
+  /// Combines contact checks and multilingual starter lists for further review.
   static GuardPlan childSafety() =>
       GuardPlan.compose([GuardPacks.preset.childSafety.v1]);
+
+  /// Combines contact, financial, identity and credential checks.
   static GuardPlan enterprisePrivacy() =>
       GuardPlan.compose([GuardPacks.preset.enterprisePrivacy.v1]);
+
+  /// Checks supported identifiers without interpreting clinical records.
   static GuardPlan healthcarePrivacy() =>
       GuardPlan.compose([GuardPacks.preset.healthcarePrivacy.v1]);
+
+  /// Checks selected secrets, personal identifiers and instruction override phrases.
   static GuardPlan aiPromptProtection() =>
       GuardPlan.compose([GuardPacks.preset.aiPromptProtection.v1]);
+
+  /// Checks supported credential shapes and labeled secrets.
   static GuardPlan developerSecrets() =>
       GuardPlan.compose([GuardPacks.preset.developerSecrets.v1]);
+
+  /// Checks supported contacts and secrets before the caller constructs a log.
   static GuardPlan safeLogging() =>
       GuardPlan.compose([GuardPacks.preset.safeLogging.v1]);
+
+  /// Checks selected payment and identity formats.
   static GuardPlan financialPrivacy() =>
       GuardPlan.compose([GuardPacks.preset.financialPrivacy.v1]);
+
+  /// Checks supported payment identifiers, US SSNs and selected credentials.
   static GuardPlan baselineV1() =>
       GuardPlan.compose([GuardPacks.baseline.supportedPiiAndSecrets.v1]);
+
+  /// Selects revision one of the extended privacy pack.
   static GuardPlan extendedPrivacyV1() =>
       GuardPlan.compose([GuardPacks.privacy.extended.v1]);
 }
 
+/// When a field requests checks. Previews cannot approve a later submission.
 enum GuardTrigger { onSubmit, onBlur, live, manual, onBlurAndSubmit }
 
 /// Immutable, value-comparable policy configuration shared by [GuardService]
 /// and [GuardScope]. Contains no closures so inline construction in `build()`
 /// does not tear down and recreate the native engine.
 final class GuardConfig {
+  /// Configures the default plan, named profiles and mandatory checks.
   GuardConfig({
     GuardPlan? defaultPolicy,
     this.trigger = GuardTrigger.onSubmit,
@@ -369,10 +411,19 @@ final class GuardConfig {
        profiles = Map.unmodifiable(profiles),
        mandatoryPacks = List.unmodifiable(mandatoryPacks);
 
+  /// Plan used when no profile is supplied.
   final GuardPlan defaultPolicy;
+
+  /// Named plans selectable by individual fields or calls.
   final Map<String, GuardPlan> profiles;
+
+  /// Checks appended to every selected service plan.
   final List<GuardPack> mandatoryPacks;
+
+  /// When to request validation or a preview for this field or scope.
   final GuardTrigger trigger;
+
+  /// Quiet interval before a live preview starts after editing.
   final Duration debounce;
 
   GuardPlan _resolve(String? profile, List<GuardPack> add) {
@@ -411,6 +462,7 @@ final class GuardConfig {
 /// Typed candidate finding in a v2 [GuardReport].
 /// Policy/rule labels are private; `toString()` is strictly content-free.
 final class GuardPackFinding {
+  /// Describes one original span using byte and code-unit offsets.
   const GuardPackFinding({
     required this.startUtf8,
     required this.endUtf8,
@@ -434,13 +486,28 @@ final class GuardPackFinding {
         evidence: row['evidence'] as String,
       );
 
+  /// Inclusive byte offset in the original UTF-8 text.
   final int startUtf8;
+
+  /// Exclusive byte offset in the original UTF-8 text.
   final int endUtf8;
+
+  /// Inclusive code unit offset for indexing the original Dart string.
   final int startUtf16;
+
+  /// Exclusive code unit offset for indexing the original Dart string.
   final int endUtf16;
+
+  /// Detector selected by the rule.
   final String detector;
+
+  /// Identifier of the rule responsible for this entry.
   final String ruleId;
+
+  /// Grouping of the detected content for presentation.
   final String category;
+
+  /// Structural match reason, without the matched value.
   final String evidence;
 
   @override
@@ -475,6 +542,7 @@ final class GuardPackFinding {
 
 /// Typed per-rule coverage row in a v2 [GuardReport].
 final class GuardPackCoverage {
+  /// Describes how a compiled rule processed the original input.
   const GuardPackCoverage({
     required this.ruleId,
     required this.detector,
@@ -494,11 +562,22 @@ final class GuardPackCoverage {
         reason: row['reason'] as String?,
       );
 
+  /// Identifier of the rule responsible for this entry.
   final String ruleId;
+
+  /// Detector selected by the rule.
   final String detector;
+
+  /// Whether an unavailable check prevents a complete result.
   final bool required;
+
+  /// Whether this rule completed, stopped or failed.
   final GuardCoverageState state;
+
+  /// Number of original UTF-8 bytes covered by this rule.
   final int processedUtf8Bytes;
+
+  /// Optional structural reason for unavailable or partial coverage.
   final String? reason;
 
   @override
@@ -531,6 +610,7 @@ final class GuardPackCoverage {
 /// observability. Do not attach user/session IDs or ship per-event summaries
 /// to remote analytics backends.
 final class GuardEvaluationMetrics {
+  /// Builds an in-process summary without text, labels or identifiers.
   const GuardEvaluationMetrics({
     required this.status,
     required this.action,
@@ -540,11 +620,22 @@ final class GuardEvaluationMetrics {
     required this.warningCount,
   });
 
+  /// Completion state. Hold input on incomplete, failed or canceled checks.
   final GuardStatus status;
+
+  /// Strongest action selected by the policy.
   final GuardAction action;
+
+  /// Native evaluation time in microseconds, excluding queue wait.
   final int elapsedMicros;
+
+  /// Time spent waiting for native execution in microseconds.
   final int queueWaitMicros;
+
+  /// Number of matching rule ranges, including overlaps.
   final int findingCount;
+
+  /// Number of processing warnings attached to this report.
   final int warningCount;
 
   @override
@@ -613,19 +704,46 @@ final class GuardReport {
     );
   }
 
+  /// Completion state. Hold input on incomplete, failed or canceled checks.
   final GuardStatus status;
+
+  /// Strongest action selected by the policy.
   final GuardAction action;
+
+  /// Opaque identifier of this evaluation. Never use as an analytics key.
   final String evaluationId;
+
+  /// Opaque identifier binding this result to its original text.
   final String snapshotId;
+
+  /// Identifier supplied when defining the evaluated policy.
   final String policyId;
+
+  /// Revision of the evaluated policy.
   final String policyVersion;
+
+  /// Whether the original snapshot passed every submission condition.
   final bool canSubmit;
+
+  /// Resolved pack revisions used by this evaluation.
   final List<String> packs;
+
+  /// Structural warnings that require attention before submission.
   final List<String> warnings;
+
+  /// Original ranges reported by matching rules. Ranges can overlap.
   final List<GuardPackFinding> findings;
+
+  /// Per-rule processing outcomes, including unavailable checks.
   final List<GuardPackCoverage> coverage;
+
+  /// Native evaluation time in microseconds, excluding queue wait.
   final int elapsedMicros;
+
+  /// Time spent waiting for native execution in microseconds.
   final int queueWaitMicros;
+
+  /// Time spent awaiting semantic processing in microseconds.
   final int escalationMicros;
 
   /// Fixed SDK categories matched in this report (content-free, no caller rule IDs).
@@ -739,7 +857,10 @@ final class GuardRedactionResult {
     required String? redactedText,
   }) => GuardRedactionResult._(report: report, redactedText: redactedText);
 
+  /// Outcome for the exact snapshot used to build the transformed copy.
   final GuardReport report;
+
+  /// Transformed copy available only for a complete redact decision.
   final String? redactedText;
 
   @override

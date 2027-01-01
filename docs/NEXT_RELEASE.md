@@ -8,6 +8,10 @@ Version slots, binary checksums and release tags belong to the release workflow.
 
 ## Changes since beta.3
 
+- Read [engine-local counts](WORKFLOWS.md#local-impact-metrics) for terminal text
+  decisions, copies read, JSON operations and streams. Rebuild both sides of
+  the Flutter bridge together for the preview flag and new metrics endpoint.
+
 - Open a [bounded workflow](WORKFLOWS.md) for JSON, scoped pseudonyms or a
   paired comparison. Select one of eight preset policies or supply your own.
 - Separate English moderation actions or enable Hindi, Hinglish and Spanish

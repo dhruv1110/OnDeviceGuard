@@ -612,6 +612,7 @@ impl StreamSession {
                 if !text.is_empty() {
                     st.had_partial_output = true;
                 }
+                crate::impact::add(&mut lock(&owner.impact).streams_finished, 1);
                 st.phase = SessionPhase::Finished;
                 st.zeroize_buffers(Some(&owner));
                 let report = st.build_report(&self.id, &self.plan);
@@ -624,6 +625,7 @@ impl StreamSession {
                 })
             }
             AdvanceOutcome::Held => {
+                crate::impact::add(&mut lock(&owner.impact).streams_held, 1);
                 st.phase = SessionPhase::HeldTerminal;
                 st.zeroize_buffers(Some(&owner));
                 let report = st.build_report(&self.id, &self.plan);
@@ -660,6 +662,7 @@ impl StreamSession {
             st.elapsed_micros = st
                 .elapsed_micros
                 .saturating_add(started.elapsed().as_micros().min(u64::MAX as u128) as u64);
+            crate::impact::add(&mut lock(&owner.impact).streams_held, 1);
             st.phase = SessionPhase::HeldTerminal;
             st.zeroize_buffers(Some(owner));
             let report = st.build_report(&self.id, &self.plan);
@@ -748,6 +751,7 @@ impl StreamSession {
                 })
             }
             AdvanceOutcome::Held => {
+                crate::impact::add(&mut lock(&owner.impact).streams_held, 1);
                 st.phase = SessionPhase::HeldTerminal;
                 st.zeroize_buffers(Some(owner));
                 let report = st.build_report(&self.id, &self.plan);
@@ -1096,7 +1100,10 @@ impl StreamSession {
                 emit_slice.to_owned()
             } else {
                 match redact_text(emit_slice, finalized_redacts) {
-                    Some(redacted) => redacted,
+                    Some((redacted, count)) => {
+                        crate::impact::add(&mut lock(&owner.impact).stream_redactions, count);
+                        redacted
+                    }
                     None => {
                         st.status = Status::Failed;
                         st.action = Action::NeedsReview;

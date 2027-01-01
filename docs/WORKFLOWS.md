@@ -116,3 +116,55 @@ the engine input limit. An operation shares one deadline across its checks.
 Releasing cancels pending work. Always await engine shutdown at the owning
 boundary. Semantic plans are rejected. For context-aware decisions, run a
 separate [semantic evaluation](MODERATION.md) with its own fail-closed gate.
+
+## Local impact metrics
+
+Each engine starts with zeroed counters. Sessions on the same engine share
+one in-memory snapshot. No automatic reporting, persistent storage, network
+request, user or device ID, text, policy label or event history is involved.
+The SDK never sends these counts. Read them locally before closing the engine.
+
+| SDK | Typed snapshot | Versioned JSON in memory |
+| --- | --- | --- |
+| Rust | `engine.impact_metrics()` | `engine.export_impact_metrics_json()?` |
+| Swift | `engine.impactMetrics()` | `try engine.exportImpactMetrics()` |
+| Kotlin | `engine.impactMetrics()` | `engine.exportImpactMetrics()` |
+| Flutter | `await guard.impactMetrics()` | `await guard.exportImpactMetrics()` |
+
+The Flutter API accepts an open `OnDeviceGuard` or real `GuardService`.
+It returns a map for export. The other SDKs return JSON strings. Schema 1
+has only `schemaVersion` and `metrics`. Every counter is a nonnegative integer
+that saturates at the signed 64-bit maximum. Rust fields use snake case.
+
+```dart
+final totals = await guard.impactMetrics();
+final flagged = totals.textsFlagged;
+final decisions = totals.redactDecisions;
+final copies = totals.textsRedacted;
+```
+
+- `textsEvaluated` counts completed text jobs, one per field actually checked.
+  Explicit rechecks count again. Managed Flutter previews, explicit preview
+  jobs, rejected admissions and internal workflow checks are excluded.
+  `incompleteEvaluations`, `canceledEvaluations` and `failedEvaluations`
+  are separate terminal counts. Pending semantic requests count only on resolution.
+- `textsFlagged` counts complete results with findings or a non-allow decision.
+  `findings` counts all matching rule ranges, including overlaps. The strongest
+  final action contributes to at most one of `warningsIssued`, `redactDecisions`,
+  `blockDecisions` and `reviewDecisions`. A warning can reflect an unavailable
+  optional rule. These totals cannot establish how many users sent or blocked text.
+- `textsRedacted` increments only on the first successful read of the transformed
+  text from Rust. `redactionsPerformed` counts the resulting merged replacements.
+  Multiple callers reading one handle count once. Later transport errors,
+  discarded copies and failed sends do not reverse that native read.
+- `streamsFinished` and `streamsHeld` count terminal finishes and holds once.
+  Explicit cancellation contributes to neither. `streamRedactions` counts
+  replacements in emitted chunks even if a later chunk causes a hold.
+- `jsonDocumentsChecked` counts successful JSON operations, including clean
+  documents. `jsonDocumentsRedacted` counts changed documents and
+  `jsonValuesRedacted` counts replaced values. `textsPseudonymized` counts
+  successful inputs with aliases. Comparisons and restorations do not count.
+
+Use these counters for local visibility only. Always use the individual report
+and the evaluated snapshot for authorization. The separate diagnostics export
+continues to describe resource utilization.

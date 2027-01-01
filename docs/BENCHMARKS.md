@@ -446,6 +446,39 @@ synthetic examples. Re-run on a stable host before setting regression limits.
 | `unchangedComparison` | 104.38 | 131.46 |
 | `streamMultilingual` | 29.42 | 31.29 |
 
+## Local impact metrics
+
+The [local counters](WORKFLOWS.md#local-impact-metrics) have two read paths.
+One returns typed totals and one produces a versioned JSON snapshot.
+Each row below covers 100 synthetic iterations. Times are p50 / p95 in
+microseconds. The native app labs include counter assertions. Flutter includes
+the platform channel and decoding for both paths, plus Dart encoding for JSON.
+These are separate runs, with different workloads and build profiles. Emulator
+and simulator timings cannot establish physical-device latency.
+
+| Runtime | Typed snapshot | JSON export |
+| --- | ---: | ---: |
+| Rust release, arm64 macOS | 0.041 / 0.042 | 2.458 / 2.583 |
+| Swift debug, iOS simulator | 6.167 / 9.333 | 4 / 6 |
+| Kotlin debug, Android emulator | 45.333 / 471.209 | 37 / 306 |
+| Flutter debug, iOS simulator | 101 / 171 | 114 / 203 |
+| Flutter debug, Android emulator | 548 / 1422 | 592 / 1666 |
+
+The release Rust run also timed a synthetic email redaction with snapshots
+before and after the operation at 14.292 / 18.542 µs. That includes queue
+wait, the check, reading the transformed copy and counter assertions. The
+snapshot alone approaches the resolution of the host timer.
+
+Run the Rust workflow benchmark above and the native labs below. For Flutter,
+run the following from `packages/ondevice_guard/example` with matching native
+artifacts and an attached test device. The benchmark checks cumulative counts
+and equality of the typed and JSON views on every iteration. It prints only
+the run count and timings.
+
+```sh
+flutter test integration_test/impact_benchmark_test.dart -d <device-id>
+```
+
 ## Native workflow lab
 
 Use the [device lab instructions](../test_apps/README.md#workflow-measurements).

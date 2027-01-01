@@ -59,6 +59,11 @@ Future<void> qualify() async {
           await snapshot.release();
         }
       }
+      final metrics = await guard.impactMetrics();
+      require(metrics.textsEvaluated > 0 && metrics.textsRedacted > 0);
+      require(
+        jsonEncode(await guard.exportImpactMetrics()) == jsonEncode(metrics),
+      );
       final snapshot = await guard.captureText('x' * 250000);
       try {
         final job = await guard.startText(snapshot, policy);

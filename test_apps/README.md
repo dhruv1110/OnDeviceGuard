@@ -23,6 +23,15 @@ log user input, matches, policies, or native exceptions.
 | [`ios/`](ios/) | Direct Swift / SwiftPM `OnDeviceGuard` API (iOS 15+) | [iOS setup & test checklist](ios/README.md) |
 | [`android/`](android/) | Direct Kotlin / Android AAR `io.github.dhruv1110:ondevice-guard` API (API 24+) | [Android setup & test checklist](android/README.md) |
 
+### Local impact metrics
+
+Run the 100-round workflow lab in the Android or iOS test app or the Flutter
+escalation suite. Each round checks that one JSON document was redacted and
+one input was pseudonymized. The impact timing measures a local snapshot.
+The Swift and Kotlin labs also time JSON export. The [Flutter benchmark](../docs/BENCHMARKS.md#local-impact-metrics)
+checks the full service path through both native adapters.
+A new engine starts at zero. No test uploads counts.
+
 ### Whole-form submission
 
 In the Flutter Service suite, run the session with one policy. The initial
