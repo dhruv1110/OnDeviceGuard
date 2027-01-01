@@ -95,6 +95,21 @@ void main() {
     } finally {
       await lite.close();
     }
+    final liteV2 = await guard.createTextSession(
+      GuardPlan.compose([GuardPacks.moderation.profanityLiteEn.v2]),
+    );
+    try {
+      final held = await liteV2.redact('Synthetic shyt example');
+      expect(held.report.action, GuardAction.needsReview);
+      expect(held.report.canSubmit, isFalse);
+      expect(held.redactedText, isNull);
+      expect(
+        (await liteV2.evaluate('An editor reported ‘fuuuck’.')).canSubmit,
+        isTrue,
+      );
+    } finally {
+      await liteV2.close();
+    }
     final contacts = await guard.createTextSession(
       GuardPlan.compose([GuardPacks.contact.all.v2]),
     );

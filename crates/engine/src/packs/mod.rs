@@ -4,6 +4,8 @@ mod compiler;
 pub mod ids;
 mod lexicon;
 mod profanity;
+mod profanity_tables;
+#[cfg(test)]
 mod profanity_weights;
 mod regional;
 mod scan;
@@ -79,6 +81,7 @@ pub(crate) enum Algorithm {
     ProfanityEnV2,
     WordList,
     ProfanityVariantEn,
+    ProfanityVariantEnV2,
 }
 
 impl Descriptor {

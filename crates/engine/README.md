@@ -5,9 +5,14 @@ Pure Rust deterministic text checks with explicit per-rule coverage and redactio
 Version 0.2.0 is the first stable release of the deterministic SDK. Use
 `ondevice-guard-core = "=0.2.0"` for an exact Cargo pin.
 [Migration notes](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/NEXT_RELEASE.md)
-cover the new trigger, result fields and opt-in packs. Use `packs::ids::MODERATION_PROFANITY_LITE_EN_V1`
+cover the new trigger, result fields and opt-in packs. Use `packs::ids::MODERATION_PROFANITY_LITE_EN_V2`
 for the experimental built-in spelling model on full snapshots. A contextual
 semantic check requires a caller-supplied model.
+
+The two English Lite revisions share a budget of 12,567 bytes of static
+model data. In a [208-message synthetic comparison](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md#english-lite-classifier),
+v2 caught 78 of 88 positives, up from 51, and reduced false flags from 17
+to 8 among 120 benign messages.
 
 ## Guard a submission
 
@@ -77,7 +82,8 @@ The default policy covers Luhn card candidates, IBAN structures for AT/BE/CH/DE/
 US SSN structures, selected GitHub PAT shapes and base64-shaped PEM private-key
 blocks. No issuance/credential validation. Custom Rust regex rules are supported.
 Email, names, addresses, phone numbers and arbitrary secrets are not covered by
-the default policy. Models, OCR, images and streaming are not implemented.
+the default policy. Streaming requires a compatible pack. English Lite needs
+a complete text snapshot. OCR and image inputs are unsupported.
 
 Defaults: 256 KiB input, 1 MiB normalized view, 4096 findings, 8 snapshots/1 MiB
 retained originals, 1 active + 4 queued jobs, 64 unreleased jobs and a one-second

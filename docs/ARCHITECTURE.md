@@ -39,8 +39,9 @@ suspending call holds a lease. Flutter suppresses late output on close.
 - [`crates/engine/src/detectors.rs`](../crates/engine/src/detectors.rs): built-in candidate
   primitives, common checksum routines and fixed failure vocabulary.
 - [English Lite](../crates/engine/src/packs/profanity.rs) scores folded words
-  using [generated coefficients](../crates/engine/src/packs/profanity_weights.rs).
-  Reproduce with `python3 tools/train_profanity.py --check`. Publish a new
+  using [packed coefficients](../crates/engine/src/packs/profanity_tables.rs).
+  Run `python3 tools/train_profanity.py --check` for the v1 reference and
+  `python3 tools/train_lite.py --check` for both runtime tables. Publish a new
   detector and pack revision for changes to weights, thresholds or tokenization.
 - [Pack registry](../crates/engine/src/packs/catalog.json), [plan compiler](../crates/engine/src/packs/compiler.rs),
   [scanning](../crates/engine/src/packs/scan.rs) and [candidate validation](../crates/engine/src/packs/regional.rs)

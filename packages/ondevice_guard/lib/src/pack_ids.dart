@@ -72,7 +72,7 @@ abstract final class GuardPacks {
     profanityEs: (v1: GuardPack.ref('moderation.profanityEs@v1'),),
     granularEn: (v1: GuardPack.ref('moderation.granularEn@v1'),),
     multilingual: (v1: GuardPack.ref('moderation.multilingual@v1'),),
-    profanityLiteEn: (v1: GuardPack.ref('moderation.profanityLiteEn@v1'),),
+    profanityLiteEn: (v1: GuardPack.ref('moderation.profanityLiteEn@v1'), v2: GuardPack.ref('moderation.profanityLiteEn@v2'),),
   );
   /// Available preset packs with explicit revision selectors.
   static const preset = (
@@ -203,4 +203,6 @@ abstract final class GuardDetectors {
   static const profanityEsV1 = 'profanityEs@v1';
   /// Experimental INT8 English spelling classifier for folded 4–24 letter words outside profanityEn@v2. Full snapshots only. No contextual judgment.
   static const profanityVariantEnV1 = 'profanityVariantEn@v1';
+  /// Experimental English INT8 spelling model with run folding, masked forms and narrow quoted-example handling. Full snapshots only.
+  static const profanityVariantEnV2 = 'profanityVariantEn@v2';
 }

@@ -61,6 +61,7 @@ public enum GuardPacks {
     public static let presetSafeLoggingV1 = "preset.safeLogging@v1"
     public static let presetFinancialPrivacyV1 = "preset.financialPrivacy@v1"
     public static let moderationProfanityLiteEnV1 = "moderation.profanityLiteEn@v1"
+    public static let moderationProfanityLiteEnV2 = "moderation.profanityLiteEn@v2"
 }
 
 public enum GuardDetectors {
@@ -121,4 +122,5 @@ public enum GuardDetectors {
     public static let profanityHinglishV1 = "profanityHinglish@v1"
     public static let profanityEsV1 = "profanityEs@v1"
     public static let profanityVariantEnV1 = "profanityVariantEn@v1"
+    public static let profanityVariantEnV2 = "profanityVariantEn@v2"
 }

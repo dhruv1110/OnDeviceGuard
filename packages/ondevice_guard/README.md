@@ -37,11 +37,16 @@ fields and save only the values delivered to the callback.
 Keep the Dart package and native artifacts on the same version. English phone
 v2 and multilingual moderation are opt-in previews. Model callbacks and the
 `compactModelJson` classifier are experimental. For English spelling variants, select
-`GuardPacks.moderation.profanityLiteEn.v1` in a text session. This experimental
+`GuardPacks.moderation.profanityLiteEn.v2` in a text session. This experimental
 pack combines v2 keywords with a built-in offline classifier. Model-only hits
 request review. Use full snapshots and keep this pack out of streams.
 An app-supplied semantic adapter is still needed to assess context.
 See [classifier limits and behavior](doc/COVERAGE.md#experimental-compact-classifier).
+
+On 208 synthetic English messages, Lite v2 caught 78 of 88 positives
+and flagged 8 of 120 benign examples. Lite v1 caught 51 and flagged 17.
+[See the benchmark, training data and limitations](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md#english-lite-classifier)
+before evaluating the pack on your own messages.
 
 ## Choose a workflow
 

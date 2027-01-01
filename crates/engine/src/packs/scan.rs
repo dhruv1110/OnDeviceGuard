@@ -275,19 +275,27 @@ pub(crate) fn scan_with_mode(
                 add_with_context(m.start(), m.start(), m.end())?;
             }
         }
-        Algorithm::ProfanityVariantEn => {
+        Algorithm::ProfanityVariantEn | Algorithm::ProfanityVariantEnV2 => {
+            let v2 = kind == Algorithm::ProfanityVariantEnV2;
             let view = active_view.ok_or(ScanFailure::NormalizationLimit)?;
             // Exact hits belong to the independently pinned v2 keyword rule.
             let keywords = compiled
                 .lexicon_matcher()
                 .ok_or(ScanFailure::InvalidCandidate)?;
-            for (start, word) in super::profanity::candidates(input) {
+            for (start, word) in super::profanity::candidates(
+                input,
+                v2,
+                compiled.rule.on_match == crate::Action::NeedsReview,
+            ) {
                 if keywords.contains_term(word) {
                     continue;
                 }
                 let end = start + word.len();
                 let from = view.original_start_for_norm(start, original.len());
                 let to = view.original_start_for_norm(end, original.len());
+                if v2 && word == "sht" && !original[from..to].eq_ignore_ascii_case("sh*t") {
+                    continue;
+                }
                 if original[from..to].chars().any(char::is_alphabetic) {
                     add_with_context(start, start, end)?;
                 }

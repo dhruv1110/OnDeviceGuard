@@ -13,8 +13,9 @@ protection, scoped aliases, policy comparison and in-memory impact metrics.
 - **Preview** packs include English phone v2 and multilingual moderation.
   They are opt-in. Broader matching can introduce false alarms.
 - **Experimental** [English Lite](MODERATION.md#english-lite) adds a built-in
-  spelling classifier to the English v2 list. Model-only matches request
-  review. Contextual classification still requires an app-provided adapter. See [adding context to keyword checks](LOCAL_AI.md#add-context-to-keyword-checks).
+  spelling classifier to the English v2 list. Pin Lite v2 for repeated letters,
+  masked spellings and narrow quoted-example handling. Model-only matches request
+  review. [Compare v1 and v2 on synthetic messages](BENCHMARKS.md#english-lite-classifier). Contextual classification still requires an app-provided adapter. See [adding context to keyword checks](LOCAL_AI.md#add-context-to-keyword-checks).
 
 ## Installation
 
@@ -73,7 +74,7 @@ and [crates.io](https://crates.io/crates/ondevice-guard-core/versions) each list
 - Configure a local semantic callback. Rust enforces input size, privacy profile,
   pre-redaction, deadlines, nonce binding and final action precedence.
 - Use the opt-in moderation packs or an app-owned term list. The source catalog
-  contains 57 detector definitions and 61 pinned packs, counting revisions.
+  contains 58 detector definitions and 62 pinned packs, counting revisions.
 - Select [contact checks](PACKS.md#choose-contact-checks) for Unicode domains,
   escaped underscores, labeled phone numbers and attached extensions. Older
   pinned selections retain their previous rules. For English call cues and spaced

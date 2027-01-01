@@ -132,6 +132,7 @@ jobs:
           tools/cargo.sh test --locked -p ondevice-guard-core --example detector_quality
           tools/cargo.sh run --locked -p ondevice-guard-core --example workflow_bench
           python3 tools/train_profanity.py --check
+          python3 tools/train_lite.py --check
           tools/cargo.sh run --locked -p ondevice-guard-core --example profanity_bench
           python3 tools/bench/synthetic.py
           python3 tools/bench/challenge.py .local/bench/challenge.jsonl

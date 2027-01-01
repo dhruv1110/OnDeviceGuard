@@ -27,16 +27,36 @@ OnDeviceGuard does not intercept your app's networking or storage.
 
 ## Release and source availability
 
-0.2.0 is the first stable version for deterministic text checks, redaction,
+We’re preparing 0.2.0 as the first stable release for deterministic text checks, redaction,
 whole-form submission, streaming, workflows and local impact metrics.
-Use matching Flutter, Swift, Kotlin and Rust artifacts.
+Check [published releases](https://github.com/dhruv1110/OnDeviceGuard/releases) before installing. Use matching Flutter, Swift, Kotlin and Rust artifacts.
 
 | Capability | Status | Start here |
 | --- | --- | --- |
 | Check or redact text, hold a form, protect JSON | Stable | [Integration](#choose-your-integration) |
 | English phone v2 and multilingual moderation | Opt-in preview | [Coverage and tradeoffs](docs/NEXT_RELEASE.md#feature-status) |
-| Flag English spelling variants beyond keyword matches | Experimental, built-in INT8 model | [English Lite pack](docs/MODERATION.md#english-lite) |
+| Flag English spelling variants beyond keyword matches | Experimental English Lite v2, built-in INT8 spelling model | [English Lite pack](docs/MODERATION.md#english-lite) |
 | Add context beyond profanity keywords | Experimental, app-supplied local model | [Local AI](docs/LOCAL_AI.md#add-context-to-keyword-checks) |
+
+## English Lite v2 benchmarks
+
+Catch spellings that a word list misses, even offline. The experimental
+[English Lite v2 pack](docs/MODERATION.md#english-lite) flagged all 40 original
+spelling variants, including the 19 that v1 missed. Extra matches request
+review. Existing keyword actions stay in effect.
+
+| 208 synthetic messages | Keywords only | Lite v1 | Lite v2 |
+| --- | ---: | ---: | ---: |
+| Profane messages caught, out of 88 | 16 | 51 | **78** |
+| Benign messages flagged, out of 120 | 8 | 17 | **8** |
+
+The [trainer](tools/train_lite.py) draws from 424,440 synthetic word forms.
+Both models together use **12,567 bytes of static tables**, down from
+19,683 bytes for v1 alone. No model download or telemetry is required.
+
+We also tested 2,097,152 generated spellings across 512 word families.
+These tests measure spelling coverage. They cannot predict accuracy on
+your community’s conversations. [Reproduce the tests and compare latency, memory and misses](docs/BENCHMARKS.md#english-lite-classifier).
 
 ## Choose your integration
 

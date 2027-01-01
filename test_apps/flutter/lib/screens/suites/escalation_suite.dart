@@ -141,13 +141,13 @@ class _EscalationLexiconSuiteScreenState
       }
 
       final lite = await guard.createTextSession(
-        GuardPlan.compose([GuardPacks.moderation.profanityLiteEn.v1]),
+        GuardPlan.compose([GuardPacks.moderation.profanityLiteEn.v2]),
       );
       try {
-        final held = await lite.redact('Synthetic fuuuck example');
-        final clean = await lite.evaluate('Ship the shirt');
+        final held = await lite.redact('Synthetic shyt example');
+        final clean = await lite.evaluate('Ship the shirt. Spelling “fuuuck”.');
         _results.add((
-          name: 'Lightweight English spelling model',
+          name: 'English Lite v2',
           passed:
               held.report.action == GuardAction.needsReview &&
               !held.report.canSubmit &&

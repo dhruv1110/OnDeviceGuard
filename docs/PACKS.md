@@ -245,9 +245,10 @@ overrides and exclusions. The new detector IDs are `emailAddress@v2`,
 
 ## Choose English profanity checks
 
-For full snapshots, `GuardPacks.moderation.profanityLiteEn.v1` adds a
+For full snapshots, `GuardPacks.moderation.profanityLiteEn.v2` adds a
 built-in English spelling classifier to v2. Extra matches request review.
-This experimental pack can flag quoted language. It cannot be used for streams.
+Lite v2 folds repeated letters and treats some quoted reports as examples.
+Lite v1 remains pinned. Both can flag quotations and reject streams.
 See the [cross-SDK guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md#english-lite).
 
 Select `moderation.profanityEn@v2` for the expanded 60-term vocabulary, or

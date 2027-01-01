@@ -18,7 +18,7 @@ model supplied by the app or operating system.
 | Split warnings, review and blocking by category | [Granular packs and category overrides](MODERATION.md#granular-moderation) | None for words, app adapter for intent |
 | Check Hindi, Hinglish and Spanish starter terms | `moderation.multilingual@v1` also includes granular English | None |
 | Add words for my language | [Custom term list](PACKS.md) | None |
-| Catch English spelling variants alongside v2 keywords | `moderation.profanityLiteEn@v1` for full snapshots | None, built-in INT8 model |
+| Catch English spelling variants alongside v2 keywords | `moderation.profanityLiteEn@v2` for full snapshots | None, built-in INT8 model |
 | Distinguish quotation from direct profanity | Semantic category `profanity` with an app-supplied adapter | OS or app model |
 | Detect indirect instruction overrides | Semantic category `promptInjection` with an adapter | OS or app model |
 | Run a small CPU classifier before invoking an adapter | [Compact model](#compact-model) for prompt injection | Reviewed JSON |

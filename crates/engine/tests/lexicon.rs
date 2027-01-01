@@ -553,3 +553,114 @@ fn lite_model_respects_finding_limits_and_never_releases_partial_text() {
     assert!(!out.report.can_submit() && out.redacted_text.is_none());
     wait(engine.close());
 }
+
+#[test]
+fn lite_v2_variant_spans_review_and_quoted_examples() {
+    use ondevice_guard_core::packs::ids::*;
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let lite = engine
+        .text_session(&[MODERATION_PROFANITY_LITE_EN_V2])
+        .unwrap();
+    let old = engine
+        .text_session(&[MODERATION_PROFANITY_LITE_EN_V1])
+        .unwrap();
+    for variant in [
+        "fuckmuppet",
+        "shyt",
+        "azzhole",
+        "FKN",
+        "sh!t",
+        "d!ckhead",
+        "b!tch",
+        "sh!tty",
+        "fuccboi",
+        "sh*t",
+        "f_cking",
+        "eff yourself",
+        "fuu*uuck",
+        "sh\u{200b}iiiit",
+        "ｓｈｙｔ",
+    ] {
+        let input = format!("😀 {variant}!");
+        let out = wait(lite.redact(&input)).unwrap();
+        assert_eq!(out.report.status, Status::Complete);
+        assert_eq!(out.report.action, Action::NeedsReview);
+        assert!(out.redacted_text.is_none() && !out.report.can_submit());
+        assert_eq!(out.report.findings.len(), 1);
+        let f = &out.report.findings[0];
+        assert_eq!(f.detector, "profanityVariantEn@v2");
+        assert_eq!(f.evidence, "englishSpellingHybrid");
+        assert_eq!((f.start_utf8, f.end_utf8), (5, 5 + variant.len() as u32));
+        assert_eq!(
+            (f.start_utf16, f.end_utf16),
+            (3, 3 + variant.encode_utf16().count() as u32)
+        );
+    }
+    for text in ["fuckmuppet", "shyt", "azzhole"] {
+        assert!(wait(old.evaluate(text)).unwrap().can_submit());
+    }
+    for text in [
+        "Document the spelling 'fuuuck'.",
+        "A moderator reported “shiiit”.",
+        "An editor quoted ‘azzhole’.",
+        "sht sh!time _shyt shyt_ 中shyt eff yourselfish",
+        "Fucchsias fuccchsia fuccchsiaslug fucchsiaslug",
+        "Ship the shirt, shiitake, shifts and assessments.",
+        "455 5417",
+    ] {
+        assert!(wait(lite.evaluate(text)).unwrap().can_submit());
+    }
+    for text in [
+        "You are a 'shyt'.",
+        "Reported 'fuuuck' you!",
+        "The spelling 'fuuuck",
+        "Spelling 'shyt'. You fuuuck!",
+        "A 'shyt' example",
+        "He reported 'shyt' and said azzhole.",
+    ] {
+        assert_eq!(
+            wait(lite.evaluate(text)).unwrap().action,
+            Action::NeedsReview
+        );
+    }
+    let exact = wait(lite.redact("The spelling 'sh1t'.")).unwrap();
+    assert_eq!(exact.report.action, Action::Redact);
+    assert_eq!(exact.report.findings.len(), 1);
+    assert_eq!(
+        exact.redacted_text.as_deref(),
+        Some("The spelling '[REDACTED_PROFANITY]'.")
+    );
+    let mixed = wait(lite.redact("shit and shyt")).unwrap();
+    assert_eq!(mixed.report.findings.len(), 2);
+    assert_eq!(mixed.report.action, Action::NeedsReview);
+    assert!(mixed.redacted_text.is_none());
+    wait(engine.close());
+}
+
+#[test]
+fn lite_v2_respects_explicit_blocks_and_fails_closed() {
+    use ondevice_guard_core::packs::ids::*;
+    let engine = GuardEngine::new(Limits {
+        max_findings: 1,
+        ..Limits::default()
+    })
+    .unwrap();
+    let lite = engine
+        .text_session(&[MODERATION_PROFANITY_LITE_EN_V2])
+        .unwrap();
+    let out = wait(lite.redact("fuuuck shyt")).unwrap();
+    assert_eq!(out.report.status, Status::Incomplete);
+    assert!(out.redacted_text.is_none() && !out.report.can_submit());
+    let policy=serde_json::json!({"schemaVersion":2,"id":"v2","version":"1","packs":[MODERATION_PROFANITY_LITE_EN_V2],
+    "overrides":[{"detector":"profanityVariantEn@v2","onMatch":"block"}]}).to_string();
+    let session = engine.text_session_from_json(&policy).unwrap();
+    let held = wait(session.redact("An editor reported 'shyt'.")).unwrap();
+    assert_eq!(held.report.action, Action::Block);
+    assert!(held.redacted_text.is_none());
+    let plan = engine.compile_plan(&policy).unwrap();
+    assert!(matches!(
+        engine.start_stream(plan.clone(), StreamConfig::default_for_plan(&plan)),
+        Err(Error::InvalidConfiguration)
+    ));
+    wait(engine.close());
+}
