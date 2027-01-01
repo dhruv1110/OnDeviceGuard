@@ -11,6 +11,9 @@ public enum SemanticCategory: String, Codable, Sendable, Equatable, CaseIterable
     case sexualExplicit
     case clinicalContext
     case profanity
+    case threat
+    case selfHarmEncouragement
+    case selfHarmDisclosure
 }
 
 /// Policy behavior when an OS/local LLM harness triggers its own built-in safety refusal.
@@ -20,6 +23,18 @@ public enum SafetyRefusalBehavior: String, Codable, Sendable, Equatable {
     case useOnUnavailable
 }
 
+/// Category-specific action and scored verdict threshold.
+public struct CategoryPolicySpec: Sendable, Equatable {
+    public let category: SemanticCategory
+    public let onMatch: Action
+    public let threshold: Double
+    public init(_ category: SemanticCategory, onMatch: Action, threshold: Double = 0.5) {
+        self.category = category
+        self.onMatch = onMatch
+        self.threshold = threshold
+    }
+}
+
 /// Policy configuration for an optional Phase-2 local LLM semantic escalation rule (`schemaVersion: 3`).
 public struct SemanticEscalationRuleSpec: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String { "SemanticEscalationRuleSpec" }
@@ -27,6 +42,7 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable, CustomStringConve
 
     public let id: String
     public let categories: [SemanticCategory]
+    public let categoryPolicies: [CategoryPolicySpec]
     public let required: Bool
     public let onMatch: Action
     public let onUnavailable: Unavailable
@@ -42,6 +58,7 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable, CustomStringConve
     public init(
         id: String,
         categories: [SemanticCategory],
+        categoryPolicies: [CategoryPolicySpec] = [],
         required: Bool = true,
         onMatch: Action = .block,
         onUnavailable: Unavailable = .needsReview,
@@ -55,6 +72,7 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable, CustomStringConve
     ) {
         self.id = id
         self.categories = categories
+        self.categoryPolicies = categoryPolicies
         self.required = required
         self.onMatch = onMatch
         self.onUnavailable = onUnavailable
@@ -81,6 +99,11 @@ public struct SemanticEscalationRuleSpec: Sendable, Equatable, CustomStringConve
             "timeoutMs": timeoutMs,
             "privacyProfile": adapterProfileWire(privacyProfile),
         ]
+        if !categoryPolicies.isEmpty {
+            object["categoryPolicies"] = categoryPolicies.map { policy -> [String: Any] in
+                ["category": policy.category.rawValue, "onMatch": actionWire(policy.onMatch), "threshold": policy.threshold]
+            }
+        }
         if let compactModelJson {
             object["trigger"] = ["type": "compactCascade", "model": compactModelJson]
         }

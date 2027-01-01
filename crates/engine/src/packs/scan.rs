@@ -243,7 +243,11 @@ pub(crate) fn scan_with_mode(
                 add_with_context(m.start(), m.start(), m.end())?;
             }
         }
-        Algorithm::Lexicon | Algorithm::PromptInjectionMarkers | Algorithm::ProfanityEn => {
+        Algorithm::Lexicon
+        | Algorithm::WordList
+        | Algorithm::PromptInjectionMarkers
+        | Algorithm::ProfanityEn
+        | Algorithm::ProfanityEnV2 => {
             let lex = compiled
                 .lexicon_matcher()
                 .ok_or(ScanFailure::InvalidCandidate)?;
@@ -269,6 +273,21 @@ pub(crate) fn scan_with_mode(
                     }
                 }
                 add_with_context(m.start(), m.start(), m.end())?;
+            }
+        }
+        Algorithm::PhoneNumberV2 => {
+            let search = detector
+                .expression()
+                .ok()
+                .flatten()
+                .ok_or(ScanFailure::InvalidCandidate)?;
+            for caps in regional::phone_candidates(search, input) {
+                let full = caps.get(0).ok_or(ScanFailure::InvalidCandidate)?;
+                let start = caps.name("value").map_or(full.start(), |m| m.start());
+                let end = caps.name("extension").map_or(full.end(), |m| m.start());
+                if regional::phone_number_v2(input, full.start(), start, end, full.end()) {
+                    add_with_context(full.start(), start, full.end())?;
+                }
             }
         }
         _ => {

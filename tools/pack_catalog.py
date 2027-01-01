@@ -46,22 +46,26 @@ def outputs():
     data = json.loads(SOURCE.read_text())
     for detector in data["detectors"]:
         detector.pop("pattern", None)
+        detector.pop("words", None)
     groups = {}
     for name, version, ref in symbols(data["packs"]):
         group, member = name.split(".")
         groups.setdefault(group, {}).setdefault(member, {})[version] = ref
     dart = (
         HEADER
-        + "// dart format off\npart of '../ondevice_guard.dart';\n\nabstract final class GuardPacks {\n"
+        + "// dart format off\npart of '../ondevice_guard.dart';\n\n/// Pinned policy packs grouped by use case and revision.\nabstract final class GuardPacks {\n"
     )
     for group, members in groups.items():
+        dart += f"  /// Available {group} packs with explicit revision selectors.\n"
         dart += f"  static const {group} = (\n"
         for member, versions in members.items():
             fields = " ".join(f"{v}: GuardPack.ref('{ref}')," for v, ref in versions.items())
             dart += f"    {member}: ({fields}),\n"
         dart += "  );\n"
-    dart += "}\n\nabstract final class GuardDetectors {\n"
+    dart += "}\n\n/// Versioned detector IDs for use in custom pack rules.\nabstract final class GuardDetectors {\n"
+    coverage = {entry["id"]: entry["coverage"] for entry in data["detectors"]}
     for name, version, ref in symbols(data["detectors"]):
+        dart += f"  /// {coverage[ref].rstrip('.')}.\n"
         dart += f"  static const {name}{version.upper()} = '{ref}';\n"
     swift = HEADER + "public enum GuardPacks {\n"
     kotlin = HEADER + "package io.github.dhruv1110.ondeviceguard\n\nobject GuardPacks {\n"

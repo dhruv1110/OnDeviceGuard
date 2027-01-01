@@ -31,6 +31,8 @@ PUBLIC_DOCS = [
     "SECURITY.md",
     "llms.txt",
     "docs/PACKS.md",
+    "docs/WORKFLOWS.md",
+    "docs/MODERATION.md",
     "docs/agents/SKILL.md",
     "docs/agents/INTEGRATION.md",
     "docs/agents/capabilities.json",
@@ -157,6 +159,28 @@ def stage_pub(output):
     return stage
 
 
+def verify_maven_identity(pom, version, sources, root=ROOT):
+    """Verify the actual consumer coordinates and Kotlin API bundled with the AAR."""
+    ns = "{http://maven.apache.org/POM/4.0.0}"
+    for key, value in {
+        "groupId": "io.github.dhruv1110",
+        "artifactId": "ondevice-guard",
+        "version": version,
+    }.items():
+        fields = pom.findall(ns + key)
+        require(len(fields) == 1 and fields[0].text == value, "Stale Maven coordinates")
+    expected = [
+        root / "generated/io/github/dhruv1110/ondeviceguard/ondevice_guard.kt",
+        *(root / "native/android/shared/src/main/kotlin").glob("*.kt"),
+    ]
+    for path in expected:
+        require(
+            sources.namelist().count(path.name) == 1
+            and sources.read(path.name) == path.read_bytes(),
+            "Stale Maven API source",
+        )
+
+
 def maven_bundle(output, version):
     staged = ROOT / "native/android/build/maven/io/github/dhruv1110/ondevice-guard" / version
     attestation = read_json(ROOT / "artifacts/maven-build.json")
@@ -175,6 +199,8 @@ def maven_bundle(output, version):
         require((staged / file).is_file(), "Missing Maven publication artifact: " + file)
     ns = {"m": "http://maven.apache.org/POM/4.0.0"}
     pom = ET.parse(staged / f"{name}.pom").getroot()
+    with zipfile.ZipFile(staged / f"{name}-sources.jar") as sources:
+        verify_maven_identity(pom, version, sources)
     for field in [
         "groupId",
         "artifactId",

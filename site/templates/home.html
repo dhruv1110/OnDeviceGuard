@@ -142,7 +142,7 @@
         <span class="usecase-tag">Chat &amp; Community Safety</span>
         <h3>Profanity, Abuse &amp; Custom Wordlists</h3>
         <p>
-          Use <code>moderation.profanityEn@v1</code> for selected English terms. Add phrases in other languages with <code>termList@v1</code>. Test common spellings and harmless lookalikes. <a href="{{ASSET_PREFIX}}docs/#local-moderation">Try it without a model</a>.
+          Use <code>moderation.profanityEn@v2</code> for 60 curated English terms in the source build. Try separate actions with <code>moderation.granularEn@v1</code> or add Hindi, Hinglish and Spanish with <code>moderation.multilingual@v1</code>. Test common spellings and harmless lookalikes. <a href="{{ASSET_PREFIX}}docs/#local-moderation">Review coverage and context limits</a>.
         </p>
       </article>
 
@@ -164,7 +164,7 @@
         <span class="usecase-tag">Forms &amp; Customer Support</span>
         <h3>Personal Info &amp; Payment Protection</h3>
         <p>
-          Check a support ticket before saving it. Enable contact rules for email and phone fields. Hold the form for edits when a field matches. <a href="{{ASSET_PREFIX}}docs/#field-submission">See the Flutter form</a>.
+          Check a support ticket before saving it. Try <code>contact.all@v3</code> for email, English phone cues and spaced extensions. Hold the form for edits when a field matches. <a href="{{ASSET_PREFIX}}docs/#field-submission">See the Flutter form</a>.
         </p>
       </article>
 
@@ -461,9 +461,27 @@ ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
     <div id="policy-composer" class="grid-2 reveal">
       <div class="controls-panel">
         <div class="control-group">
+          <details>
+            <summary>Presets and language packs</summary>
+            <p>Clear unrelated defaults to try a single policy. Granular English separates warnings, review, redaction and blocks. The multilingual pack includes granular English.</p>
+            <div class="check-grid">
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.chatSafety@v1"><span>Chat safety</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.childSafety@v1"><span>Child safety</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.enterprisePrivacy@v1"><span>Enterprise privacy</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.healthcarePrivacy@v1"><span>Healthcare privacy</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.aiPromptProtection@v1"><span>AI prompt protection</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.developerSecrets@v1"><span>Developer secrets</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.safeLogging@v1"><span>Safe logging</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="preset.financialPrivacy@v1"><span>Financial privacy</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="moderation.granularEn@v1"><span>Granular english</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="moderation.multilingual@v1"><span>English, Hindi, Hinglish and Spanish</span></label>
+            </div>
+          </details>
+        </div>
+        <div class="control-group">
           <span class="control-label">Moderation &amp; AI Safety</span>
           <div class="check-grid">
-            <label class="check-pill"><input type="checkbox" name="pack" value="moderation.profanityEn@v1" checked><span>Profanity (<code>profanityEn@v1</code>)</span></label>
+            <label class="check-pill"><input type="checkbox" name="pack" value="moderation.profanityEn@v2" checked><span>Profanity · 60 terms (<code>profanityEn@v2</code>)</span></label>
             <label class="check-pill"><input type="checkbox" name="pack" value="moderation.promptInjection@v1" checked><span>Prompt Injection</span></label>
           </div>
         </div>

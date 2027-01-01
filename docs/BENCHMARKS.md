@@ -400,3 +400,276 @@ annotation can also be an unrelated number. Keep invalid ranges and
 overlapping references out of the affected split with their exclusion
 counts recorded. Review disagreements independently before publishing a
 new label revision. Never normalize away failures in the original run.
+
+## Deterministic workflow benchmark
+
+Run from the repository root with matching generated artifacts. The debug
+version in CI exercises invariants with five repetitions. Use release mode
+for measurement. Setup, assertions and queueing are part of each timed closure.
+No downloaded data or adapter weights are used.
+
+```sh
+tools/cargo.sh test --locked -p ondevice-guard-core --test workflows
+tools/cargo.sh run --locked --release -p ondevice-guard-core --example workflow_bench
+```
+
+Local arm64 macOS, one warmup and 100 repetitions per operation. Times are
+microseconds using nearest ranks. The engine row includes creation, policy
+compilation, first check and shutdown with process caches already warm.
+Catalog parity compares the runtime JSON to the Flutter inventory. Category
+routing uses an immediate simulated reply. Paired comparisons use three
+strings per side. A duplicate key must fail. These are observations on
+synthetic examples. Re-run on a stable host before setting regression limits.
+
+| Operation | p50 µs | p95 µs |
+| --- | ---: | ---: |
+| `sdkCatalogParity` | 105.46 | 117.29 |
+| `engineAndFirstCheck` | 2248.79 | 2851.38 |
+| `preset.chatSafety@v1` | 11.29 | 15.21 |
+| `preset.childSafety@v1` | 9.46 | 10.83 |
+| `preset.enterprisePrivacy@v1` | 15.62 | 20.96 |
+| `preset.healthcarePrivacy@v1` | 10.71 | 12.21 |
+| `preset.aiPromptProtection@v1` | 19.58 | 30.88 |
+| `preset.developerSecrets@v1` | 12.79 | 16.17 |
+| `preset.safeLogging@v1` | 14.42 | 29.79 |
+| `preset.financialPrivacy@v1` | 10.88 | 19.62 |
+| `moderation.profanityHi@v1` | 10.62 | 12.92 |
+| `moderation.profanityHinglish@v1` | 10.71 | 12.25 |
+| `moderation.profanityEs@v1` | 10.71 | 12.46 |
+| `moderation.granularEn@v1` | 9.58 | 9.88 |
+| `categoryOverrideSimulated` | 13.21 | 24.96 |
+| `clean10KiB` | 814.75 | 910.79 |
+| `jsonNested` | 77.17 | 106.79 |
+| `jsonDuplicateHold` | 0.42 | 0.42 |
+| `aliasRoundTrip` | 14.67 | 17.46 |
+| `pairedComparison` | 82.79 | 116.04 |
+| `unchangedComparison` | 104.38 | 131.46 |
+| `streamMultilingual` | 29.42 | 31.29 |
+
+## Local impact metrics
+
+The [local counters](WORKFLOWS.md#local-impact-metrics) have two read paths.
+One returns typed totals and one produces a versioned JSON snapshot.
+Each row below covers 100 synthetic iterations. Times are p50 / p95 in
+microseconds. The native app labs include counter assertions. Flutter includes
+the platform channel and decoding for both paths, plus Dart encoding for JSON.
+These are separate runs, with different workloads and build profiles. Emulator
+and simulator timings cannot establish physical-device latency.
+
+| Runtime | Typed snapshot | JSON export |
+| --- | ---: | ---: |
+| Rust release, arm64 macOS | 0.041 / 0.042 | 2.458 / 2.583 |
+| Swift debug, iOS simulator | 6.167 / 9.333 | 4 / 6 |
+| Kotlin debug, Android emulator | 45.333 / 471.209 | 37 / 306 |
+| Flutter debug, iOS simulator | 101 / 171 | 114 / 203 |
+| Flutter debug, Android emulator | 548 / 1422 | 592 / 1666 |
+
+The release Rust run also timed a synthetic email redaction with snapshots
+before and after the operation at 14.292 / 18.542 µs. That includes queue
+wait, the check, reading the transformed copy and counter assertions. The
+snapshot alone approaches the resolution of the host timer.
+
+Run the Rust workflow benchmark above and the native labs below. For Flutter,
+run the following from `packages/ondevice_guard/example` with matching native
+artifacts and an attached test device. The benchmark checks cumulative counts
+and equality of the typed and JSON views on every iteration. It prints only
+the run count and timings.
+
+```sh
+flutter test integration_test/impact_benchmark_test.dart -d <device-id>
+```
+
+## Native workflow lab
+
+Use the [device lab instructions](../test_apps/README.md#workflow-measurements).
+One hundred rounds per run include the SDK boundary, worker and output checks.
+The first-check timing includes creating the engine and session. It excludes
+app launch. Values in paired cells are p50 / p95 in microseconds. JSON uses
+one nested email. The comparison runs three paired texts. The labs verified
+zero queued jobs, unreleased handles, retained bytes and snapshots after shutdown.
+
+| Environment | First check µs | Clean 10 KiB | JSON | Alias round trip | Comparison |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| iPhone 15, iOS 27.2.1, release | 29,363 | 1,448 / 1,699 | 45 / 58 | 26 / 37 | 131 / 192 |
+| Android API 36 arm64 emulator, 16 KiB pages, debug | 164,921 | 1,833 / 16,035 | 497 / 2,736 | 327 / 1,813 | 954 / 3,603 |
+| Same emulator with concurrent build activity | 296,684 | 3,352 / 117,269 | 1,480 / 6,611 | 1,149 / 5,360 | 3,400 / 23,493 |
+
+The debug emulator has high variance. These runs cannot establish Android
+hardware latency, energy usage, thermal stability, memory-pressure recovery,
+host egress or the release qualification receipts.
+
+## External finance screening
+
+Freeze reviewed batches as JSON arrays of rows from the
+[Gretel multilingual synthetic financial test split](https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual).
+Use separate directories for earlier development rows and the evaluation
+split. Preserve supplied `generated_text`, `language` and serialized
+`pii_spans` columns. The runner converts source character offsets to UTF-8
+and checks both UTF-8 and UTF-16. It groups the source label France under
+French. Duplicate detection case-folds and collapses whitespace. Neither
+template independence nor annotation correctness is established by this step.
+
+```sh
+tools/cargo.sh build --locked --release -p ondevice-guard-core --example detector_quality
+python3 tools/quality_matrix.py .local/workflow-quality --development .local/p0/gretel --minimum 10
+```
+
+This screen used test rows 0–999 as exclusions and 1000–1999 for evaluation
+in ten 100-row batches each. One duplicate was excluded, leaving 999 rows.
+Four overlapping reference sets were excluded from their detector groups.
+The aggregate SHA-256 digests over sorted batch file hashes were
+`dd40a79d7de9bd3f3fdfe74bf3100b74aaed631f72d8e72d3128aa357663e48f` for development and
+`846397a657523b92b098b76d685604eab87d7f47553d9cc1569b2ecfc397744d` for evaluation.
+The exact same serialization is required to reproduce file hashes.
+These rows are now regression data. Reserve a new split for future claims.
+
+The command exits nonzero on any error, undersized group or disagreement.
+Ten positives and ten negatives per group is a screening minimum. Of 28
+groups, 17 lacked enough data and ten of the remaining 11 failed. No check
+in those 11 groups was incomplete. **Only English IBAN passed this screen.**
+Scores below describe exact spans among complete checks. Counts describe
+documents within each group. A miss means no matching detector span was
+found on a positive document. Partial misses count as span errors.
+An unannotated detection is counted as a false positive, even where the
+source may be incomplete. The JSON also reports false positives per 10,000
+completed negative documents and descriptive disagreement counts.
+
+| Detector and language | Positive / negative | Miss / false positive / span error | Precision | Recall | F1 | p95 µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| credit_card_number-English | 13 / 505 | 7 / 2 / 0 | 0.643 | 0.562 | 0.600 | 245 |
+| email-English | 73 / 443 | 2 / 1 / 3 | 0.969 | 0.969 | 0.969 | 64 |
+| email-French | 11 / 57 | 0 / 0 / 2 | 0.900 | 0.857 | 0.878 | 53 |
+| email-Italian | 16 / 76 | 1 / 0 / 0 | 1.000 | 0.926 | 0.962 | 61 |
+| email-Swedish | 12 / 59 | 0 / 0 / 2 | 0.810 | 0.810 | 0.810 | 58 |
+| iban-English | 12 / 506 | 0 / 0 / 0 | 1.000 | 1.000 | 1.000 | 185 |
+| phone_number-English | 78 / 440 | 31 / 4 / 4 | 0.903 | 0.583 | 0.709 | 62 |
+| phone_number-French | 16 / 51 | 1 / 0 / 0 | 1.000 | 0.947 | 0.973 | 75 |
+| phone_number-Italian | 20 / 72 | 4 / 0 / 0 | 1.000 | 0.826 | 0.905 | 75 |
+| phone_number-Spanish | 12 / 74 | 1 / 0 / 2 | 0.909 | 0.769 | 0.833 | 69 |
+| phone_number-Swedish | 11 / 59 | 1 / 0 / 3 | 0.750 | 0.818 | 0.783 | 72 |
+
+The largest mismatch was English phone. Of its unmatched reference spans,
+37 lacked a leading plus. Review local number formats, missing labels,
+checksum disagreements and bracket boundaries before changing a detector.
+Do not automatically relax validation or rewrite labels to pass the gate.
+The finance corpus cannot establish moderation quality. The 119 starter-list
+entries are regression cases. Independent dialect, intent and benign-context
+review is still needed.
+
+## English phone comparison
+
+The opt-in `contact.phone@v2` pack increased recall and flagged more
+documents with no phone annotation on every external slice. The first
+comparison below predates the [v2 latency optimization](#english-phone-v2-latency).
+Keep the pinned v1 selection for workflows that cannot tolerate the
+additional reviews. This experiment does not pass the zero-disagreement gate.
+
+The benchmark used three successive slices of the [same Gretel test split](https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual).
+Each slice excludes normalized duplicates of all earlier rows starting at
+offset 0. The first two slices informed rule development. The last was
+reserved until the detector and regression cases were fixed. These results
+use the original annotations, without correcting or dropping disagreements.
+Every eligible English document completed on both versions.
+
+| English documents | Revision | Misses | False positives | Span errors | Exact spans | Precision | Recall | F1 | p95 µs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 518 | v1 | 31 | 4 | 4 | 56/96 | 90.3% | 58.3% | 70.9% | 63 |
+| Original 518 | v2 | 6 | 6 | 1 | 89/96 | 93.7% | 92.7% | 93.2% | 209 |
+| Development 555 | v1 | 25 | 1 | 5 | 77/108 | 92.8% | 71.3% | 80.6% | 65 |
+| Development 555 | v2 | 3 | 5 | 6 | 101/108 | 90.2% | 93.5% | 91.8% | 201 |
+| Held-out 531 | v1 | 30 | 4 | 3 | 67/103 | 91.8% | 65.0% | 76.1% | 70 |
+| Held-out 531 | v2 | 5 | 6 | 1 | 97/103 | 94.2% | 94.2% | 94.2% | 209 |
+
+The positive / negative counts were 78 / 440, 85 / 470 and 86 / 445.
+A span error includes partial coverage of a positive document or extra
+findings in one. There were two bracket-only differences in the development
+slice for both versions. The final slice had zero partial overlaps on v2.
+On the original slice all four v1 false-positive documents contained
+phone-shaped values with call or contact cues. Those findings remain in
+the counts. A reviewer should check the source labels independently.
+Several missed references include placeholders or very short fragments.
+Filtering likely phone numbers just because they were unannotated could
+cause a privacy regression.
+
+The separate synthetic regression test has 12 positive and 12 negative
+examples deliberately chosen to exercise the changed behavior. V1 missed
+seven positives, flagged five negatives and produced three inexact results.
+V2 made zero errors on these examples. The five corrected false positives
+cover IPv4, compact dates, spaced dates and an incomplete local number.
+These targeted cases do not estimate production accuracy.
+
+### Reproduce the comparison
+
+Use the batch format from [external finance screening](#external-finance-screening).
+The additional folders use rows 2000–2999 and 3000–3999, respectively.
+The aggregate file digests for those two batches were
+`3d9ea08d89d26e5d2730a7c82a101f8f91604fc51d62a4b3773e04cfd0d25487` and
+`2dbff9b694c774ec1d3e63b245e09401d209b7e1007f8dd5937d2df4972ec226`.
+The host was arm64 macOS. Reported p95 is the median of five release runs
+alternating revision order. Counts were identical across all repetitions.
+Each external command prints aggregate JSON and exits 1 on a failed gate.
+
+```sh
+tools/cargo.sh test --locked --release -p ondevice-guard-core --example detector_quality english_phone_regressions -- --nocapture
+tools/cargo.sh test --locked -p ondevice-guard-core --test streaming
+tools/cargo.sh build --locked --release -p ondevice-guard-core --example detector_quality
+# Repeat each command with --phone-version v1 for the baseline.
+python3 tools/quality_matrix.py .local/workflow-quality --development .local/p0/gretel --phone-version v2
+python3 tools/quality_matrix.py .local/phone-fresh --development .local/p0/gretel --development .local/workflow-quality --phone-version v2
+python3 tools/quality_matrix.py .local/phone-final --development .local/p0/gretel --development .local/workflow-quality --development .local/phone-fresh --phone-version v2
+```
+
+### English phone v2 latency
+
+On arm64 macOS, the optimized `contact.phone@v2` reduced median p95 by
+73–76% across the same three English slices. We alternated two release
+builds for ten runs each per slice. The timer covers submission through
+completion of each session evaluation. It excludes corpus preparation,
+session setup and scoring. Compare within each row because host scheduling
+varies between experiments. These timings do not establish mobile latency.
+
+| English documents | Before p95 µs | After p95 µs | Reduction | Exact F1 on both builds |
+| --- | ---: | ---: | ---: | ---: |
+| Original 518 | 199 | 52.5 | 73.6% | 93.2% |
+| Development 555 | 196.5 | 53.5 | 72.8% | 91.8% |
+| Previously held out 531 | 199 | 48 | 75.9% | 94.2% |
+
+The original regex paid for a Unicode word boundary throughout the search.
+On the last slice, regex-only p95 was about 3 µs for 425 ASCII documents
+and 212 µs for 106 documents containing non-ASCII characters. The new search
+checks the same Unicode word-character table at each candidate label.
+After rejecting a label it resumes inside the candidate so a valid number
+or nested label remains visible. The shared original-text span mapper also
+skips the grapheme index for ASCII and preserves CRLF as a single cluster.
+
+A separate per-document check against the catalog regex and full grapheme
+mapping found identical submission decisions and all 310 predicted span
+pairs in UTF-8 and UTF-16. All 1,604 documents completed. Both builds
+matched 287 of 307 reference spans exactly. Both still failed the external
+gate with 14 missed documents, 17 false-positive documents and eight
+positive documents with span or coverage errors.
+
+#### Remaining disagreements
+
+- The 17 negative documents contained 18 findings. Sixteen had a phone,
+  call, contact or similar cue in the preceding 54 characters. None
+  overlapped another annotated PII type. All six on the last slice had
+  such a cue, including a fax reference. These are possible annotation
+  gaps. Keep them counted pending independent review.
+- Of the 20 inexact or missed reference spans, two differed only by
+  surrounding brackets. Ten were placeholders, nonnumeric or masked
+  text, short fragments or repeated digits. The other eight comprised
+  three hyphenated local numbers without a supported label, two compact
+  ten-digit values in structured fields, a UK length mismatch, a vanity
+  number and a parenthesized number adjacent to a digit.
+- The three hyphenated numbers accounted for half the six unmatched
+  references on the last slice. Test additional contact cues alongside
+  order and account identifiers on a fresh split before expanding the
+  grammar. No reference or pack revision changed in this timing study.
+
+To reproduce, save the trusted pre-change release `detector_quality`
+executable outside `target/`, then rebuild the optimized example. Add
+`--english-phone-baseline .local/phone-v2-baseline` to each v2 command
+above. The comparison prints both timing series and the shared accuracy
+metrics, rejects incomplete runs or differing metrics and preserves the
+nonzero exit status for annotation disagreements.

@@ -129,6 +129,8 @@ jobs:
           tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
           tools/cargo.sh test --workspace --locked
           tools/cargo.sh run --locked -p ondevice-guard-core --example stream_leak_bench
+          tools/cargo.sh test --locked -p ondevice-guard-core --example detector_quality
+          tools/cargo.sh run --locked -p ondevice-guard-core --example workflow_bench
           python3 tools/bench/synthetic.py
           python3 tools/bench/challenge.py .local/bench/challenge.jsonl
           tools/cargo.sh build --locked -p ondevice-guard-core --example guardbench
@@ -158,6 +160,8 @@ jobs:
           git diff --exit-code -- lib/src/guard.g.dart android/src/main/kotlin/io/github/dhruv1110/ondevice_guard/Guard.g.kt ios/ondevice_guard/Sources/ondevice_guard/Guard.g.swift
           dart format --output=none --set-exit-if-changed lib test pigeons ../../tools/host_privacy/host_main.dart
           flutter analyze
+          dart doc --output="$RUNNER_TEMP/guard-api"
+          python3 ../../tools/check_dartdoc.py "$RUNNER_TEMP/guard-api/index.json"
           flutter test
           cd example
           flutter pub get --enforce-lockfile

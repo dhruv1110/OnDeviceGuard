@@ -37,6 +37,12 @@ pub enum SemanticCategory {
     ClinicalContext,
     /// Profane language in context, distinct from targeted harassment.
     Profanity,
+    /// Direct threat of violence.
+    Threat,
+    /// Encouragement of self-harm directed at another person.
+    SelfHarmEncouragement,
+    /// Personal disclosure requiring a separate response.
+    SelfHarmDisclosure,
 }
 
 impl SemanticCategory {
@@ -50,6 +56,9 @@ impl SemanticCategory {
             Self::SexualExplicit => "sexualExplicit",
             Self::ClinicalContext => "clinicalContext",
             Self::Profanity => "profanity",
+            Self::Threat => "threat",
+            Self::SelfHarmEncouragement => "selfHarmEncouragement",
+            Self::SelfHarmDisclosure => "selfHarmDisclosure",
         }
     }
 }
@@ -126,6 +135,18 @@ fn default_timeout_ms() -> u32 {
     3_000
 }
 
+/// Optional per-category decision for a requested host verdict.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CategoryPolicy {
+    /// Must appear exactly once in the requested categories.
+    pub category: SemanticCategory,
+    /// Action for a flagged verdict.
+    pub on_match: Action,
+    /// Applies to scored host verdicts only.
+    pub threshold: f64,
+}
+
 /// Policy configuration for a single local LLM semantic escalation rule (`schemaVersion: 3`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -134,6 +155,9 @@ pub struct SemanticEscalationRule {
     pub id: String,
     /// Nonempty deduplicated list of semantic categories to evaluate.
     pub categories: Vec<SemanticCategory>,
+    /// Sparse overrides. Unlisted categories use the rule defaults.
+    #[serde(default)]
+    pub category_policies: Vec<CategoryPolicy>,
     /// Whether unavailability or refusal must make required coverage incomplete.
     #[serde(default = "default_true")]
     pub required: bool,
@@ -184,6 +208,21 @@ impl SemanticEscalationRule {
         for &cat in &self.categories {
             if !seen.insert(cat) {
                 return Err(Error::InvalidPolicy.with_reason("duplicateSemanticCategory"));
+            }
+        }
+        let mut configured = HashSet::new();
+        for p in &self.category_policies {
+            if !seen.contains(&p.category)
+                || !configured.insert(p.category)
+                || !matches!(
+                    p.on_match,
+                    Action::Warn | Action::NeedsReview | Action::Block
+                )
+                || !p.threshold.is_finite()
+                || p.threshold <= 0.0
+                || p.threshold >= 1.0
+            {
+                return Err(Error::InvalidPolicy.with_reason("invalidCategoryPolicy"));
             }
         }
         if !matches!(
@@ -432,7 +471,12 @@ pub(crate) fn validate_verdict(
                 if !score.is_finite() || !(0.0..=1.0).contains(&score) {
                     return Err(());
                 }
-                score >= rule.threshold
+                score
+                    >= rule
+                        .category_policies
+                        .iter()
+                        .find(|p| p.category == cat)
+                        .map_or(rule.threshold, |p| p.threshold)
             }
         };
         if is_flagged {

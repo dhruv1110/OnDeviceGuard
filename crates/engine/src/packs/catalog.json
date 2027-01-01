@@ -413,6 +413,15 @@
       "label": "PROFANITY"
     },
     {
+      "id": "profanityEn@v2",
+      "category": "profanity",
+      "coverage": "Opt-in 60-term English profanity/abuse lexicon: v1 plus selected compounds, plurals, regional insults and severe slurs; whole-word obfuscation folding, no contextual judgment",
+      "algorithm": "profanityEnV2",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY"
+    },
+    {
       "id": "emailAddress@v2",
       "category": "piiContact",
       "coverage": "ASCII mailbox with optional escaped underscores, dotted letter/digit domains and ASCII suffix",
@@ -441,6 +450,243 @@
       "evidence": "deterministicPattern",
       "label": "PHONE_NUMBER",
       "pattern": "\\+[1-9](?:[ ()-]{0,3}[0-9]){6,14}(?:[xX][0-9]{1,6})?|(?i:\\b(?:telephone|phone|mobile|cell|fax|tel|tél|téléphone|telefoon|mobiel|telefon|mobil|teléfono|móvil|celular)(?:[ \\t]{1,3}(?:number|no|nummer|portable))?)[ \\t*:.=-]{1,8}(?P<value>\\(?[0-9](?:[ ()./-]{0,3}[0-9]){6,14}(?:[xX][0-9]{1,6})?)"
+    },
+    {
+      "id": "phoneNumber@v2",
+      "category": "piiContact",
+      "coverage": "Supported international numbers, phone and contact labels, selected standalone formats and 1–6 digit extensions",
+      "algorithm": "phoneNumberV2",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "PHONE_NUMBER",
+      "pattern": "(?:(?i:\\b(?:(?:(?:contact[_-])?phone|telephone|mobile|cell|fax|tel|tél|téléphone|telefoon|mobiel|telefon|mobil|teléfono|móvil|celular|contact|hotline|helpline)(?:(?:[ \\t]{0,3}|[_-])(?:number|no|nummer|portable))?|(?:call(?:ing)?|contact(?:ing)?|reach(?:ed)?|text|dial)(?:[ \\t]{1,3}(?:us|me))?)(?:[ \\t]{1,3}(?:at|on|is))?)[ \\t*:#.=>-]{1,8}(?P<value>(?:[0-9]{1,3}[ -]?\\([0-9](?:[ )./-]{0,3}[0-9]){5,13}|\\(?[0-9](?:[ )./-]{0,3}[0-9]){6,14}))|\\+[1-9](?:[ ()-]{0,3}[0-9]){6,14}|(?:\\(\\+[1-9][0-9]{0,2}\\)|\\[\\+[1-9][0-9]{0,2}\\])[ -]?[0-9](?:[ ()-]{0,3}[0-9]){5,11}|(?:\\([0-9]{3}\\)[ ]?[0-9]{3}[ -][0-9]{4}|1-[0-9]{3}-[0-9]{3}-[0-9]{4}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{4}|0[0-9]{3}[ -][0-9]{3}[ -][0-9]{4}))(?P<extension>[ \\t]{0,3}(?i:x|ext\\.?|extension|#)[ \\t]{0,3}[0-9]{1,6})?"
+    },
+    {
+      "id": "mildEn@v1",
+      "category": "mildProfanity",
+      "coverage": "Selected mild English profanity, including contextual terms",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "MILD_PROFANITY",
+      "defaultAction": "warn",
+      "words": [
+        "damn",
+        "dammit",
+        "crap",
+        "bloody hell",
+        "piss off"
+      ]
+    },
+    {
+      "id": "strongEn@v1",
+      "category": "strongProfanity",
+      "coverage": "English v2 profanity excluding the separate slur and incitement sets",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact",
+      "words": [
+        "fuck",
+        "fucker",
+        "fucking",
+        "fucked",
+        "motherfucker",
+        "motherfucking",
+        "shit",
+        "shitty",
+        "bullshit",
+        "bitch",
+        "bitches",
+        "asshole",
+        "assholes",
+        "bastard",
+        "bastards",
+        "dickhead",
+        "cunt",
+        "cunts",
+        "whore",
+        "slut",
+        "fuckers",
+        "fucks",
+        "fuckin",
+        "motherfuckers",
+        "motherfuckin",
+        "shithead",
+        "shitheads",
+        "shitbag",
+        "shitbags",
+        "shitface",
+        "shitfaced",
+        "bullshitting",
+        "dickheads",
+        "arsehole",
+        "arseholes",
+        "wanker",
+        "wankers",
+        "cocksucker",
+        "cocksuckers",
+        "dumbass",
+        "dumbasses",
+        "dipshit",
+        "dipshits",
+        "fuckhead",
+        "fuckheads",
+        "fuckwit",
+        "fuckwits",
+        "clusterfuck",
+        "clusterfucks",
+        "whores",
+        "sluts"
+      ]
+    },
+    {
+      "id": "slursEn@v1",
+      "category": "slur",
+      "coverage": "Selected English slurs including context-dependent terms",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "SLUR",
+      "defaultAction": "block",
+      "words": [
+        "faggot",
+        "faggots",
+        "retard",
+        "retarded",
+        "nigger",
+        "niggers"
+      ]
+    },
+    {
+      "id": "incitementEn@v1",
+      "category": "selfHarmEncouragement",
+      "coverage": "Selected English self-harm incitement phrases including an ambiguous acronym",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "INCITEMENT",
+      "defaultAction": "block",
+      "words": [
+        "kill yourself",
+        "kill yourselves",
+        "kys"
+      ]
+    },
+    {
+      "id": "threatsEn@v1",
+      "category": "threat",
+      "coverage": "Selected explicit English threats, including quoted phrases",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "THREAT",
+      "defaultAction": "needsReview",
+      "words": [
+        "i will kill you",
+        "i will hurt you",
+        "i will shoot you",
+        "i will murder you",
+        "i'll kill you",
+        "i’ll kill you"
+      ]
+    },
+    {
+      "id": "harassmentEn@v1",
+      "category": "harassment",
+      "coverage": "Selected targeted English insults without context",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "HARASSMENT",
+      "defaultAction": "needsReview",
+      "words": [
+        "nobody wants you here",
+        "you are worthless",
+        "you are a waste of space",
+        "everyone hates you"
+      ]
+    },
+    {
+      "id": "profanityHi@v1",
+      "category": "profanity",
+      "coverage": "Hindi starter list in Devanagari with explicit spelling variants",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact",
+      "words": [
+        "चूतिया",
+        "चूतिये",
+        "चूतिए",
+        "चुतिया",
+        "भोसड़ीके",
+        "भोसड़ी के",
+        "भोसडीके",
+        "मादरचोद",
+        "बहनचोद",
+        "बहनचोदों",
+        "बेवकूफ साला",
+        "हरामज़ादा",
+        "हरामजादा",
+        "हरामजादे",
+        "हरामखोर"
+      ]
+    },
+    {
+      "id": "profanityHinglish@v1",
+      "category": "profanity",
+      "coverage": "Romanized Hindi and Hinglish, excluding ambiguous initials",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact",
+      "words": [
+        "chutiya",
+        "chutiyapa",
+        "chutiye",
+        "chootiya",
+        "bhosdike",
+        "bhosdiwale",
+        "bhosadike",
+        "madarchod",
+        "behenchod",
+        "bhenchod",
+        "bahenchod",
+        "haramzada",
+        "haramzade",
+        "haramkhor",
+        "bhosdi ke",
+        "behen chod",
+        "madar chod"
+      ]
+    },
+    {
+      "id": "profanityEs@v1",
+      "category": "profanity",
+      "coverage": "Spanish starter list with accent folding",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact",
+      "words": [
+        "mierda",
+        "gilipollas",
+        "hijo de puta",
+        "hijos de puta",
+        "cabron",
+        "cabrones",
+        "pendejo",
+        "pendejos",
+        "pendeja",
+        "pendejas",
+        "vete a la mierda",
+        "hijueputa"
+      ]
     }
   ],
   "packs": [
@@ -718,6 +964,21 @@
       ]
     },
     {
+      "id": "moderation.profanityEn@v2",
+      "detectors": [
+        "profanityEn@v2"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.all@v2",
+      "detectors": [],
+      "includes": [
+        "moderation.promptInjection@v1",
+        "moderation.profanityEn@v2"
+      ]
+    },
+    {
       "id": "contact.email@v2",
       "detectors": [
         "emailAddress@v2"
@@ -744,6 +1005,175 @@
       "includes": [
         "contact.email@v2",
         "contact.phone@v1"
+      ]
+    },
+    {
+      "id": "contact.phone@v2",
+      "detectors": [
+        "phoneNumber@v2"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.all@v3",
+      "detectors": [],
+      "includes": [
+        "contact.email@v2",
+        "contact.phone@v2"
+      ]
+    },
+    {
+      "id": "moderation.mildEn@v1",
+      "detectors": [
+        "mildEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.strongEn@v1",
+      "detectors": [
+        "strongEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.slursEn@v1",
+      "detectors": [
+        "slursEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.incitementEn@v1",
+      "detectors": [
+        "incitementEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.threatsEn@v1",
+      "detectors": [
+        "threatsEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.harassmentEn@v1",
+      "detectors": [
+        "harassmentEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityHi@v1",
+      "detectors": [
+        "profanityHi@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityHinglish@v1",
+      "detectors": [
+        "profanityHinglish@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityEs@v1",
+      "detectors": [
+        "profanityEs@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.granularEn@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.mildEn@v1",
+        "moderation.strongEn@v1",
+        "moderation.harassmentEn@v1",
+        "moderation.threatsEn@v1",
+        "moderation.slursEn@v1",
+        "moderation.incitementEn@v1"
+      ]
+    },
+    {
+      "id": "moderation.multilingual@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.granularEn@v1",
+        "moderation.profanityHi@v1",
+        "moderation.profanityHinglish@v1",
+        "moderation.profanityEs@v1"
+      ]
+    },
+    {
+      "id": "preset.chatSafety@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.granularEn@v1"
+      ]
+    },
+    {
+      "id": "preset.childSafety@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.multilingual@v1",
+        "contact.all@v2"
+      ]
+    },
+    {
+      "id": "preset.enterprisePrivacy@v1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@v1",
+        "identity.all@v1",
+        "financial.all@v1",
+        "contact.all@v2",
+        "credentials.all@v1",
+        "contextual.labeledSecrets@v1"
+      ]
+    },
+    {
+      "id": "preset.healthcarePrivacy@v1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@v1",
+        "identity.all@v1",
+        "contact.all@v2"
+      ]
+    },
+    {
+      "id": "preset.aiPromptProtection@v1",
+      "detectors": [],
+      "includes": [
+        "preset.enterprisePrivacy@v1",
+        "moderation.promptInjection@v1"
+      ]
+    },
+    {
+      "id": "preset.developerSecrets@v1",
+      "detectors": [],
+      "includes": [
+        "credentials.all@v1",
+        "contextual.labeledSecrets@v1"
+      ]
+    },
+    {
+      "id": "preset.safeLogging@v1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@v1",
+        "contact.all@v2",
+        "preset.developerSecrets@v1"
+      ]
+    },
+    {
+      "id": "preset.financialPrivacy@v1",
+      "detectors": [],
+      "includes": [
+        "financial.all@v1",
+        "identity.all@v1"
       ]
     }
   ]

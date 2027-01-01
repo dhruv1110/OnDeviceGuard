@@ -24,6 +24,105 @@ void main() {
     });
   }
 
+  test(
+    'workflow holds malformed input, overlapping operations and late output',
+    () async {
+      final engine = await OnDeviceGuard.create();
+      final result = Completer<String>();
+      respond('compilePlan', (_) => 'compiled');
+      respond('openWorkflow', (_) => 'workflow');
+      respond('runWorkflow', (_) => result.future);
+      respond('releaseWorkflow', (_) => null);
+      final scope = await engine.openWorkflow(GuardPolicies.safeLogging());
+      await expectLater(
+        scope.protectJson(String.fromCharCode(0xd800)),
+        throwsA(isA<GuardException>()),
+      );
+      expect(calls.contains('runWorkflow'), isFalse);
+      final pending = scope.protectJson('{}');
+      await expectLater(scope.compare(['x']), throwsA(isA<GuardException>()));
+      await scope.close();
+      result.complete('{}');
+      await expectLater(pending, throwsA(isA<GuardException>()));
+      await scope.close();
+      expect(calls.where((m) => m == 'releaseWorkflow').length, 1);
+      await engine.close();
+    },
+  );
+
+  test(
+    'impact snapshots use a fixed allowlist and never fall back to zero',
+    () async {
+      final engine = await OnDeviceGuard.create();
+      final service = await GuardService.create();
+      final counters = <String, int>{
+        'textsEvaluated': 1,
+        'textsFlagged': 2,
+        'findings': 3,
+        'warningsIssued': 4,
+        'redactDecisions': 5,
+        'blockDecisions': 6,
+        'reviewDecisions': 7,
+        'textsRedacted': 8,
+        'redactionsPerformed': 9,
+        'incompleteEvaluations': 10,
+        'canceledEvaluations': 11,
+        'failedEvaluations': 12,
+        'streamsFinished': 13,
+        'streamsHeld': 14,
+        'streamRedactions': 15,
+        'jsonDocumentsChecked': 16,
+        'jsonDocumentsRedacted': 17,
+        'jsonValuesRedacted': 18,
+        'textsPseudonymized': 19,
+      };
+      final payload = {'schemaVersion': 1, 'metrics': counters};
+      respond('exportImpactMetrics', (_) => jsonEncode(payload));
+      final snapshot = await engine.impactMetrics();
+      expect(snapshot.textsRedacted, 8);
+      expect(snapshot.jsonValuesRedacted, 18);
+      expect(snapshot.toJson(), payload);
+      expect(await service.exportImpactMetrics(), payload);
+      expect(
+        () => (snapshot.toJson()['metrics'] as Map).clear(),
+        throwsUnsupportedError,
+      );
+      for (final bad in [
+        'invalid-json',
+        jsonEncode({...payload, 'schemaVersion': 2}),
+        jsonEncode({...payload, 'extra': 'private'}),
+        jsonEncode({
+          ...payload,
+          'metrics': {...counters, 'extra': 1},
+        }),
+        jsonEncode({
+          ...payload,
+          'metrics': {...counters, 'textsEvaluated': -1},
+        }),
+        jsonEncode({
+          ...payload,
+          'metrics': {...counters, 'textsEvaluated': 1.2},
+        }),
+        jsonEncode({...payload, 'metrics': {}}),
+      ]) {
+        respond('exportImpactMetrics', (_) => bad);
+        await expectLater(
+          engine.impactMetrics(),
+          throwsA(
+            isA<GuardException>().having(
+              (e) => e.code,
+              'code',
+              GuardErrorCode.internalFailure,
+            ),
+          ),
+        );
+      }
+      await service.close();
+      await engine.close();
+      await expectLater(engine.impactMetrics(), throwsA(isA<GuardException>()));
+    },
+  );
+
   setUp(() {
     calls.clear();
     respond('createEngine', (args) {
@@ -524,6 +623,11 @@ void main() {
     'Declared fields inherit the form profile and hold edits during submission',
     (tester) async {
       final pending = Completer<String>();
+      final previews = <bool>[];
+      respond('startText', (args) {
+        previews.add((args as List).last as bool);
+        return 'job';
+      });
       respond('captureText', (_) => 'snapshot');
       respond('compilePlan', (_) => 'p');
       respond('packReport', (_) => pending.future);
@@ -582,6 +686,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(await approved, isTrue);
       expect(sent.single, {'subject': 'revised', 'message': 'body'});
+      expect(previews, isNotEmpty);
+      expect(previews.every((p) => !p), isTrue);
+      final preview = form.check('subject');
+      await tester.pumpAndSettle();
+      expect(await preview, isTrue);
+      expect(previews.last, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       subject.dispose();

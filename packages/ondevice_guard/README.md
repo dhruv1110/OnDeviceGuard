@@ -14,6 +14,17 @@ Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
 ## Source preview
 
+Read `await guard.impactMetrics()` on an open engine or service. Compare
+`textsFlagged` and `redactDecisions` with `textsRedacted`, which counts only
+the first native read of a transformed copy. `await guard.exportImpactMetrics()`
+returns a JSON object in memory. There is no background collection, persistence
+or upload. Each engine starts at zero. Managed previews are excluded.
+
+Try `GuardPolicies.safeLogging()` or `GuardPolicies.chatSafety()`. Use
+`guard.openWorkflow` with a deterministic plan to protect JSON, pseudonymize
+repeated spans or compare a proposed policy. Always close the scope in
+`finally`. See the [workflow examples and limits](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/WORKFLOWS.md).
+
 [Configure local AI in Flutter](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#flutter)
 for profanity and prompt injection. Start with built-in word lists or
 connect a model through your own on-device plugin. The two-category example

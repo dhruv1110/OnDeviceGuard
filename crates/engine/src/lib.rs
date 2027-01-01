@@ -58,11 +58,14 @@ mod cascade;
 mod detectors;
 mod developer_notice;
 mod engine;
+mod impact;
+pub use impact::ImpactMetrics;
 mod escalation;
 mod normalize;
 pub mod packs;
 mod stream;
 mod types;
+mod workflow;
 pub use cascade::CompactModel;
 pub use detectors::{luhn, valid_iban, valid_ssn};
 pub use developer_notice::take_developer_notice;
@@ -71,10 +74,10 @@ pub use engine::{
     TextSnapshot,
 };
 pub use escalation::{
-    AdapterFailureReason, AdapterProfile, CategoryVerdict, DEFAULT_MAX_PENDING_ESCALATIONS,
-    EscalationCancelToken, EscalationRequest, EscalationTrigger, EscalationVerdict,
-    MAX_ESCALATION_VERDICT_BYTES, MAX_PENDING_ESCALATIONS_LIMIT, SafetyRefusalBehavior,
-    SemanticCategory, SemanticEscalationRule, SubmitAck,
+    AdapterFailureReason, AdapterProfile, CategoryPolicy, CategoryVerdict,
+    DEFAULT_MAX_PENDING_ESCALATIONS, EscalationCancelToken, EscalationRequest, EscalationTrigger,
+    EscalationVerdict, MAX_ESCALATION_VERDICT_BYTES, MAX_PENDING_ESCALATIONS_LIMIT,
+    SafetyRefusalBehavior, SemanticCategory, SemanticEscalationRule, SubmitAck,
 };
 pub use normalize::{normalize_allowlist_term, normalize_lexicon_term};
 pub use packs::{
@@ -85,3 +88,4 @@ pub use stream::{
     StreamConfig, StreamEmitMode, StreamFinal, StreamSession, StreamStep, UnboundedCustomMode,
 };
 pub use types::*;
+pub use workflow::{Comparison, Workflow};

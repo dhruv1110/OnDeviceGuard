@@ -5,6 +5,7 @@ typedef GuardSummaryBuilder = String Function(int count, String firstError);
 
 /// Localizable, content-free user-facing copy for [GuardForm] and [GuardReview].
 final class GuardMessages {
+  /// Configures user-visible labels and validation messages.
   const GuardMessages({
     this.matchError = 'Remove sensitive information and try again.',
     this.incompleteError = 'Check incomplete. Please retry.',
@@ -41,23 +42,58 @@ final class GuardMessages {
     'custom': 'restricted information',
   };
 
+  /// Default message for a detected match.
   final String matchError;
+
+  /// Shown when required checks could not finish.
   final String incompleteError;
+
+  /// Shown for input exceeding the configured size budget.
   final String inputTooLargeError;
+
+  /// Shown when the local service cannot start.
   final String initFailureError;
+
+  /// Fallback message when a check fails.
   final String failureError;
+
+  /// Shown when required form registrations are missing.
   final String missingFieldsError;
+
+  /// Shown when the submission cannot be prepared.
   final String prepareError;
+
+  /// Shown when a field changes during submission.
   final String editingError;
+
+  /// Review message for a clean result.
   final String reviewClean;
+
+  /// Review message when coverage is insufficient.
   final String reviewIncomplete;
+
+  /// Review message when a rule matched.
   final String reviewMatch;
+
+  /// Action label for repeating an unsuccessful check.
   final String retryLabel;
+
+  /// Action label for returning to the input.
   final String editLabel;
+
+  /// Action label for replacing matched text.
   final String redactLabel;
+
+  /// Labels keyed by finding category.
   final Map<String, String> categoryLabels;
+
+  /// Display names keyed by versioned detector ID.
   final Map<String, String> detectorLabels;
+
+  /// Optional formatter for a held result. Avoid exposing sensitive text.
   final String Function(GuardReport report)? matchMessageBuilder;
+
+  /// Formats a summary of errors across several fields.
   final GuardSummaryBuilder? multipleFieldsSummaryBuilder;
 
   /// Formats a human-friendly match message using fixed SDK categories (never raw text or caller rule IDs).
@@ -99,6 +135,7 @@ final class GuardMessages {
 /// Value equality on [GuardConfig] and cloned [GuardLimits] prevents engine
 /// recreation during normal widget rebuilds.
 class GuardScope extends StatefulWidget {
+  /// Creates and owns a local guard service for descendant widgets.
   const GuardScope({
     super.key,
     required this.config,
@@ -155,22 +192,39 @@ class GuardScope extends StatefulWidget {
     );
   }
 
+  /// Default checks, profiles and trigger settings for this service.
   final GuardConfig config;
+
+  /// Optional resource budgets for the native engine.
   final GuardLimits? limits;
+
+  /// Enables the one-time developer notice in debug builds.
   final bool showDeveloperNotice;
+
+  /// Local labels and error messages for this subtree.
   final GuardMessages? messages;
+
+  /// Resolves localized guard messages from the current context.
   final GuardMessages Function(BuildContext)? messagesBuilder;
+
+  /// Local metrics callback. May include previews and must not transmit events.
   final void Function(GuardEvaluationMetrics)? onEvaluation;
+
+  /// Receives a sanitized error if service creation fails.
   final void Function(GuardException)? onInitError;
+
+  /// Subtree that inherits the guard service.
   final Widget child;
   final GuardService? _testingService;
 
+  /// Obtains the nearest guard service, awaiting initialization if necessary.
   static Future<GuardService> of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<_GuardProvider>();
     if (scope == null) throw FlutterError('GuardScope is required.');
     return scope.service;
   }
 
+  /// Looks up localized messages for a descendant.
   static GuardMessages messagesOf(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<_GuardProvider>();
     if (scope == null) return const GuardMessages();
@@ -305,6 +359,7 @@ class _GuardProvider extends InheritedWidget {
 
 /// Bind an externally owned input. Exemption still enforces mandatory packs.
 final class GuardField {
+  /// Registers an existing controller with optional field-specific policy overrides.
   const GuardField(
     this.controller, {
     this.profile,
@@ -315,17 +370,35 @@ final class GuardField {
     this.focusNode,
     this.exempt = false,
   });
+
+  /// Controller holding the current field text.
   final TextEditingController controller;
+
+  /// Name of a configured policy profile, or null to inherit the default.
   final String? profile;
+
+  /// Additional packs checked alongside the selected profile.
   final List<GuardPack> add;
+
+  /// When to request validation or a preview for this field or scope.
   final GuardTrigger? trigger;
+
+  /// Quiet interval before a live preview starts after editing.
   final Duration? debounce;
+
+  /// Field-specific validation message for a held check.
   final String? message;
+
+  /// Focus source used to detect blur events.
   final FocusNode? focusNode;
+
+  /// Explicitly excludes this field from guard checks. Handle sensitive data separately.
   final bool exempt;
 }
 
+/// Registers fields for coordinated validation and guarded submission.
 class GuardForm extends StatefulWidget {
+  /// Creates a form with registered inputs and an optional expected field set.
   const GuardForm({
     super.key,
     this.defaultProfile,
@@ -339,17 +412,35 @@ class GuardForm extends StatefulWidget {
     this.formErrorBuilder,
     required this.builder,
   });
+
+  /// Fallback profile for registered fields without an override.
   final String? defaultProfile;
+
+  /// When to request validation or a preview for this field or scope.
   final GuardTrigger? trigger;
+
+  /// Named fields managed by the application outside guarded widgets.
   final Map<String, GuardField> fields;
+
+  /// Expected registration names. A mismatch holds the submission.
   final Set<String>? expectedFields;
+
+  /// Optional key for the underlying Flutter form.
   final GlobalKey<FormState>? formKey;
+
+  /// Local labels and error messages for this subtree.
   final GuardMessages? messages;
 
   /// Optional content-free error hook. `fieldName` is private app metadata — do not log it.
   final void Function(String? fieldName, GuardException error)? onError;
+
+  /// Whether to show the aggregate validation message.
   final bool showFormError;
+
+  /// Builds the form-level validation error widget.
   final Widget Function(BuildContext context, String error)? formErrorBuilder;
+
+  /// Builds the form content with access to the guard controller.
   final Widget Function(BuildContext context, GuardFormController form) builder;
   @override
   State<GuardForm> createState() => _GuardFormState();
@@ -572,7 +663,11 @@ final class GuardFormController {
   bool _disposed = false;
   bool _submitting = false;
   bool _invalidDeclaration = false;
+
+  /// Whether a coordinated submission is in progress.
   bool get submitting => _submitting;
+
+  /// Current form-level validation message, if any.
   String? error;
 
   /// Current user-facing error for [name], if any.
@@ -608,6 +703,7 @@ final class GuardFormController {
     error = null;
   }
 
+  /// Obtains a managed editing controller for a named form field.
   TextEditingController controller(
     String name, {
     String? profile,
@@ -1004,6 +1100,7 @@ final class GuardFormController {
   }
 }
 
+/// Connects an existing Flutter input widget to a guarded form.
 extension GuardInput on Widget {
   /// Decorate an existing controller-backed field inside GuardForm.
   /// Custom widgets supply the controller explicitly.
@@ -1153,6 +1250,7 @@ class _GuardBindingState extends State<_GuardBinding> {
 /// (`InputDecoration.errorText`) and optional UTF-16 span highlighting.
 /// For a custom design system use `.guarded()`.
 class GuardedTextFormField extends StatefulWidget {
+  /// Registers a named Flutter text input with the nearest guard form.
   const GuardedTextFormField({
     super.key,
     required this.name,
@@ -1184,32 +1282,85 @@ class GuardedTextFormField extends StatefulWidget {
     this.message,
   });
 
+  /// Unique field key used for registration and captured submission.
   final String name;
+
+  /// Controller holding the current field text.
   final TextEditingController? controller;
+
+  /// Focus source used to detect blur events.
   final FocusNode? focusNode;
+
+  /// Name of a configured policy profile, or null to inherit the default.
   final String? profile;
+
+  /// When to request validation or a preview for this field or scope.
   final GuardTrigger? trigger;
+
+  /// Additional packs checked alongside the selected profile.
   final List<GuardPack> add;
+
+  /// Quiet interval before a live preview starts after editing.
   final Duration? debounce;
+
+  /// Explicitly excludes this field from guard checks. Handle sensitive data separately.
   final bool exempt;
+
+  /// Visual decoration applied to the text input.
   final InputDecoration decoration;
+
+  /// Additional application validation run by Flutter.
   final FormFieldValidator<String>? validator;
+
+  /// Maximum visible text lines before scrolling.
   final int? maxLines;
+
+  /// Minimum visible text lines.
   final int? minLines;
+
+  /// Maximum editable character count.
   final int? maxLength;
+
+  /// Starting input when no external controller supplies text.
   final String? initialValue;
+
+  /// Called after a user edit.
   final ValueChanged<String>? onChanged;
+
+  /// Called when the keyboard submits the field.
   final ValueChanged<String>? onFieldSubmitted;
+
+  /// Requested keyboard layout.
   final TextInputType? keyboardType;
+
+  /// Action presented by the software keyboard.
   final TextInputAction? textInputAction;
+
+  /// Platform suggestions used to autofill this field.
   final Iterable<String>? autofillHints;
+
+  /// Whether this input accepts interaction.
   final bool? enabled;
+
+  /// Whether editing is disabled while the value remains selectable.
   final bool readOnly;
+
+  /// Whether to mask the displayed value. The engine still receives the text.
   final bool obscureText;
+
+  /// Text appearance for the editable value.
   final TextStyle? style;
+
+  /// Edit transforms applied before text validation.
   final List<TextInputFormatter>? inputFormatters;
+
+  /// When Flutter should run the field validator.
   final AutovalidateMode? autovalidateMode;
+
+  /// Whether to highlight confirmed matches in the editing controller.
   final bool highlightFindings;
+
+  /// Field-specific validation message for a held check.
   final String? message;
 
   @override
@@ -1300,6 +1451,7 @@ class _GuardedTextFormFieldState extends State<GuardedTextFormField> {
 /// Optional content-free feedback for an app-owned review screen.
 /// Only show a report for the current edit. Always check again at submission.
 class GuardReview extends StatelessWidget {
+  /// Displays a decision with application-provided remediation callbacks.
   const GuardReview({
     super.key,
     required this.report,
@@ -1308,10 +1460,20 @@ class GuardReview extends StatelessWidget {
     this.onRetry,
     this.onRedact,
   });
+
+  /// Current result to explain to the user.
   final GuardReport report;
+
+  /// Local labels and error messages for this subtree.
   final GuardMessages? messages;
+
+  /// Returns to editing the held input.
   final VoidCallback? onEdit;
+
+  /// Runs the check again after a failure.
   final VoidCallback? onRetry;
+
+  /// Requests a transformed copy when available.
   final VoidCallback? onRedact;
 
   @override

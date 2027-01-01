@@ -51,6 +51,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         job.release();
         snapshot.release();
     }
+    let impact = engine.impact_metrics();
+    let exported = engine.export_impact_metrics_json()?;
+    if impact.texts_evaluated != 64
+        || impact.texts_flagged != 64
+        || impact.texts_redacted != 64
+        || exported.contains(sentinel)
+        || exported.contains("4111111111111111")
+    {
+        return Err("impact snapshot failed".into());
+    }
     let diagnostics = serde_json::to_string(&engine.diagnostics())?;
     if diagnostics.contains(sentinel) || diagnostics.contains("4111111111111111") {
         return Err("diagnostic allowlist failed".into());

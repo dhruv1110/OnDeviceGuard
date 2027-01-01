@@ -1,3 +1,6 @@
+/// On-device text checks and redaction. Hold the original on failed or incomplete checks.
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -37,6 +40,7 @@ export 'src/guard.g.dart'
         GuardEscalationRequest;
 
 part 'src/errors.dart';
+part 'src/impact.dart';
 part 'src/pack_ids.dart';
 part 'src/plans.dart';
 part 'src/highlight_controller.dart';
@@ -44,6 +48,7 @@ part 'src/service.dart';
 part 'src/streaming.dart';
 part 'src/escalation.dart';
 part 'src/forms.dart';
+part 'src/workflow.dart';
 
 /// The supported, deterministic baseline. It does not detect every kind of PII.
 GuardPolicy supportedPiiAndSecretsPolicy() => GuardPolicy(
@@ -73,6 +78,8 @@ final class OnDeviceGuard {
   OnDeviceGuard._(this._api, this._id, this.capabilities, this._maxInputBytes);
   final GuardHostApi _api;
   final String _id;
+
+  /// Features reported by the loaded native engine.
   final GuardCapabilities capabilities;
   final int _maxInputBytes;
   Future<void>? _closing;
@@ -110,6 +117,7 @@ final class OnDeviceGuard {
     }
   }
 
+  /// Captures bounded UTF-8 input. Release the returned snapshot after admission.
   Future<GuardTextSnapshot> captureText(String text) => _guardCall(() async {
     _checkOpen();
     // Single-pass UTF-16 unpaired-surrogate check + UTF-8 byte budget preflight
@@ -119,6 +127,7 @@ final class OnDeviceGuard {
     return GuardTextSnapshot._(this, id);
   });
 
+  /// Validates a legacy policy and returns an engine-bound handle.
   Future<GuardValidatedPolicy> validatePolicy(GuardPolicy policy) =>
       _guardCall(() async {
         _checkOpen();
@@ -144,6 +153,12 @@ final class OnDeviceGuard {
   Future<GuardEvaluation> startText(
     GuardTextSnapshot snapshot,
     GuardValidatedPolicy policy,
+  ) => _startText(snapshot, policy, false);
+
+  Future<GuardEvaluation> _startText(
+    GuardTextSnapshot snapshot,
+    GuardValidatedPolicy policy,
+    bool preview,
   ) => _guardCall(() async {
     _checkOpen();
     if (!identical(snapshot._owner, this) || !identical(policy._owner, this)) {
@@ -153,10 +168,21 @@ final class OnDeviceGuard {
     policy._check();
     return GuardEvaluation._(
       this,
-      await _api.startText(_id, snapshot.id, policy._id),
+      await _api.startText(_id, snapshot.id, policy._id, preview),
     );
   });
 
+  /// Reads local operation counts across all sessions sharing this engine.
+  Future<GuardImpactMetrics> impactMetrics() => _guardCall(() async {
+    _checkOpen();
+    return GuardImpactMetrics._decode(await _api.exportImpactMetrics(_id));
+  });
+
+  /// Copies the aggregate counters into a versioned JSON object in memory.
+  Future<Map<String, Object>> exportImpactMetrics() async =>
+      (await impactMetrics()).toJson();
+
+  /// Samples queue, memory and execution statistics for the open engine.
   Future<GuardDiagnostics> diagnostics() => _guardCall(() {
     _checkOpen();
     return _api.diagnostics(_id);
@@ -205,9 +231,12 @@ final class OnDeviceGuard {
   Future<void> close() => _closing ??= _guardCall(() => _api.close(_id));
 }
 
+/// Immutable native text capture. Release after the job has been admitted.
 final class GuardTextSnapshot {
   GuardTextSnapshot._(this._owner, this.id);
   final OnDeviceGuard _owner;
+
+  /// Engine-scoped reference for the captured input.
   final String id;
   Future<void>? _released;
   void _check() {
@@ -216,11 +245,13 @@ final class GuardTextSnapshot {
     }
   }
 
+  /// Releases this capture. Admitted jobs retain their own references.
   Future<void> release() => _released ??= _guardCall(
     () => _owner._closing ?? _owner._api.releaseSnapshot(_owner._id, id),
   );
 }
 
+/// Engine-bound policy handle. Release when no longer needed for new jobs.
 final class GuardValidatedPolicy {
   GuardValidatedPolicy._(this._owner, this._id);
   final OnDeviceGuard _owner;
@@ -232,14 +263,18 @@ final class GuardValidatedPolicy {
     }
   }
 
+  /// Releases this policy handle and prevents new starts through it.
   Future<void> release() => _released ??= _guardCall(
     () => _owner._closing ?? _owner._api.releasePolicy(_owner._id, _id),
   );
 }
 
+/// Low-level job handle. Always release it after reading the result and any copy.
 final class GuardEvaluation {
   GuardEvaluation._(this._owner, this.id);
   final OnDeviceGuard _owner;
+
+  /// Opaque native job identifier. Keep it out of logs.
   final String id;
   Future<GuardResult>? _result;
   Future<void>? _released;
@@ -249,11 +284,13 @@ final class GuardEvaluation {
     }
   }
 
+  /// Shared terminal metadata for a legacy policy. Read before release.
   Future<GuardResult> get result {
     _check();
     return _result ??= _guardCall(() => _owner._api.result(_owner._id, id));
   }
 
+  /// Requests cooperative cancellation and reports if completion already won.
   Future<GuardCancelAck> cancel() => _guardCall(() {
     _check();
     return _owner._api.cancel(_owner._id, id);
@@ -296,6 +333,7 @@ final class GuardEvaluation {
     return _owner._api.failEscalation(_owner._id, id, requestNonce, reason);
   });
 
+  /// Invalidates this handle and cancels unfinished work. Safe to repeat.
   Future<void> release() => _released ??= _guardCall(
     () => _owner._closing ?? _owner._api.releaseJob(_owner._id, id),
   );

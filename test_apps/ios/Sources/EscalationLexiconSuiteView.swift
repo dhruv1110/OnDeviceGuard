@@ -16,6 +16,11 @@ struct EscalationLexiconSuiteView: View {
 
     var body: some View {
         List {
+            Section("Synthetic workflows") {
+                NavigationLink("Benchmark protection and policy changes") {
+                    WorkflowBenchmarkView(autoStart: false)
+                }
+            }
             Section("Synthetic Input") {
                 TextField("Input", text: $input)
                 Button(running ? "Running..." : "Run 6-Check Lexicon & Local LLM Battery") {
@@ -76,14 +81,20 @@ struct EscalationLexiconSuiteView: View {
             )
             let lexSession = try engine.textSession(
                 policy: PackPolicyBuilder(id: "lex", version: "1")
-                    .including(GuardPacks.moderationAllV1)
+                    .including(GuardPacks.moderationAllV2)
                     .defining(customPack)
             )
             let lexHit = try await lexSession.redact(input)
+            let expanded = try await lexSession.redact("Synthetic w4nk3rs and d1psh1t sample.")
+            let clean = try await lexSession.evaluateReport("Gay and transgender people discuss sexual health in Scunthorpe.")
             let safeMap = lexHit.report.toSafeLogMap()
             items.append(CheckItem(
-                name: "1. Tier-0 Lexicon & Obfuscation",
-                passed: lexHit.report.status == "complete" && !lexHit.report.findings.isEmpty && safeMap["findings"] == nil,
+                name: "1. Tier-0 Lexicon v2 & Obfuscation",
+                passed: lexHit.report.status == "complete" && !lexHit.report.findings.isEmpty
+                    && expanded.report.status == "complete" && expanded.report.findings.count == 2
+                    && expanded.redactedText == "Synthetic [REDACTED_PROFANITY] and [REDACTED_PROFANITY] sample."
+                    && clean.status == "complete" && clean.action == "allow" && clean.findings.isEmpty
+                    && safeMap["findings"] == nil,
                 detail: "status=\(lexHit.report.status) action=\(lexHit.report.action) findings=\(lexHit.report.findings.count)"
             ))
             await lexSession.close()
@@ -95,7 +106,8 @@ struct EscalationLexiconSuiteView: View {
                 .withSemanticEscalation(SemanticEscalationRuleSpec(
                     id: "local-llm",
                     categories: [.promptInjection, .profanity],
-                    onMatch: .block,
+                    categoryPolicies: [CategoryPolicySpec(.profanity, onMatch: .block, threshold: 0.8)],
+                    onMatch: .needsReview,
                     onUnavailable: .needsReview,
                     privacyProfile: .strictLocal
                 ))
@@ -176,4 +188,108 @@ struct EscalationLexiconSuiteView: View {
             items.append(CheckItem(name: "Error", passed: false, detail: "Evaluation failed"))
         }
     }
+}
+
+struct WorkflowBenchmarkView: View {
+    let autoStart: Bool
+    @State private var running = false
+    @State private var summary = ""
+
+    var body: some View {
+        ScrollView {
+            Button(running ? "Running…" : "Run 100 workflow rounds") {
+                Task { await run() }
+            }.disabled(running)
+            Text(summary).font(.system(.caption, design: .monospaced))
+        }.padding().task {
+            if autoStart && summary.isEmpty { await run() }
+        }
+    }
+
+    @MainActor private func run() async {
+        guard !running else { return }
+        running = true
+        defer { running = false }
+        let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("qualification.json")
+        do {
+            try Data(#"{"passed":false}"#.utf8).write(to: file, options: .atomic)
+            let result = try await benchmarkWorkflows()
+            try result.write(to: file, options: .atomic)
+            summary = String(decoding: result, as: UTF8.self)
+        } catch {
+            summary = "Benchmark failed. No result qualified."
+        }
+    }
+}
+
+private enum BenchmarkError: Error { case mismatch }
+
+private func benchmarkWorkflows() async throws -> Data {
+    func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
+    let start = now()
+    let engine = try GuardEngine(limits: nil)
+    var metrics = [String: UInt64]()
+    var active: GuardTextSession?
+    do {
+        let session = try engine.textSession(packs: [GuardPacks.presetSafeLoggingV1])
+        active = session
+        guard try await session.evaluateReport("hello").canSubmit else { throw BenchmarkError.mismatch }
+        metrics["engineAndFirstCheckUs"] = (now() - start) / 1000
+        let plan = try engine.compilePlan(document: #"{"schemaVersion":2,"id":"lab","version":"1","packs":["preset.safeLogging@v1"]}"#)
+        let proposed = try engine.compilePlan(document: #"{"schemaVersion":2,"id":"lab","version":"2","packs":["moderation.multilingual@v1"]}"#)
+        let workflow = try engine.openWorkflow(policy: plan, candidate: proposed, ttlSeconds: 300)
+        defer { workflow.release() }
+        let input = "user@example.invalid"
+        let large = String(repeating: "hello ", count: 1706) + "end."
+        let samples = [input, "चूतिया", "hello"]
+        var durations = [String: [UInt64]]()
+        for round in 1...100 {
+            try Task.checkCancellation()
+            var tick = now()
+            guard try await session.evaluateReport(large).canSubmit else { throw BenchmarkError.mismatch }
+            durations["check10KiB", default: []].append(now() - tick)
+            tick = now()
+            let checked = try await workflow.protectJson(input: #"{"nested":["user@example.invalid"]}"#)
+            guard checked == #"{"nested":["[REDACTED_EMAIL_ADDRESS]"]}"# else { throw BenchmarkError.mismatch }
+            durations["json", default: []].append(now() - tick)
+            tick = now()
+            let token = try await workflow.pseudonymize(input: input)
+            guard !token.contains("@"), try workflow.restoreLocal(reply: token) == input else { throw BenchmarkError.mismatch }
+            durations["aliases", default: []].append(now() - tick)
+            tick = now()
+            let summary = try await workflow.compare(samples: samples)
+            guard summary.contains(#""newHolds":1"#), summary.contains(#""newApprovals":1"#) else { throw BenchmarkError.mismatch }
+            durations["compare", default: []].append(now() - tick)
+            tick = now()
+            let impact = engine.impactMetrics()
+            let expected = UInt64(round)
+            guard impact.jsonDocumentsRedacted == expected,
+                  impact.textsPseudonymized == expected else { throw BenchmarkError.mismatch }
+            durations["impact", default: []].append(now() - tick)
+            tick = now()
+            let snapshot = try engine.exportImpactMetrics()
+            guard !snapshot.isEmpty else { throw BenchmarkError.mismatch }
+            durations["impactExport", default: []].append(now() - tick)
+        }
+        for (key, values) in durations {
+            let sorted = values.sorted()
+            if key == "impact" {
+                metrics["impactP50Ns"] = sorted[49]
+                metrics["impactP95Ns"] = sorted[94]
+            }
+            metrics[key + "P50Us"] = sorted[49] / 1000
+            metrics[key + "P95Us"] = sorted[94] / 1000
+        }
+    } catch {
+        await active?.close()
+        await engine.shutdown()
+        throw error
+    }
+    await active?.close()
+    await engine.shutdown()
+    let state = engine.diagnostics()
+    guard state.closing, state.queuedJobs == 0, state.unreleasedJobs == 0,
+          state.retainedSnapshots == 0, state.retainedInputBytes == 0 else { throw BenchmarkError.mismatch }
+    return try JSONSerialization.data(withJSONObject: ["passed": true, "runs": 100, "timings": metrics] as [String: Any], options: [.prettyPrinted, .sortedKeys])
 }

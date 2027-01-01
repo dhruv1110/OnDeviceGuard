@@ -612,6 +612,7 @@ impl StreamSession {
                 if !text.is_empty() {
                     st.had_partial_output = true;
                 }
+                crate::impact::add(&mut lock(&owner.impact).streams_finished, 1);
                 st.phase = SessionPhase::Finished;
                 st.zeroize_buffers(Some(&owner));
                 let report = st.build_report(&self.id, &self.plan);
@@ -624,6 +625,7 @@ impl StreamSession {
                 })
             }
             AdvanceOutcome::Held => {
+                crate::impact::add(&mut lock(&owner.impact).streams_held, 1);
                 st.phase = SessionPhase::HeldTerminal;
                 st.zeroize_buffers(Some(&owner));
                 let report = st.build_report(&self.id, &self.plan);
@@ -660,6 +662,7 @@ impl StreamSession {
             st.elapsed_micros = st
                 .elapsed_micros
                 .saturating_add(started.elapsed().as_micros().min(u64::MAX as u128) as u64);
+            crate::impact::add(&mut lock(&owner.impact).streams_held, 1);
             st.phase = SessionPhase::HeldTerminal;
             st.zeroize_buffers(Some(owner));
             let report = st.build_report(&self.id, &self.plan);
@@ -748,6 +751,7 @@ impl StreamSession {
                 })
             }
             AdvanceOutcome::Held => {
+                crate::impact::add(&mut lock(&owner.impact).streams_held, 1);
                 st.phase = SessionPhase::HeldTerminal;
                 st.zeroize_buffers(Some(owner));
                 let report = st.build_report(&self.id, &self.plan);
@@ -959,7 +963,17 @@ impl StreamSession {
             };
 
             let keep_from = if !is_final && safe_cut > left_ctx_len {
-                choose_left_context_start(buf, scan_views, safe_cut)
+                let context = if self
+                    .plan
+                    .rules
+                    .iter()
+                    .any(|rule| rule.descriptor.algorithm == Algorithm::PhoneNumberV2)
+                {
+                    packs::PHONE_CONTEXT
+                } else {
+                    1
+                };
+                choose_left_context_start(buf, scan_views, safe_cut, context)
             } else {
                 0
             };
@@ -1086,7 +1100,10 @@ impl StreamSession {
                 emit_slice.to_owned()
             } else {
                 match redact_text(emit_slice, finalized_redacts) {
-                    Some(redacted) => redacted,
+                    Some((redacted, count)) => {
+                        crate::impact::add(&mut lock(&owner.impact).stream_redactions, count);
+                        redacted
+                    }
                     None => {
                         st.status = Status::Failed;
                         st.action = Action::NeedsReview;
@@ -1264,7 +1281,12 @@ fn align_cut_for_streaming(buf: &str, left_ctx_len: usize, max_cut: usize) -> us
     chosen.max(left_ctx_len)
 }
 
-fn choose_left_context_start(buf: &str, views: ScanViews<'_>, safe_cut: usize) -> usize {
+fn choose_left_context_start(
+    buf: &str,
+    views: ScanViews<'_>,
+    safe_cut: usize,
+    context: usize,
+) -> usize {
     if safe_cut == 0 {
         return 0;
     }
@@ -1272,8 +1294,10 @@ fn choose_left_context_start(buf: &str, views: ScanViews<'_>, safe_cut: usize) -
     // is active, walk back to the last visible (non-stripped) grapheme so invisible
     // characters right before safe_cut cannot create a spurious \b boundary.
     let mut start = 0;
-    for (offset, cluster) in buf[..safe_cut].grapheme_indices(true) {
-        let _ = cluster;
+    for (offset, _) in buf[..safe_cut].grapheme_indices(true) {
+        if offset > safe_cut.saturating_sub(context) {
+            break;
+        }
         start = offset;
     }
     for v in [views.identifier, views.lexicon_folded, views.lexicon_plain]
@@ -1346,6 +1370,10 @@ fn dynamic_pin_for_rule(
         // The bounded multilingual label, separators, base number and
         // extension fit in 160 bytes, including Unicode case equivalents.
         Algorithm::PhoneNumber => buf.len().saturating_sub(160),
+        // Include the complete label, extension and right-hand boundary.
+        Algorithm::PhoneNumberV2 => buf
+            .len()
+            .saturating_sub(rule.max_match_len.unwrap_or(usize::MAX).saturating_add(8)),
         Algorithm::Email => pin_email(buf),
         Algorithm::EmailV2 => pin_email_v2(buf),
         Algorithm::Custom => {

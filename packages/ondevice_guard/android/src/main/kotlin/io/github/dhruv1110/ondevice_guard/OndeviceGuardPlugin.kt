@@ -2,6 +2,7 @@ package io.github.dhruv1110.ondevice_guard
 
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.github.dhruv1110.ondevice_guard.lifecycle.OwnedEvaluation
+import io.github.dhruv1110.ondeviceguard.GuardWorkflow
 import io.github.dhruv1110.ondeviceguard.GuardEngine
 import io.github.dhruv1110.ondeviceguard.GuardException
 import io.github.dhruv1110.ondeviceguard.Limits
@@ -39,12 +40,24 @@ class OndeviceGuardPlugin : FlutterPlugin {
     }
 }
 
+// All fields are accessed under the owning session mutex. A suspended
+// reader keeps the wrapper alive across release or engine teardown.
+private class WorkflowLease(val handle: GuardWorkflow) {
+    var active = false
+    var released = false
+    fun release() {
+        released = true
+        try { handle.release() } finally { if (!active) handle.destroy() }
+    }
+}
+
 private class Session(val engine: GuardEngine) {
     val maxInputBytes = engine.maxInputBytes().toInt()
     val mutex = Mutex()
     val snapshots = mutableMapOf<String, TextSnapshot>()
     val policies = mutableMapOf<String, ValidatedPolicy>()
     val jobs = mutableMapOf<String, OwnedEvaluation>()
+    val workflows = mutableMapOf<String, WorkflowLease>()
     val streams = mutableMapOf<String, StreamSession>()
     var closing: CompletableDeferred<Unit>? = null
 }
@@ -159,6 +172,53 @@ internal class GuardBridge(
         access(engineId) { it.policies[policyId]?.describePlan() ?: error("InvalidReference") }
     }
 
+    override suspend fun openWorkflow(engineId: String, policyId: String, candidateId: String?, ttlSeconds: Long): String = safe {
+        access(engineId) { s ->
+            if (s.workflows.size >= 8) error("ResourceLimit")
+            if (ttlSeconds !in 1L..3600L) error("InvalidConfiguration")
+            val policy = s.policies[policyId] ?: error("InvalidReference")
+            val candidate = candidateId?.let { s.policies[it] ?: error("InvalidReference") }
+            val id = UUID.randomUUID().toString()
+            s.workflows[id] = WorkflowLease(s.engine.openWorkflow(policy, candidate, ttlSeconds.toUInt()))
+            id
+        }
+    }
+
+    override suspend fun runWorkflow(engineId: String, workflowId: String, operation: String, inputs: List<String>): String = safe {
+        val (owner, lease) = access(engineId) { s ->
+            val entry = s.workflows[workflowId] ?: error("ReleasedReference")
+            if (entry.active) error("Busy")
+            if (inputs.size !in 1..512 || inputs.sumOf { it.length.toLong() } > s.maxInputBytes) error("ResourceLimit")
+            if (operation != "compare" && inputs.size != 1) error("InvalidConfiguration")
+            entry.active = true
+            s to entry
+        }
+        try {
+            val output = when (operation) {
+                "json" -> lease.handle.protectJson(inputs.single())
+                "alias" -> lease.handle.pseudonymize(inputs.single())
+                "restore" -> lease.handle.restoreLocal(inputs.single())
+                "compare" -> lease.handle.compare(inputs)
+                else -> error("InvalidConfiguration")
+            }
+            owner.mutex.withLock {
+                if (lease.released || owner.closing != null) error("Closed")
+                output
+            }
+        } finally {
+            withContext(NonCancellable) {
+                owner.mutex.withLock {
+                    lease.active = false
+                    if (lease.released) lease.handle.destroy()
+                }
+            }
+        }
+    }
+
+    override suspend fun releaseWorkflow(engineId: String, workflowId: String) {
+        safe { access(engineId) { it.workflows.remove(workflowId)?.release() } }
+    }
+
     override suspend fun packCatalog(engineId: String): String = safe {
         access(engineId) { it.engine.packCatalog() }
     }
@@ -234,12 +294,13 @@ internal class GuardBridge(
         }
     }
 
-    override suspend fun startText(engineId: String, snapshotId: String, policyId: String): String = safe {
+    override suspend fun startText(engineId: String, snapshotId: String, policyId: String, preview: Boolean): String = safe {
         access(engineId) { session ->
             if (session.jobs.size >= 64) error("ResourceLimit")
             val snapshot = session.snapshots[snapshotId] ?: error("InvalidReference")
             val policy = session.policies[policyId] ?: error("InvalidReference")
-            val job = session.engine.startText(snapshot, policy)
+            val job = if (preview) session.engine.startPreview(snapshot, policy)
+                else session.engine.startText(snapshot, policy)
             val id = job.id()
             session.jobs[id] = OwnedEvaluation(job)
             id
@@ -321,6 +382,8 @@ internal class GuardBridge(
                         }
                     }
                     session.mutex.withLock {
+                        session.workflows.values.forEach { workflow -> cleanup { workflow.release() } }
+                        session.workflows.clear()
                         session.streams.values.forEach { stream ->
                             cleanup { stream.cancel() }
                         }
@@ -466,6 +529,10 @@ internal class GuardBridge(
             val job = session.jobs[jobId] ?: error("ReleasedReference")
             job.handle.failEscalation(requestNonce, reason.toNative()).toFlutter()
         }
+    }
+
+    override suspend fun exportImpactMetrics(engineId: String): String = safe {
+        access(engineId) { it.engine.exportImpactMetrics() }
     }
 
     override suspend fun exportDiagnosticsBundle(engineId: String): String = safe {

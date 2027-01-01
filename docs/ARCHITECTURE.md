@@ -23,6 +23,15 @@ Relative source links below assume a complete repository checkout. Distribution 
 contain a subset of those files; archive readers can use the
 [canonical repository](https://github.com/dhruv1110/OnDeviceGuard) to follow source paths.
 
+## Workflow ownership
+
+[`workflow.rs`](../crates/engine/src/workflow.rs) owns document validation,
+alias lifetimes, paired comparison and complete-output checks. A single-flight
+scope holds immutable plans and reuses the worker, deadline and admission
+limits. Shutdown revokes scopes. Kotlin defers native destruction while a
+suspending call holds a lease. Flutter suppresses late output on close.
+[Workflow API and limits](WORKFLOWS.md) describe the caller contract.
+
 ## Find the owning source
 
 - [`crates/engine/src/engine.rs`](../crates/engine/src/engine.rs): bounded worker/queue,
@@ -34,6 +43,10 @@ contain a subset of those files; archive readers can use the
   implement the local versioned policy API. The original enum facade projects the same execution plan into v1 types.
 - [`crates/engine/src/normalize.rs`](../crates/engine/src/normalize.rs): normalized views
   and original UTF-8/UTF-16/grapheme span mapping.
+- [`crates/engine/src/impact.rs`](../crates/engine/src/impact.rs) defines the fixed
+  [local impact metrics](WORKFLOWS.md#local-impact-metrics). The engine records the
+  winning terminal decision before waking waiters. The first native copy consumes
+  the merged span count. Snapshot locks never invoke adapters or callbacks.
 - [`crates/engine/src/types.rs`](../crates/engine/src/types.rs): public policy, result,
   capability, coverage and error types. [`lib.rs`](../crates/engine/src/lib.rs) exports the API.
 - [`crates/bindings/src/lib.rs`](../crates/bindings/src/lib.rs): authored UniFFI facade

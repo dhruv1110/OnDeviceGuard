@@ -120,6 +120,9 @@ def main():
         help="Artifact scope to check when --artifacts is set",
     )
     args = parser.parse_args()
+    import release_version
+
+    release_version.check(release_version.current())
     check_sources(artifacts=args.artifacts, scope=args.scope)
     print("Source invariants passed.")
 

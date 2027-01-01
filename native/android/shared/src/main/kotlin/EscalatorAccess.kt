@@ -16,6 +16,9 @@ enum class SemanticCategory(val wireId: String) {
     SEXUAL_EXPLICIT("sexualExplicit"),
     CLINICAL_CONTEXT("clinicalContext"),
     PROFANITY("profanity"),
+    THREAT("threat"),
+    SELF_HARM_ENCOURAGEMENT("selfHarmEncouragement"),
+    SELF_HARM_DISCLOSURE("selfHarmDisclosure"),
 }
 
 /** Policy behavior when an OS/local LLM harness triggers its own built-in safety refusal. */
@@ -24,6 +27,8 @@ enum class SafetyRefusalBehavior(val wireId: String) {
     BLOCK("block"),
     USE_ON_UNAVAILABLE("useOnUnavailable"),
 }
+
+class CategoryPolicySpec(val category: SemanticCategory, val onMatch: Action, val threshold: Double = 0.5)
 
 /** Policy configuration for an optional Phase-2 local LLM semantic escalation rule (`schemaVersion: 3`). */
 data class SemanticEscalationRuleSpec(
@@ -39,6 +44,7 @@ data class SemanticEscalationRuleSpec(
     val timeoutMs: Int = 3_000,
     val privacyProfile: AdapterProfile = AdapterProfile.STRICT_LOCAL,
     val compactModelJson: String? = null,
+    val categoryPolicies: List<CategoryPolicySpec> = emptyList(),
 ) {
     internal fun toJsonMap(): Map<String, Any?> = linkedMapOf<String, Any?>(
         "id" to id,
@@ -53,6 +59,9 @@ data class SemanticEscalationRuleSpec(
         "timeoutMs" to timeoutMs,
         "privacyProfile" to adapterProfileWire(privacyProfile),
     ).apply {
+        if (categoryPolicies.isNotEmpty()) put("categoryPolicies", categoryPolicies.map {
+            mapOf("category" to it.category.wireId, "onMatch" to actionWire(it.onMatch), "threshold" to it.threshold)
+        })
         compactModelJson?.let { put("trigger", mapOf("type" to "compactCascade", "model" to it)) }
     }
 

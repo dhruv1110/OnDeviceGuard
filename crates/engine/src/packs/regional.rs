@@ -138,7 +138,142 @@ fn labeled_phone(value: &str) -> bool {
     )
 }
 
+// A Unicode \b in the label branch sends the entire search through the
+// slower regex engine on non-ASCII documents, even those without phones.
+// Defer that assertion to the actual label starts. Keep the catalog pattern
+// as the source of truth for both the grammar and the stream width.
+pub(super) fn phone_search_pattern(pattern: &str) -> Result<regex::Regex, crate::Error> {
+    let tail = pattern
+        .strip_prefix(r"(?:(?i:\b")
+        .ok_or(crate::Error::InvalidConfiguration)?;
+    regex::Regex::new(&format!("(?:(?i:{tail}")).map_err(|_| crate::Error::InvalidConfiguration)
+}
+
+pub(super) fn phone_candidates<'a>(
+    search: &'a regex::Regex,
+    input: &'a str,
+) -> impl Iterator<Item = regex::Captures<'a>> {
+    let mut cursor = 0;
+    std::iter::from_fn(move || {
+        loop {
+            let caps = search.captures_at(input, cursor)?;
+            let full = caps.get(0).expect("whole regex capture");
+            // Only the label branch captures "value", and every label starts
+            // with a word character. Use the regex engine's Unicode \w table,
+            // including marks, connector punctuation and join controls.
+            if caps.name("value").is_some()
+                && input[..full.start()]
+                    .chars()
+                    .next_back()
+                    .is_some_and(regex_syntax::is_word_character)
+            {
+                // A rejected label can contain a valid standalone number or a
+                // second label. Resume after its first scalar, not after its end.
+                cursor = input.ceil_char_boundary(full.start() + 1);
+                continue;
+            }
+            cursor = full.end();
+            return Some(caps);
+        }
+    })
+}
+
+// Keep the same bounded lookbehind when the stream advances beyond a label.
+pub(crate) const PHONE_CONTEXT: usize = 48;
+
+fn non_phone_label(before: &str) -> bool {
+    static REFERENCE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\b(?:order|account|tracking|invoice|reference|ref|serial|version|id)(?:[ \t_-]{1,3}(?:number|id|no))?[ \t:#.=-]{1,8}\z").expect("fixed reference labels")
+    });
+    let start = before.ceil_char_boundary(before.len().saturating_sub(PHONE_CONTEXT));
+    REFERENCE.is_match(&before[start..])
+}
+
+fn local_phone_v2(base: &str) -> bool {
+    if base.bytes().filter(u8::is_ascii_digit).count() > 15
+        || !labeled_phone(base)
+        || base.parse::<std::net::Ipv4Addr>().is_ok()
+    {
+        return false;
+    }
+    // A three-digit area code followed by a split local number needs
+    // a complete exchange and subscriber group.
+    if base.starts_with('(') && base.as_bytes().get(4) == Some(&b')') {
+        let tail = base[5..].trim_start();
+        if let Some((exchange, subscriber)) = tail.split_once('-')
+            && exchange.len() == 3
+            && subscriber.len() < 4
+        {
+            return false;
+        }
+    }
+    // Spaced date labels and compact YYYYMMDD dates were accepted as phones.
+    let mut groups = base.split_ascii_whitespace();
+    if let (Some(a), Some(b), Some(c), None) =
+        (groups.next(), groups.next(), groups.next(), groups.next())
+        && matches!(
+            (a.len(), b.len(), c.len()),
+            (4, 1..=2, 1..=2) | (1..=2, 1..=2, 4)
+        )
+    {
+        return false;
+    }
+    !(base.len() == 8
+        && base.bytes().all(|d| d.is_ascii_digit())
+        && matches!(base[..4].parse::<u16>(), Ok(1900..=2099))
+        && matches!(base[4..6].parse::<u8>(), Ok(1..=12))
+        && matches!(base[6..].parse::<u8>(), Ok(1..=31)))
+}
+
+/// The catalog bounds the three parts separately. Extensions belong to the
+/// span but never count toward the base length or calling code.
+pub(super) fn phone_number_v2(
+    input: &str,
+    full: usize,
+    start: usize,
+    end: usize,
+    extended: usize,
+) -> bool {
+    let before = &input[..start];
+    let base = &input[start..end];
+    let after = &input[extended..];
+    if before.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '+' | '_' | '@' | '$'))
+        || after.starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '@'))
+        || (after.starts_with(')') && !before.ends_with('('))
+    {
+        return false;
+    }
+    // Reject clipped suffixes of longer numeric identifiers and dotted versions.
+    if before
+        .strip_suffix(['.', '-', '/'])
+        .is_some_and(|s| s.ends_with(|c: char| c.is_ascii_digit()))
+        || after
+            .strip_prefix(['.', '-', '/'])
+            .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_digit()))
+    {
+        return false;
+    }
+    if base.starts_with('+') {
+        return phone_v2(base);
+    }
+    if base.starts_with("(+") || base.starts_with("[+") {
+        let Some((code, rest)) = base[1..].split_once([')', ']']) else {
+            return false;
+        };
+        let number = Zeroizing::new(format!("{code}{rest}"));
+        return phone_with_prefix(&number, Some(code.len() - 1));
+    }
+    if full == start && (before.ends_with(['-', '/']) || non_phone_label(before)) {
+        return false;
+    }
+    local_phone_v2(base)
+}
+
 fn phone(value: &str) -> bool {
+    phone_with_prefix(value, None)
+}
+
+fn phone_with_prefix(value: &str, required_prefix: Option<usize>) -> bool {
     let digits = Zeroizing::new(
         value
             .chars()
@@ -170,7 +305,9 @@ fn phone(value: &str) -> bool {
             },
         },
     };
-    (min..=max).contains(&(digits.len() - prefix)) && digits[prefix..].bytes().any(|b| b != b'0')
+    required_prefix.is_none_or(|n| n == prefix)
+        && (min..=max).contains(&(digits.len() - prefix))
+        && digits[prefix..].bytes().any(|b| b != b'0')
 }
 
 pub(super) enum CandidateMatch {
@@ -327,4 +464,36 @@ pub(super) fn candidate(
     } else {
         CandidateMatch::Ignored
     })
+}
+
+#[cfg(test)]
+mod phone_tests {
+    use super::*;
+
+    fn ranges(caps: regex::Captures<'_>) -> Vec<Option<std::ops::Range<usize>>> {
+        caps.iter().map(|m| m.map(|m| m.range())).collect()
+    }
+
+    #[test]
+    fn phone_search_preserves_catalog_captures_and_resumes_inside_invalid_labels() {
+        let descriptor = super::super::lookup("phoneNumber@v2").unwrap();
+        let original = regex::Regex::new(descriptor.pattern_str().unwrap()).unwrap();
+        let search = descriptor.expression().unwrap().unwrap();
+        for prefix in [
+            "", "x", "_", "4", "é", "猫", "\u{301}", "\u{203f}", "\u{200d}", "☎", "😀", "\r\n",
+        ] {
+            for candidate in [
+                "phone 2025550100 x123",
+                "TÉL: 202-555-0100",
+                "phone (202) 555-0100 ext. 2",
+                "contact-phone: 2025550100",
+                "call me at 202.555.0100",
+                "+1 202 555 0100",
+            ] {
+                let input = format!("{prefix}{candidate} / ☎ mobile: 2025550101 / (202) 555-0102");
+                let expected = original.captures_iter(&input).map(ranges);
+                assert!(phone_candidates(search, &input).map(ranges).eq(expected));
+            }
+        }
+    }
 }

@@ -23,6 +23,15 @@ log user input, matches, policies, or native exceptions.
 | [`ios/`](ios/) | Direct Swift / SwiftPM `OnDeviceGuard` API (iOS 15+) | [iOS setup & test checklist](ios/README.md) |
 | [`android/`](android/) | Direct Kotlin / Android AAR `io.github.dhruv1110:ondevice-guard` API (API 24+) | [Android setup & test checklist](android/README.md) |
 
+### Local impact metrics
+
+Run the 100-round workflow lab in the Android or iOS test app or the Flutter
+escalation suite. Each round checks that one JSON document was redacted and
+one input was pseudonymized. The impact timing measures a local snapshot.
+The Swift and Kotlin labs also time JSON export. The [Flutter benchmark](../docs/BENCHMARKS.md#local-impact-metrics)
+checks the full service path through both native adapters.
+A new engine starts at zero. No test uploads counts.
+
 ### Whole-form submission
 
 In the Flutter Service suite, run the session with one policy. The initial
@@ -93,6 +102,13 @@ timings and counts only. Never paste actual customer data into a lab.
 The [automated runs](../docs/BENCHMARKS.md#stress-and-resource-checks) provide
 a baseline. Simulated signals cannot establish OS suspension or recovery.
 
+### Contact v3 streaming scenario
+
+Choose **Contact v3** in the streaming suite on each platform. The chunks
+split an area code and the extension marker. Inline mode should produce
+`Call us at [REDACTED_PHONE_NUMBER]. Order ID: 202.555.0104`. Hold mode
+must suppress the number and extension.
+
 ### Contact v2 streaming scenario
 
 Open the streaming suite on Flutter, Android or iOS. Choose **Contact v2**.
@@ -105,8 +121,29 @@ contact pack so you can compare buffering behavior.
 ## Try local moderation without a download
 
 In each app open Suites and select the lexicon and escalation lab.
+The first check uses `moderation.all@v2`: synthetic `w4nk3rs` and `d1psh1t`
+must produce two profanity placeholders. A clean sentence about identity and
+sexual health must remain allowed. Build matching native artifacts first;
+the old `v1` selections still use their original vocabulary. See the
+[v2 selection criteria](../docs/MODERATION.md).
 An instruction override blocks before the simulated model runs. The fallback
 then returns a negative prompt-injection verdict and a positive profanity
 verdict on a synthetic message. Expect a block. A managed adapter offered
 to a strict policy must receive no text. These are wiring tests with
 simulated verdicts. [Connect a real model](../docs/LOCAL_AI.md) separately.
+
+## Workflow measurements
+
+Use the escalation and lexicon suite on each platform. A synthetic profanity
+verdict now takes the category override and blocks despite a review default.
+Flutter times 100 combined JSON, alias and three-sample comparison rounds.
+In the native labs choose **Benchmark protection and policy changes**. These
+also check a clean 10 KiB string and verify zero outstanding jobs, retained
+original bytes and snapshots after shutdown. Record device, OS, thermal state
+and build configuration separately.
+
+For an automated run launch the iOS lab with `-guardBenchmark` or the
+debug Android lab with `--ez guardBenchmark true`. Read only the new
+`Documents/qualification.json` on iOS or `files/qualification.json` on Android.
+Expect `passed` true and 100 rounds with p50 and p95 in microseconds. Verify
+freshness after each launch. These private summaries never authorize promotion.

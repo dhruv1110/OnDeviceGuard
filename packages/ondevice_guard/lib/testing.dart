@@ -1,3 +1,6 @@
+/// Synthetic service and report factories for Flutter tests only.
+library;
+
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:meta/meta.dart' show visibleForTesting;

@@ -39,6 +39,60 @@ class _EscalationLexiconSuiteScreenState
 
     final guard = await OnDeviceGuard.create();
     try {
+      final workflow = await guard.openWorkflow(
+        GuardPolicies.safeLogging(),
+        candidate: GuardPlan.compose([GuardPacks.moderation.multilingual.v1]),
+      );
+      try {
+        final timings = <int>[];
+        final durations = <int>[];
+        const email = 'user@example.invalid';
+        for (var i = 0; i < 100; i++) {
+          final watch = Stopwatch()..start();
+          final checked = await workflow.protectJson('{"nested":["$email"]}');
+          final token = await workflow.pseudonymize(email);
+          final restored = await workflow.restoreLocal(token);
+          final summary = await workflow.compare([email, 'चूतिया', 'hello']);
+          if (checked != '{"nested":["[REDACTED_EMAIL_ADDRESS]"]}' ||
+              token.contains('@') ||
+              restored != email ||
+              summary['newHolds'] != 1 ||
+              summary['newApprovals'] != 1) {
+            throw StateError('Workflow result mismatch');
+          }
+          durations.add(watch.elapsedMicroseconds);
+          watch.reset();
+          final counts = await guard.impactMetrics();
+          timings.add(watch.elapsedMicroseconds);
+          if (counts.jsonDocumentsRedacted != i + 1 ||
+              counts.textsPseudonymized != i + 1 ||
+              counts.textsEvaluated != 0) {
+            throw StateError('Impact count mismatch');
+          }
+        }
+        timings.sort();
+        _results.add((
+          name: 'Local impact snapshot',
+          passed: true,
+          detail: '100 rounds • p50 ${timings[49]} µs • p95 ${timings[94]} µs',
+        ));
+        durations.sort();
+        _results.add((
+          name: 'JSON, aliases and paired policy comparison',
+          passed: true,
+          detail:
+              '100 rounds • p50 ${durations[49]} µs • p95 ${durations[94]} µs',
+        ));
+      } catch (_) {
+        _results.add((
+          name: 'Workflow benchmark',
+          passed: false,
+          detail: 'No result qualified.',
+        ));
+      } finally {
+        await workflow.close();
+      }
+
       // 1. Multilingual custom termList@v1 + built-in moderation packs
       final customPack = GuardPack.define(
         id: 'com.example.lab',
@@ -54,16 +108,29 @@ class _EscalationLexiconSuiteScreenState
         ],
       );
       final lexSession = await guard.createTextSession(
-        GuardPlan.compose([GuardPacks.moderation.all.v1, customPack]),
+        GuardPlan.compose([GuardPacks.moderation.all.v2, customPack]),
       );
       try {
         final red = await lexSession.redact(_inputController.text);
+        final expanded = await lexSession.redact(
+          'Synthetic w4nk3rs and d1psh1t sample.',
+        );
+        final clean = await lexSession.evaluate(
+          'Gay and transgender people discuss sexual health in Scunthorpe.',
+        );
         final safeMap = red.report.toSafeLogMap();
         _results.add((
-          name: '1. Tier-0 Lexicon & Obfuscation Folding',
+          name: '1. Tier-0 Lexicon v2 & Obfuscation Folding',
           passed:
               red.report.status == GuardStatus.complete &&
               red.report.findings.isNotEmpty &&
+              expanded.report.status == GuardStatus.complete &&
+              expanded.report.findings.length == 2 &&
+              expanded.redactedText ==
+                  'Synthetic [REDACTED_PROFANITY] and [REDACTED_PROFANITY] sample.' &&
+              clean.status == GuardStatus.complete &&
+              clean.action == GuardAction.allow &&
+              clean.findings.isEmpty &&
               !safeMap.containsKey('findings'),
           detail:
               'status=${red.report.status.name}, action=${red.report.action.name}, '
@@ -87,7 +154,14 @@ class _EscalationLexiconSuiteScreenState
                     GuardSemanticCategory.promptInjection,
                     GuardSemanticCategory.profanity,
                   ],
-                  onMatch: GuardAction.block,
+                  categoryPolicies: const [
+                    (
+                      category: GuardSemanticCategory.profanity,
+                      onMatch: GuardAction.block,
+                      threshold: 0.8,
+                    ),
+                  ],
+                  onMatch: GuardAction.needsReview,
                   onUnavailable: GuardUnavailable.needsReview,
                   privacyProfile: GuardAdapterProfile.strictLocal,
                 ),
@@ -258,7 +332,7 @@ class _EscalationLexiconSuiteScreenState
             label: Text(
               _running
                   ? 'Running...'
-                  : 'Run 6-Check Lexicon & Escalation Battery',
+                  : 'Run workflows, lexicons and escalation',
             ),
           ),
           const SizedBox(height: 12),

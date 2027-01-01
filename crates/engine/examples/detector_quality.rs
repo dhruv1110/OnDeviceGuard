@@ -67,7 +67,10 @@ impl Review {
                 self.outside_iban_v1 += 1;
             } else if matches!(
                 detector,
-                "phoneNumber@v1" | "internationalPhone@v1" | "internationalPhone@v2"
+                "phoneNumber@v1"
+                    | "phoneNumber@v2"
+                    | "internationalPhone@v1"
+                    | "internationalPhone@v2"
             ) && !value.starts_with('+')
             {
                 self.phone_without_plus += 1;
@@ -100,6 +103,7 @@ fn screen(pack: &str, detector: &str, minimum: usize, mut input: impl BufRead) -
         let session = engine.text_session(&[pack]).ok()?;
         let mut review = Review::default();
         let mut timings = vec![];
+        let (mut reference, mut predicted, mut benign_incomplete) = (0usize, 0usize, 0usize);
         let mut seen = HashSet::new();
         let (mut fp, mut missed, mut wrong_span, mut incomplete) = (0, 0, 0, 0);
         let (mut total, mut positive) = (0, 0);
@@ -145,6 +149,7 @@ fn screen(pack: &str, detector: &str, minimum: usize, mut input: impl BufRead) -
                     return None;
                 }
                 incomplete += 1;
+                benign_incomplete += usize::from(expected.is_empty());
                 continue;
             }
             let mut actual = report
@@ -161,6 +166,8 @@ fn screen(pack: &str, detector: &str, minimum: usize, mut input: impl BufRead) -
                 })
                 .collect::<Vec<_>>();
             actual.sort_unstable();
+            reference += expected.len();
+            predicted += actual.len();
             review.inspect(detector, &text, &expected, &actual);
             if !seen.insert(text) {
                 return None;
@@ -182,12 +189,16 @@ fn screen(pack: &str, detector: &str, minimum: usize, mut input: impl BufRead) -
         if positive.min(benign) < minimum {
             return None;
         }
+        let ratio = |n: usize, d: usize| (d != 0).then(|| n as f64 / d as f64);
         let pass = fp + missed + wrong_span + incomplete == 0;
         println!(
             "{}",
             json!({"positive": positive, "benign": benign, "falsePositives": fp,
            "misses": missed, "spanOrCoverageErrors": wrong_span, "incomplete": incomplete,
-           "spanReview": review, "p95Us": percentile(&mut timings, 95), "passed": pass})
+           "spanReview": review, "p95Us": percentile(&mut timings, 95), "passed": pass,
+           "exactSpanPrecision":ratio(review.exact,predicted),"exactSpanRecall":ratio(review.exact,reference),
+           "exactSpanF1":ratio(2*review.exact,reference+predicted),"referenceSpans":reference,
+           "predictedSpans":predicted,"falsePositivesPer10k":ratio(fp*10_000,benign-benign_incomplete)})
         );
         Some(pass)
     })();
@@ -237,6 +248,53 @@ mod tests {
         assert_eq!(
             screen("contact.email@v2", "emailAddress@v2", 1, data.as_bytes()),
             Some(false)
+        );
+    }
+
+    #[test]
+    fn english_phone_regressions() {
+        let mut rows = String::new();
+        for (prefix, number, suffix) in [
+            ("Call us at ", "(202) 555-0104", "."),
+            ("Contact number: ", "2025550104", ""),
+            ("😀 ", "1-202-555-0104", "!"),
+            ("", "202.555.0104", ""),
+            ("Reach me on ", "0207 555 0104", " (24/7)"),
+            ("", "[+1]-202-555-0104", ""),
+            ("", "(+44) 207-555-0104", ""),
+            ("Phone: ", "202-555-0104 x12", "."),
+            ("Tel: ", "202-555-0104 ext. 15", " today"),
+            ("", "+1 202-555-0104 extension 12", ""),
+            ("Phone: ", "202-555-0104", ""),
+            ("", "+1 202-555-0104", ""),
+        ] {
+            rows+=&json!({"text":format!("{prefix}{number}{suffix}"),"spans":[[prefix.len(),prefix.len()+number.len()]]}).to_string();
+            rows += "\n";
+        }
+        for text in [
+            "Phone: 192.168.10.20",
+            "Tel: 20260214",
+            "Mobile: 2026 12 26",
+            "Fax: 31 01 2026",
+            "Phone: (202) 555-010",
+            "account: 202.555.0104",
+            "order: 2025550104",
+            "reference: 1-202-555-0104",
+            "phone: 2026-01-01",
+            "call: 0000000000",
+            "Tracking: 0207 555 0104",
+            "202.555.0104@invalid.test",
+        ] {
+            rows += &json!({"text":text,"spans":[]}).to_string();
+            rows += "\n";
+        }
+        assert_eq!(
+            screen("contact.phone@v1", "phoneNumber@v1", 12, rows.as_bytes()),
+            Some(false)
+        );
+        assert_eq!(
+            screen("contact.phone@v2", "phoneNumber@v2", 12, rows.as_bytes()),
+            Some(true)
         );
     }
 

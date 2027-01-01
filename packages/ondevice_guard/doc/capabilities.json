@@ -380,6 +380,15 @@
       "label": "PROFANITY"
     },
     {
+      "id": "profanityEn@v2",
+      "category": "profanity",
+      "coverage": "Opt-in 60-term English profanity/abuse lexicon: v1 plus selected compounds, plurals, regional insults and severe slurs; whole-word obfuscation folding, no contextual judgment",
+      "algorithm": "profanityEnV2",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY"
+    },
+    {
       "id": "emailAddress@v2",
       "category": "piiContact",
       "coverage": "ASCII mailbox with optional escaped underscores, dotted letter/digit domains and ASCII suffix",
@@ -405,6 +414,105 @@
       "view": "original",
       "evidence": "deterministicPattern",
       "label": "PHONE_NUMBER"
+    },
+    {
+      "id": "phoneNumber@v2",
+      "category": "piiContact",
+      "coverage": "Supported international numbers, phone and contact labels, selected standalone formats and 1–6 digit extensions",
+      "algorithm": "phoneNumberV2",
+      "view": "original",
+      "evidence": "deterministicPattern",
+      "label": "PHONE_NUMBER"
+    },
+    {
+      "id": "mildEn@v1",
+      "category": "mildProfanity",
+      "coverage": "Selected mild English profanity, including contextual terms",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "MILD_PROFANITY",
+      "defaultAction": "warn"
+    },
+    {
+      "id": "strongEn@v1",
+      "category": "strongProfanity",
+      "coverage": "English v2 profanity excluding the separate slur and incitement sets",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact"
+    },
+    {
+      "id": "slursEn@v1",
+      "category": "slur",
+      "coverage": "Selected English slurs including context-dependent terms",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "SLUR",
+      "defaultAction": "block"
+    },
+    {
+      "id": "incitementEn@v1",
+      "category": "selfHarmEncouragement",
+      "coverage": "Selected English self-harm incitement phrases including an ambiguous acronym",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "INCITEMENT",
+      "defaultAction": "block"
+    },
+    {
+      "id": "threatsEn@v1",
+      "category": "threat",
+      "coverage": "Selected explicit English threats, including quoted phrases",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "THREAT",
+      "defaultAction": "needsReview"
+    },
+    {
+      "id": "harassmentEn@v1",
+      "category": "harassment",
+      "coverage": "Selected targeted English insults without context",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "HARASSMENT",
+      "defaultAction": "needsReview"
+    },
+    {
+      "id": "profanityHi@v1",
+      "category": "profanity",
+      "coverage": "Hindi starter list in Devanagari with explicit spelling variants",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact"
+    },
+    {
+      "id": "profanityHinglish@v1",
+      "category": "profanity",
+      "coverage": "Romanized Hindi and Hinglish, excluding ambiguous initials",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact"
+    },
+    {
+      "id": "profanityEs@v1",
+      "category": "profanity",
+      "coverage": "Spanish starter list with accent folding",
+      "algorithm": "wordList",
+      "view": "lexicon",
+      "evidence": "deterministicLexicon",
+      "label": "PROFANITY",
+      "defaultAction": "redact"
     }
   ],
   "packs": [
@@ -682,6 +790,21 @@
       ]
     },
     {
+      "id": "moderation.profanityEn@v2",
+      "detectors": [
+        "profanityEn@v2"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.all@v2",
+      "detectors": [],
+      "includes": [
+        "moderation.promptInjection@v1",
+        "moderation.profanityEn@v2"
+      ]
+    },
+    {
       "id": "contact.email@v2",
       "detectors": [
         "emailAddress@v2"
@@ -708,6 +831,175 @@
       "includes": [
         "contact.email@v2",
         "contact.phone@v1"
+      ]
+    },
+    {
+      "id": "contact.phone@v2",
+      "detectors": [
+        "phoneNumber@v2"
+      ],
+      "includes": []
+    },
+    {
+      "id": "contact.all@v3",
+      "detectors": [],
+      "includes": [
+        "contact.email@v2",
+        "contact.phone@v2"
+      ]
+    },
+    {
+      "id": "moderation.mildEn@v1",
+      "detectors": [
+        "mildEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.strongEn@v1",
+      "detectors": [
+        "strongEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.slursEn@v1",
+      "detectors": [
+        "slursEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.incitementEn@v1",
+      "detectors": [
+        "incitementEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.threatsEn@v1",
+      "detectors": [
+        "threatsEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.harassmentEn@v1",
+      "detectors": [
+        "harassmentEn@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityHi@v1",
+      "detectors": [
+        "profanityHi@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityHinglish@v1",
+      "detectors": [
+        "profanityHinglish@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.profanityEs@v1",
+      "detectors": [
+        "profanityEs@v1"
+      ],
+      "includes": []
+    },
+    {
+      "id": "moderation.granularEn@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.mildEn@v1",
+        "moderation.strongEn@v1",
+        "moderation.harassmentEn@v1",
+        "moderation.threatsEn@v1",
+        "moderation.slursEn@v1",
+        "moderation.incitementEn@v1"
+      ]
+    },
+    {
+      "id": "moderation.multilingual@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.granularEn@v1",
+        "moderation.profanityHi@v1",
+        "moderation.profanityHinglish@v1",
+        "moderation.profanityEs@v1"
+      ]
+    },
+    {
+      "id": "preset.chatSafety@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.granularEn@v1"
+      ]
+    },
+    {
+      "id": "preset.childSafety@v1",
+      "detectors": [],
+      "includes": [
+        "moderation.multilingual@v1",
+        "contact.all@v2"
+      ]
+    },
+    {
+      "id": "preset.enterprisePrivacy@v1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@v1",
+        "identity.all@v1",
+        "financial.all@v1",
+        "contact.all@v2",
+        "credentials.all@v1",
+        "contextual.labeledSecrets@v1"
+      ]
+    },
+    {
+      "id": "preset.healthcarePrivacy@v1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@v1",
+        "identity.all@v1",
+        "contact.all@v2"
+      ]
+    },
+    {
+      "id": "preset.aiPromptProtection@v1",
+      "detectors": [],
+      "includes": [
+        "preset.enterprisePrivacy@v1",
+        "moderation.promptInjection@v1"
+      ]
+    },
+    {
+      "id": "preset.developerSecrets@v1",
+      "detectors": [],
+      "includes": [
+        "credentials.all@v1",
+        "contextual.labeledSecrets@v1"
+      ]
+    },
+    {
+      "id": "preset.safeLogging@v1",
+      "detectors": [],
+      "includes": [
+        "baseline.supportedPiiAndSecrets@v1",
+        "contact.all@v2",
+        "preset.developerSecrets@v1"
+      ]
+    },
+    {
+      "id": "preset.financialPrivacy@v1",
+      "detectors": [],
+      "includes": [
+        "financial.all@v1",
+        "identity.all@v1"
       ]
     }
   ]

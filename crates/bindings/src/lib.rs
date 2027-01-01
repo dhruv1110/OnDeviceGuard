@@ -491,6 +491,49 @@ impl From<core::Capabilities> for Capabilities {
         }
     }
 }
+/// Local per-engine activity. No content or identifiers are retained.
+#[derive(Clone, uniffi::Record)]
+pub struct ImpactMetrics {
+    /// Text evaluations with complete status, including clean results.
+    pub texts_evaluated: u64,
+    /// Complete evaluations with at least one finding or a non-allow decision.
+    pub texts_flagged: u64,
+    /// Individual findings in complete evaluations, including overlapping rules.
+    pub findings: u64,
+    /// Complete evaluations whose final action was warn.
+    pub warnings_issued: u64,
+    /// Complete evaluations whose final action was redact, even if unread.
+    pub redact_decisions: u64,
+    /// Complete evaluations whose final action was block.
+    pub block_decisions: u64,
+    /// Complete evaluations whose final action was needs review.
+    pub review_decisions: u64,
+    /// Evaluations whose transformed copy was read successfully at least once.
+    pub texts_redacted: u64,
+    /// Merged spans replaced in those copies, counted once per evaluation.
+    pub redactions_performed: u64,
+    /// Terminal text checks with incomplete coverage or an expired deadline.
+    pub incomplete_evaluations: u64,
+    /// Text checks where cancellation won before a terminal result.
+    pub canceled_evaluations: u64,
+    /// Text checks ending in internal failure.
+    pub failed_evaluations: u64,
+    /// Streams that finished without a hold, counted once per stream.
+    pub streams_finished: u64,
+    /// Streams that terminated on a hold, excluding explicit cancellation.
+    pub streams_held: u64,
+    /// Merged spans replaced in emitted chunks, even before a later hold.
+    pub stream_redactions: u64,
+    /// Successful JSON protection calls, including unchanged documents.
+    pub json_documents_checked: u64,
+    /// Successful JSON calls that replaced at least one value.
+    pub json_documents_redacted: u64,
+    /// JSON values replaced across successful document transformations.
+    pub json_values_redacted: u64,
+    /// Successful alias transformations that replaced at least one span.
+    pub texts_pseudonymized: u64,
+}
+
 /// Aggregate diagnostics without input, input hashes, snapshot IDs, policy labels,
 /// patterns, or matched values. Counters are sampled and need not form one atomic snapshot.
 #[derive(Clone, uniffi::Record)]
@@ -870,7 +913,7 @@ impl EvaluationHandle {
 /// disposing a language wrapper alone is not a wait for shutdown.
 #[derive(uniffi::Object)]
 pub struct GuardEngine {
-    inner: core::GuardEngine,
+    inner: Arc<core::GuardEngine>,
 }
 #[uniffi::export]
 impl GuardEngine {
@@ -883,9 +926,9 @@ impl GuardEngine {
     #[uniffi::constructor]
     pub fn new(limits: Option<Limits>) -> Result<Self, GuardError> {
         Ok(Self {
-            inner: core::GuardEngine::new_without_developer_notice_detailed(
+            inner: Arc::new(core::GuardEngine::new_without_developer_notice_detailed(
                 limits.map(Into::into).unwrap_or_default(),
-            )?,
+            )?),
         })
     }
     /// Fixed supported checks and explicit IBAN subset; readable after shutdown.
@@ -907,6 +950,21 @@ impl GuardEngine {
     pub fn compile_plan(&self, document: String) -> Result<Arc<ValidatedPolicy>, GuardError> {
         Ok(Arc::new(ValidatedPolicy {
             inner: self.inner.compile_plan_detailed(&document)?,
+        }))
+    }
+    /// Open a bounded deterministic scope. Release before discarding a wrapper.
+    pub fn open_workflow(
+        &self,
+        policy: Arc<ValidatedPolicy>,
+        candidate: Option<Arc<ValidatedPolicy>>,
+        ttl_seconds: u32,
+    ) -> Result<Arc<GuardWorkflow>, GuardError> {
+        Ok(Arc::new(GuardWorkflow {
+            inner: self.inner.open_workflow(
+                policy.inner.clone(),
+                candidate.map(|c| c.inner.clone()),
+                ttl_seconds,
+            )?,
         }))
     }
     /// Immutable public catalogue for this exact binary.
@@ -944,6 +1002,19 @@ impl GuardEngine {
                 .start_plan(&snapshot.inner, policy.inner.clone())?,
         }))
     }
+    /// Admit a UI preview excluded from the engine's impact counts.
+    pub fn start_preview(
+        &self,
+        snapshot: Arc<TextSnapshot>,
+        policy: Arc<ValidatedPolicy>,
+    ) -> Result<Arc<EvaluationHandle>, GuardError> {
+        Ok(Arc::new(EvaluationHandle {
+            inner: self
+                .inner
+                .start_preview(&snapshot.inner, policy.inner.clone())?,
+        }))
+    }
+
     /// Starts a bounded streaming evaluation session for a validated policy or compiled plan.
     /// Passing `None` uses `StreamConfig::default_for_plan` (72 KiB holdback if PrivateKey is active).
     pub fn start_stream(
@@ -989,6 +1060,37 @@ impl GuardEngine {
             closing: x.closing,
         }
     }
+    /// Read a coherent snapshot of in-memory impact counters.
+    pub fn impact_metrics(&self) -> ImpactMetrics {
+        let m = self.inner.impact_metrics();
+        ImpactMetrics {
+            texts_evaluated: m.texts_evaluated,
+            texts_flagged: m.texts_flagged,
+            findings: m.findings,
+            warnings_issued: m.warnings_issued,
+            redact_decisions: m.redact_decisions,
+            block_decisions: m.block_decisions,
+            review_decisions: m.review_decisions,
+            texts_redacted: m.texts_redacted,
+            redactions_performed: m.redactions_performed,
+            incomplete_evaluations: m.incomplete_evaluations,
+            canceled_evaluations: m.canceled_evaluations,
+            failed_evaluations: m.failed_evaluations,
+            streams_finished: m.streams_finished,
+            streams_held: m.streams_held,
+            stream_redactions: m.stream_redactions,
+            json_documents_checked: m.json_documents_checked,
+            json_documents_redacted: m.json_documents_redacted,
+            json_values_redacted: m.json_values_redacted,
+            texts_pseudonymized: m.texts_pseudonymized,
+        }
+    }
+
+    /// Return an in-memory versioned impact snapshot. No network or disk I/O.
+    pub fn export_impact_metrics(&self) -> Result<String, GuardError> {
+        Ok(self.inner.export_impact_metrics_json()?)
+    }
+
     /// Exports an allowlisted, strictly content-free JSON diagnostics bundle (PRD FR-6).
     /// Excludes all user text, content hashes, policy/rule labels, paths, URLs, and exceptions.
     pub fn export_diagnostics_bundle(&self) -> Result<String, GuardError> {
@@ -1001,5 +1103,35 @@ impl ValidatedPolicy {
     /// Includes caller-controlled rule and policy IDs. Not a diagnostic export.
     pub fn describe_plan(&self) -> String {
         self.inner.describe()
+    }
+}
+
+/// Single-flight, explicitly revocable workflow scope.
+#[derive(uniffi::Object)]
+pub struct GuardWorkflow {
+    inner: Arc<core::Workflow>,
+}
+#[uniffi::export]
+impl GuardWorkflow {
+    /// Atomically protect one JSON object or array.
+    pub async fn protect_json(&self, input: String) -> Result<String, GuardError> {
+        Ok(self.inner.protect_json(&input).await?)
+    }
+    /// Substitute stable aliases for matched spans.
+    pub async fn pseudonymize(&self, input: String) -> Result<String, GuardError> {
+        Ok(self.inner.pseudonymize(&input).await?)
+    }
+    /// Restore authorized aliases once, only for private local display.
+    pub fn restore_local(&self, reply: String) -> Result<String, GuardError> {
+        Ok(self.inner.restore_local(&reply)?)
+    }
+    /// Aggregate paired decisions without exposing samples.
+    pub async fn compare(&self, samples: Vec<String>) -> Result<String, GuardError> {
+        let result = self.inner.compare(&samples).await?;
+        Ok(result.to_json()?)
+    }
+    /// Cancel pending work and clear all mappings.
+    pub fn release(&self) {
+        self.inner.release()
     }
 }

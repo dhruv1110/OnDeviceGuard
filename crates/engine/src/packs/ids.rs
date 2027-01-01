@@ -66,6 +66,10 @@ pub const MODERATION_PROMPT_INJECTION_V1: &str = "moderation.promptInjection@v1"
 pub const MODERATION_PROFANITY_EN_V1: &str = "moderation.profanityEn@v1";
 /// moderation.all@v1
 pub const MODERATION_ALL_V1: &str = "moderation.all@v1";
+/// moderation.profanityEn@v2
+pub const MODERATION_PROFANITY_EN_V2: &str = "moderation.profanityEn@v2";
+/// moderation.all@v2
+pub const MODERATION_ALL_V2: &str = "moderation.all@v2";
 /// contact.email@v2
 pub const CONTACT_EMAIL_V2: &str = "contact.email@v2";
 /// contact.internationalPhone@v2
@@ -74,6 +78,48 @@ pub const CONTACT_INTERNATIONAL_PHONE_V2: &str = "contact.internationalPhone@v2"
 pub const CONTACT_PHONE_V1: &str = "contact.phone@v1";
 /// contact.all@v2
 pub const CONTACT_ALL_V2: &str = "contact.all@v2";
+/// contact.phone@v2
+pub const CONTACT_PHONE_V2: &str = "contact.phone@v2";
+/// contact.all@v3
+pub const CONTACT_ALL_V3: &str = "contact.all@v3";
+/// moderation.mildEn@v1
+pub const MODERATION_MILD_EN_V1: &str = "moderation.mildEn@v1";
+/// moderation.strongEn@v1
+pub const MODERATION_STRONG_EN_V1: &str = "moderation.strongEn@v1";
+/// moderation.slursEn@v1
+pub const MODERATION_SLURS_EN_V1: &str = "moderation.slursEn@v1";
+/// moderation.incitementEn@v1
+pub const MODERATION_INCITEMENT_EN_V1: &str = "moderation.incitementEn@v1";
+/// moderation.threatsEn@v1
+pub const MODERATION_THREATS_EN_V1: &str = "moderation.threatsEn@v1";
+/// moderation.harassmentEn@v1
+pub const MODERATION_HARASSMENT_EN_V1: &str = "moderation.harassmentEn@v1";
+/// moderation.profanityHi@v1
+pub const MODERATION_PROFANITY_HI_V1: &str = "moderation.profanityHi@v1";
+/// moderation.profanityHinglish@v1
+pub const MODERATION_PROFANITY_HINGLISH_V1: &str = "moderation.profanityHinglish@v1";
+/// moderation.profanityEs@v1
+pub const MODERATION_PROFANITY_ES_V1: &str = "moderation.profanityEs@v1";
+/// moderation.granularEn@v1
+pub const MODERATION_GRANULAR_EN_V1: &str = "moderation.granularEn@v1";
+/// moderation.multilingual@v1
+pub const MODERATION_MULTILINGUAL_V1: &str = "moderation.multilingual@v1";
+/// preset.chatSafety@v1
+pub const PRESET_CHAT_SAFETY_V1: &str = "preset.chatSafety@v1";
+/// preset.childSafety@v1
+pub const PRESET_CHILD_SAFETY_V1: &str = "preset.childSafety@v1";
+/// preset.enterprisePrivacy@v1
+pub const PRESET_ENTERPRISE_PRIVACY_V1: &str = "preset.enterprisePrivacy@v1";
+/// preset.healthcarePrivacy@v1
+pub const PRESET_HEALTHCARE_PRIVACY_V1: &str = "preset.healthcarePrivacy@v1";
+/// preset.aiPromptProtection@v1
+pub const PRESET_AI_PROMPT_PROTECTION_V1: &str = "preset.aiPromptProtection@v1";
+/// preset.developerSecrets@v1
+pub const PRESET_DEVELOPER_SECRETS_V1: &str = "preset.developerSecrets@v1";
+/// preset.safeLogging@v1
+pub const PRESET_SAFE_LOGGING_V1: &str = "preset.safeLogging@v1";
+/// preset.financialPrivacy@v1
+pub const PRESET_FINANCIAL_PRIVACY_V1: &str = "preset.financialPrivacy@v1";
 
 /// Official pinned detector IDs.
 pub mod detectors {
@@ -161,10 +207,32 @@ pub mod detectors {
     pub const PROMPT_INJECTION_MARKERS_V1: &str = "promptInjectionMarkers@v1";
     /// profanityEn@v1
     pub const PROFANITY_EN_V1: &str = "profanityEn@v1";
+    /// profanityEn@v2
+    pub const PROFANITY_EN_V2: &str = "profanityEn@v2";
     /// emailAddress@v2
     pub const EMAIL_ADDRESS_V2: &str = "emailAddress@v2";
     /// internationalPhone@v2
     pub const INTERNATIONAL_PHONE_V2: &str = "internationalPhone@v2";
     /// phoneNumber@v1
     pub const PHONE_NUMBER_V1: &str = "phoneNumber@v1";
+    /// phoneNumber@v2
+    pub const PHONE_NUMBER_V2: &str = "phoneNumber@v2";
+    /// mildEn@v1
+    pub const MILD_EN_V1: &str = "mildEn@v1";
+    /// strongEn@v1
+    pub const STRONG_EN_V1: &str = "strongEn@v1";
+    /// slursEn@v1
+    pub const SLURS_EN_V1: &str = "slursEn@v1";
+    /// incitementEn@v1
+    pub const INCITEMENT_EN_V1: &str = "incitementEn@v1";
+    /// threatsEn@v1
+    pub const THREATS_EN_V1: &str = "threatsEn@v1";
+    /// harassmentEn@v1
+    pub const HARASSMENT_EN_V1: &str = "harassmentEn@v1";
+    /// profanityHi@v1
+    pub const PROFANITY_HI_V1: &str = "profanityHi@v1";
+    /// profanityHinglish@v1
+    pub const PROFANITY_HINGLISH_V1: &str = "profanityHinglish@v1";
+    /// profanityEs@v1
+    pub const PROFANITY_ES_V1: &str = "profanityEs@v1";
 }

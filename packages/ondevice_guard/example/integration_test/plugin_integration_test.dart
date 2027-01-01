@@ -32,6 +32,57 @@ void main() {
         await session.close();
       }
     }
+    final before = await guard.impactMetrics();
+    final scope = await guard.openWorkflow(
+      GuardPolicies.safeLogging(),
+      candidate: GuardPolicies.childSafety(),
+    );
+    try {
+      final output = await scope.protectJson('{"a":["a@b.invalid"]}');
+      expect(output.contains('[REDACTED_EMAIL_ADDRESS]'), isTrue);
+      await expectLater(
+        scope.protectJson('{"a":1,"a":2}'),
+        throwsA(isA<GuardException>()),
+      );
+      final alias = await scope.pseudonymize('a@b.invalid');
+      expect(alias.contains('@'), isFalse);
+      expect(await scope.restoreLocal(alias) == 'a@b.invalid', isTrue);
+      await expectLater(
+        scope.restoreLocal(alias),
+        throwsA(isA<GuardException>()),
+      );
+      final delta = await scope.compare(['clean', 'चूतिया']);
+      expect(delta['newHolds'], 1);
+    } finally {
+      await scope.close();
+    }
+    final improved = await guard.createTextSession(
+      GuardPlan.compose([GuardPacks.contact.all.v3]),
+    );
+    try {
+      final copy = await improved.redact(
+        '😀 Call us at (202) 555-0104 ext. 12.',
+      );
+      expect(
+        copy.redactedText == '😀 Call us at [REDACTED_PHONE_NUMBER].',
+        isTrue,
+      );
+      expect(
+        (await improved.evaluate('Order ID: 202.555.0104')).canSubmit,
+        isTrue,
+      );
+    } finally {
+      await improved.close();
+    }
+    final after = await guard.impactMetrics();
+    expect(after.textsEvaluated - before.textsEvaluated, 2);
+    expect(after.textsFlagged - before.textsFlagged, 1);
+    expect(after.redactDecisions - before.redactDecisions, 1);
+    expect(after.textsRedacted - before.textsRedacted, 1);
+    expect(after.redactionsPerformed - before.redactionsPerformed, 1);
+    expect(after.jsonDocumentsRedacted - before.jsonDocumentsRedacted, 1);
+    expect(after.textsPseudonymized - before.textsPseudonymized, 1);
+    expect(await guard.exportImpactMetrics(), after.toJson());
     final contacts = await guard.createTextSession(
       GuardPlan.compose([GuardPacks.contact.all.v2]),
     );
@@ -207,7 +258,14 @@ void main() {
                   GuardSemanticCategory.promptInjection,
                   GuardSemanticCategory.profanity,
                 ],
-                onMatch: GuardAction.block,
+                categoryPolicies: const [
+                  (
+                    category: GuardSemanticCategory.profanity,
+                    onMatch: GuardAction.block,
+                    threshold: 0.8,
+                  ),
+                ],
+                onMatch: GuardAction.needsReview,
                 onUnavailable: GuardUnavailable.needsReview,
                 privacyProfile: GuardAdapterProfile.strictLocal,
               ),

@@ -846,6 +846,56 @@ fn contact_revisions_preserve_exact_spans_and_stream_boundaries() {
             "PHONE_NUMBER",
         ),
         ("contact.phone@v1", "Teléfono: ", "555 0104", "PHONE_NUMBER"),
+        (
+            "contact.phone@v2",
+            "Call us at ",
+            "(202) 555-0104 x123",
+            "PHONE_NUMBER",
+        ),
+        (
+            "contact.phone@v2",
+            "Contact number: ",
+            "2025550104",
+            "PHONE_NUMBER",
+        ),
+        (
+            "contact.phone@v2",
+            "Reach me on ",
+            "0207 555 0104",
+            "PHONE_NUMBER",
+        ),
+        (
+            "contact.phone@v2",
+            "Contact_phone>",
+            "001-202-555-0104X12345",
+            "PHONE_NUMBER",
+        ),
+        (
+            "contact.phone@v2",
+            "Phone number is ",
+            "001-202-555-0104 x1234",
+            "PHONE_NUMBER",
+        ),
+        ("contact.phone@v2", "Tél: ", "555 0104", "PHONE_NUMBER"),
+        ("contact.phone@v2", "", "(202)555-0104", "PHONE_NUMBER"),
+        ("contact.phone@v2", "", "1-202-555-0104", "PHONE_NUMBER"),
+        ("contact.phone@v2", "", "0207-555-0104", "PHONE_NUMBER"),
+        ("contact.phone@v2", "", "202.555.0104x123", "PHONE_NUMBER"),
+        ("contact.phone@v2", "", "[+1]-202-555-0104", "PHONE_NUMBER"),
+        ("contact.phone@v2", "", "(+44) 207-555-0104", "PHONE_NUMBER"),
+        (
+            "contact.phone@v2",
+            "",
+            "+44 (0)20 7555 0104 ext. 17",
+            "PHONE_NUMBER",
+        ),
+        (
+            "contact.all@v3",
+            "Dial ",
+            "202-555-0104 extension 12",
+            "PHONE_NUMBER",
+        ),
+        ("contact.all@v3", "", "lab@bücher.invalid", "EMAIL_ADDRESS"),
     ] {
         let plan = engine
             .compile_plan(
@@ -953,4 +1003,105 @@ fn rescanning_separated_numbers_cannot_invent_a_card_in_emitted_context() {
     ));
     stream.release();
     wait(engine.close());
+}
+
+#[test]
+fn phone_v2_holds_real_contacts_without_turning_ids_dates_or_network_addresses_into_phones() {
+    let e = GuardEngine::new(Limits::default()).unwrap();
+    let p = e
+        .compile_plan(
+            r#"{"schemaVersion":2,"id":"phone","version":"1","packs":["contact.phone@v2"]}"#,
+        )
+        .unwrap();
+    let old = e.text_session(&["contact.phone@v1"]).unwrap();
+    let new = e.text_session(&["contact.phone@v2"]).unwrap();
+    for value in [
+        "(202) 555-0104",
+        "1-202-555-0104",
+        "Contact: 2025550104",
+        "202.555.0104",
+        "Call me at 202-555-0104",
+    ] {
+        assert!(wait(old.evaluate(value)).unwrap().can_submit());
+        assert!(!wait(new.evaluate(value)).unwrap().can_submit());
+    }
+    let corrected = [
+        "Phone: 192.168.10.20",
+        "Tel: 20260214",
+        "Mobile: 2026 12 26",
+        "Fax: 31 01 2026",
+        "Phone: (202) 555-010",
+    ];
+    for value in corrected {
+        assert!(!wait(old.evaluate(value)).unwrap().can_submit());
+    }
+    let negatives = [
+        "Order: 2025550104",
+        "Order ID: 202.555.0104",
+        "Reference: (202) 555-0104",
+        "invoice #1-202-555-0104",
+        "Tracking: 0207 555 0104",
+        "order-1-202-555-0104",
+        "account number 0207-555-0104",
+        "2025550104",
+        "phone: 2026-12-26",
+        "call: 0000000000",
+        "tel: (202 555 0104",
+        "phone: 1234567890123456",
+        "phone: 5550104abc",
+        "phone: 202.555.0104@invalid.test",
+        "tel: +1(0)2025550104",
+        "[+12]-025-550-104",
+        "(+999) 202-555-0104",
+        "202.555.0104.00",
+        "9.202.555.0104",
+        "1-202-555-0104-22",
+        "ID_202.555.0104",
+        "202.555.0104x1234567",
+        "contact id: 1234567890",
+        "headphone: 2025550104",
+        "202-555-0104",
+    ];
+    for value in corrected.into_iter().chain(negatives) {
+        let text = format!("😀 {} {value} {}", "safe ".repeat(35), "safe ".repeat(35));
+        assert!(
+            wait(new.evaluate(&text)).unwrap().can_submit(),
+            "unexpected v2 match"
+        );
+        for width in [1, 13, 97] {
+            let (emitted, end) = stream_bytes(
+                &e,
+                p.clone(),
+                StreamConfig::default_for_plan(&p),
+                &text,
+                width,
+            );
+            assert!(end.report.can_submit() && emitted == text);
+        }
+    }
+    for (input, expected) in [
+        (
+            "Call us at 0207 555 0104 (24/7)",
+            "Call us at [REDACTED_PHONE_NUMBER] (24/7)",
+        ),
+        (
+            "Reach me at 1 (202) 555-0104",
+            "Reach me at [REDACTED_PHONE_NUMBER]",
+        ),
+        (
+            "Can be reached at (0207) 5550104",
+            "Can be reached at [REDACTED_PHONE_NUMBER]",
+        ),
+    ] {
+        let r = wait(new.redact(input)).unwrap();
+        assert!(r.redacted_text.as_deref() == Some(expected));
+    }
+    let input = "Call: (202) 555-0104 x45 or +1 202-555-0199 ext. 123.";
+    let r = wait(new.redact(input)).unwrap();
+    assert!(
+        r.redacted_text.as_deref()
+            == Some("Call: [REDACTED_PHONE_NUMBER] or [REDACTED_PHONE_NUMBER].")
+    );
+    assert_eq!(r.report.findings.len(), 2);
+    wait(e.close());
 }

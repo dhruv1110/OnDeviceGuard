@@ -18,6 +18,30 @@ observing integrations in real applications.
   reject overlapping examples and report missed detections, false positives
   and unfinished checks separately.
 
+## English phone revision
+
+The [phone comparison](BENCHMARKS.md#english-phone-comparison) found 97 of 103
+held-out English spans exactly with `contact.phone@v2`, up from 67. Misses
+fell from 30 to five. False-positive documents rose from four to six.
+A [paired v2 rerun](BENCHMARKS.md#english-phone-v2-latency) reduced median
+p95 on the same slice from 199 to 48 µs on arm64 macOS with identical
+decisions and spans. Keep this pack opt-in while reviewing the new alerts
+and preserve the original labels for regression runs.
+
+## Workflow evidence
+
+- [Synthetic workflow benchmarks](BENCHMARKS.md#deterministic-workflow-benchmark)
+  exercise all eight presets, category routing, languages, stream equivalence,
+  JSON failure, scoped restoration, comparison and the unchanged-policy control.
+- The [native workflow lab](BENCHMARKS.md#native-workflow-lab) passed on one
+  iPhone 15 and a 16 KiB Android emulator. The native Flutter integration
+  corpus and concurrent shutdown checks passed on the emulator and an iOS
+  simulator. Physical Android and longer mobile stress runs remain open.
+- The [external finance screen](BENCHMARKS.md#external-finance-screening)
+  failed. Across the 11 eligible groups there were 48 missed positive documents,
+  seven false positives and 16 span or coverage errors. Counts can overlap
+  across detectors. Keep language review and deployment qualification open.
+
 ## Current P0 evidence
 
 The first two priorities now have repeatable tests. Local outcomes from
