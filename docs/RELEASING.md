@@ -143,14 +143,22 @@ Run workflow**, select `main`, choose `release_type`, and choose `dry_run`:
   release completion, Auto-Merge of the metadata-sync PR, and lock cleanup.
 
 ```sh
-# Dry run (default)
+# Rehearse the 0.2 beta from main without publishing
 gh workflow run release.yml --repo dhruv1110/OnDeviceGuard --ref main \
-  -f release_type=next-beta -f dry_run=true
-
-# Live one-click release
-gh workflow run release.yml --repo dhruv1110/OnDeviceGuard --ref main \
-  -f release_type=next-beta -f dry_run=false
+  -f release_type=exact -f version=0.2.0-beta.1 -f dry_run=true
 ```
+
+See the [candidate notes and migration checklist](NEXT_RELEASE.md). Starting
+from `0.1.0-beta.3`, `next-beta` would select `0.1.0-beta.4`. Use `exact` to
+cross the minor version boundary. Keep authored entries under `## Unreleased`
+in the [package changelog](../packages/ondevice_guard/CHANGELOG.md) until CD
+moves them into the versioned section and appends the commit history.
+CD also synchronizes all nine version files and computes the Swift checksum.
+Pre-bumping `main` would cause the exact-version check to reject that version.
+
+A dry run leaves no live tag or reusable publication approval. For an authorized
+live launch, select the same exact version on the intended `main` revision
+and set `dry_run=false`. CD rechecks availability and qualifies a new candidate.
 
 Selection considers the checkout, tags, and all three registries. `next-beta` increments
 the beta counter (or starts the next patch's beta after a stable version); `stable` removes

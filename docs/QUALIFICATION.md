@@ -43,8 +43,10 @@ Cargo builds the selected test executables without running them. The diagnostic 
 executes those binaries directly and requires nonempty, unfiltered test results, so a
 configured Cargo target runner cannot silently skip the contracts.
 
-The public release verifier requires a passing source run and all three qualification jobs for
-the exact candidate commit. It also resolves the source tag to that commit and downloads
+The public release verifier requires both source jobs (`core` and `flutter-source`)
+and all six qualification jobs above for the exact candidate commit. Release CD
+pins these eight results to one workflow attempt. Public verification also
+resolves the source tag to that commit and downloads
 the public Swift binary asset to verify its size and SHA-256. A maintainer-provided success
 flag cannot replace these remote observations. Missing resources, skipped jobs and unavailable
 verification keep publication blocked.

@@ -207,8 +207,10 @@ Set Android API 24+ and the [supported ABIs](../README.md#flutter).
 Add the staged Maven repository to `dependencyResolutionManagement.repositories`
 in `settings.gradle.kts` before public repositories. Use
 `maven { url = uri(requireNotNull(System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY"))) }`.
-Add `implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.3")`
-in the app module. This is the **locally staged** coordinate for this checkout.
+Use the version from [the native build](../native/android/guard/build.gradle.kts)
+in the app module. For example, a locally staged `0.2.0-beta.1` candidate uses
+`implementation("io.github.dhruv1110:ondevice-guard:0.2.0-beta.1")`.
+When building from another revision, match its staged version exactly.
 See the [Android lab](../test_apps/android/) for the Gradle setup.
 
 Run the function from a coroutine under `GuardEngine(null).useSuspending { engine -> … }`.

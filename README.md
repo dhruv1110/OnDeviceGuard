@@ -28,6 +28,10 @@ qualification require separate evidence. See [qualification](docs/QUALIFICATION.
 
 ## Release and source availability
 
+The [0.2.0-beta.1 release candidate](docs/NEXT_RELEASE.md) brings local impact
+metrics, moderation, streaming and multi-field checks to all four SDKs.
+Use the source build for evaluation until publication is verified.
+
 **Start with one field.** Pick the build that supports your workflow. Keep
 the language package and its native binaries on the same version.
 
@@ -409,9 +413,10 @@ staging. This is needed for native development and artifact production.
 Published SDK consumers use the prebuilt binaries described above.
 For signing, publication gates and the manual Actions entry point, use the
 [release guide](docs/RELEASING.md). Preparation tools never upload.
-Maintainers launch **Release SDK** from `main`; it qualifies a frozen candidate,
-then a tag-triggered workflow publishes all four SDK channels and checks fresh
-consumers. Publication completes before the separate metadata-sync PR is merged.
+Maintainers launch **Release SDK** from `main`. The default dry run qualifies
+a temporary candidate and stops before tagging. A live run also publishes all
+four SDK channels and checks fresh consumers. Publication completes before
+the separate metadata-sync PR is merged.
 
 ## Documentation
 
