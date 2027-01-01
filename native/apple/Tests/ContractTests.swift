@@ -1,6 +1,54 @@
 import XCTest
 @testable import OnDeviceGuard
 final class ContractTests: XCTestCase {
+    func testPhoneV2Boundaries() async throws {
+        let engine = try GuardEngine(limits: nil)
+        do {
+            let session = try engine.textSession(packs: [GuardPacks.contactAllV3])
+            do {
+                let result = try await session.redact("😀 Call us at (202) 555-0104 ext. 12.")
+                XCTAssertTrue(result.redactedText == "😀 Call us at [REDACTED_PHONE_NUMBER].")
+                let control = try await session.evaluateReport("Order ID: 202.555.0104")
+                XCTAssertTrue(control.canSubmit)
+            } catch {
+                await session.close()
+                throw error
+            }
+            await session.close()
+        } catch {
+            await engine.shutdown()
+            throw error
+        }
+        await engine.shutdown()
+    }
+
+    func testWorkflowScope() async throws {
+        let engine = try GuardEngine(limits: nil)
+        do {
+            let plan = try engine.compilePlan(document: #"{"schemaVersion":2,"id":"test","version":"1","packs":["preset.safeLogging@v1"]}"#)
+            let next = try engine.compilePlan(document: #"{"schemaVersion":2,"id":"test","version":"2","packs":["moderation.multilingual@v1"]}"#)
+            let scope = try engine.openWorkflow(policy: plan, candidate: next, ttlSeconds: 60)
+            defer { scope.release() }
+            let copy = try await scope.protectJson(input: #"{"nested":["user@example.invalid"]}"#)
+            XCTAssertTrue(copy.contains("[REDACTED_EMAIL_ADDRESS]"))
+            let alias = try await scope.pseudonymize(input: "user@example.invalid")
+            XCTAssertFalse(alias.contains("@"))
+            XCTAssertTrue(try scope.restoreLocal(reply: alias) == "user@example.invalid")
+            XCTAssertThrowsError(try scope.restoreLocal(reply: alias))
+            let summary = try await scope.compare(samples: ["user@example.invalid", "चूतिया"])
+            XCTAssertTrue(summary.contains(#""newHolds":1"#))
+            scope.release()
+            do {
+                _ = try await scope.protectJson(input: "{}")
+                XCTFail("released workflow")
+            } catch GuardError.ReleasedReference { }
+        } catch {
+            await engine.shutdown()
+            throw error
+        }
+        await engine.shutdown()
+    }
+
     func testFieldHandoffRequiresCompleteApproval() async throws {
         let engine = try GuardEngine(limits: nil)
         let session = try engine.textSession(packs: [GuardPacks.contactAllV1])
@@ -247,7 +295,8 @@ extension ContractTests {
                 .withSemanticEscalation(SemanticEscalationRuleSpec(
                     id: "semantic-check",
                     categories: [.promptInjection],
-                    onMatch: .block,
+                    categoryPolicies: [CategoryPolicySpec(.promptInjection, onMatch: .block, threshold: 0.8)],
+                    onMatch: .needsReview,
                     onUnavailable: .needsReview,
                     privacyProfile: .strictLocal
                 ))

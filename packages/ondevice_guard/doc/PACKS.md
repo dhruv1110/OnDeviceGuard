@@ -25,6 +25,15 @@ original text to your callback. A match holds the submission so the user can edi
 the original. A failed, canceled or incomplete check also holds it. Never send the
 original from an error handler.
 
+## Opt-in workflows
+
+The checkout includes eight pinned policies in the `preset` namespace.
+Use `GuardPolicies.safeLogging()` in Dart, `GuardPacks.presetSafeLoggingV1` in Swift,
+`GuardPacks.PRESET_SAFE_LOGGING_V1` in Kotlin or `packs::ids::PRESET_SAFE_LOGGING_V1`
+in Rust. All resolve to `preset.safeLogging@v1`. The
+[workflow guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/WORKFLOWS.md)
+covers JSON, pseudonyms and comparing a proposed policy before switching.
+
 ## Flutter quick start
 
 Create one stable configuration, declare your inputs and put the write inside
@@ -209,6 +218,20 @@ Earlier selections, including `privacy.extended@v1`, keep their original rules.
 | `contact.internationalPhone@v2` | Adds a parenthesized trunk zero after +31, +33, +44 or +49 and attached x extensions |
 | `contact.phone@v1` | Also checks phone-labeled local numbers, including `Phone: 202-555-0104` |
 | `contact.all@v2` | Combines `contact.email@v2` with `contact.phone@v1` |
+| `contact.phone@v2` | English contact and call cues, selected standalone formats, wrapped calling codes and spaced extensions |
+| `contact.all@v3` | Combines `contact.email@v2` with `contact.phone@v2` |
+
+For the new phone revision use `GuardPacks.contact.phone.v2` in Flutter,
+`GuardPacks.contactPhoneV2` in Swift, `GuardPacks.CONTACT_PHONE_V2` in Kotlin
+or `packs::ids::CONTACT_PHONE_V2` in Rust. The combined equivalents are
+`GuardPacks.contact.all.v3`, `GuardPacks.contactAllV3`, `GuardPacks.CONTACT_ALL_V3`
+and `packs::ids::CONTACT_ALL_V3`. Try `Call us at (202) 555-0104 ext. 12`.
+Expect `Call us at [REDACTED_PHONE_NUMBER]`. Test `Order ID: 202.555.0104`
+as a negative control. The detector key for overrides is `phoneNumber@v2`.
+Replace the old selection to avoid duplicate findings. Existing presets
+retain their original pinned contact packs. Check the
+[measured tradeoffs](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md#english-phone-comparison)
+before deploying. The broader rule increased false positives on the external screen.
 
 For example, select `GuardPacks.contact.all.v2` in Flutter,
 `GuardPacks.contactAllV2` in Swift, `GuardPacks.CONTACT_ALL_V2` in Kotlin or
@@ -222,6 +245,22 @@ Replace the earlier contact selection when upgrading. Review any detector
 overrides and exclusions. The new detector IDs are `emailAddress@v2`,
 `internationalPhone@v2` and `phoneNumber@v1`. In particular,
 `internationalPhone@v1` overrides do not apply to `phoneNumber@v1`.
+
+## Choose English profanity checks
+
+Select `moderation.profanityEn@v2` for the expanded 60-term vocabulary, or
+`moderation.all@v2` to also include prompt-injection markers. The original
+`v1` selections keep their 25-term vocabulary. Use
+`GuardPacks.moderation.profanityEn.v2` in Flutter,
+`GuardPacks.moderationProfanityEnV2` in Swift,
+`GuardPacks.MODERATION_PROFANITY_EN_V2` in Kotlin or
+`packs::ids::MODERATION_PROFANITY_EN_V2` in Rust. Replace the earlier selection
+and migrate detector overrides/exclusions to `profanityEn@v2`.
+
+Whole-word matching and obfuscation folding remain in Rust. Quotes and benign
+uses of listed words can still match. Read the [selection criteria, context
+limits and references](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md)
+before adopting the new source build.
 
 ## Compose pinned policies
 

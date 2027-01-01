@@ -1427,6 +1427,75 @@ class GuardHostApi {
     return pigeonVar_replyValue! as String;
   }
 
+  Future<String> openWorkflow(
+    String engineId,
+    String policyId,
+    String? candidateId,
+    int ttlSeconds,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.openWorkflow$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, policyId, candidateId, ttlSeconds],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<String> runWorkflow(
+    String engineId,
+    String workflowId,
+    String operation,
+    List<String> inputs,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.runWorkflow$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, workflowId, operation, inputs],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> releaseWorkflow(String engineId, String workflowId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.ondevice_guard.GuardHostApi.releaseWorkflow$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[engineId, workflowId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   Future<String> packReport(String engineId, String jobId) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.ondevice_guard.GuardHostApi.packReport$pigeonVar_messageChannelSuffix';

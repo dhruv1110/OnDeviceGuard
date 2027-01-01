@@ -1373,6 +1373,9 @@ interface GuardHostApi {
   suspend fun compilePlan(engineId: String, document: String): String
   suspend fun describePlan(engineId: String, policyId: String): String
   suspend fun packCatalog(engineId: String): String
+  suspend fun openWorkflow(engineId: String, policyId: String, candidateId: String?, ttlSeconds: Long): String
+  suspend fun runWorkflow(engineId: String, workflowId: String, operation: String, inputs: List<String>): String
+  suspend fun releaseWorkflow(engineId: String, workflowId: String)
   suspend fun packReport(engineId: String, jobId: String): String
   suspend fun captureText(engineId: String, utf16: List<Long>): String
   suspend fun startText(engineId: String, snapshotId: String, policyId: String): String
@@ -1494,6 +1497,71 @@ interface GuardHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.packCatalog(engineIdArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.openWorkflow$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val policyIdArg = args[1] as String
+            val candidateIdArg = args[2] as String?
+            val ttlSecondsArg = args[3] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.openWorkflow(engineIdArg, policyIdArg, candidateIdArg, ttlSecondsArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.runWorkflow$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val workflowIdArg = args[1] as String
+            val operationArg = args[2] as String
+            val inputsArg = args[3] as List<String>
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.runWorkflow(engineIdArg, workflowIdArg, operationArg, inputsArg))
+              } catch (exception: Throwable) {
+                GuardPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.ondevice_guard.GuardHostApi.releaseWorkflow$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val engineIdArg = args[0] as String
+            val workflowIdArg = args[1] as String
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.releaseWorkflow(engineIdArg, workflowIdArg)
+                listOf(null)
               } catch (exception: Throwable) {
                 GuardPigeonUtils.wrapError(exception)
               }

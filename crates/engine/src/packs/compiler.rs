@@ -1,6 +1,6 @@
 use super::{
     Algorithm, CompiledLexicon, Descriptor, InputView, LexiconMatchMode, PROFANITY_EN_LEXICON,
-    PROMPT_INJECTION_LEXICON, catalog, lookup,
+    PROFANITY_EN_V2_LEXICON, PROMPT_INJECTION_LEXICON, catalog, lookup,
 };
 use crate::escalation::SemanticEscalationRule;
 use crate::{Action, DetailedError, Error, Policy, Unavailable};
@@ -19,7 +19,7 @@ pub struct PackRule {
     pub detector: String,
     /// Missing coverage holds the result.
     pub required: bool,
-    /// Warn, redact or block.
+    /// Warn, redact or block. Granular word lists also support review.
     pub on_match: Action,
     /// Required rules cannot record only a warning.
     pub on_unavailable: Unavailable,
@@ -108,9 +108,10 @@ pub(crate) struct CompiledRule {
 impl CompiledRule {
     pub(crate) fn lexicon_matcher(&self) -> Option<&CompiledLexicon> {
         match self.descriptor.algorithm {
-            Algorithm::Lexicon => self.lexicon.as_ref(),
+            Algorithm::Lexicon | Algorithm::WordList => self.lexicon.as_ref(),
             Algorithm::PromptInjectionMarkers => Some(&PROMPT_INJECTION_LEXICON),
             Algorithm::ProfanityEn => Some(&PROFANITY_EN_LEXICON),
+            Algorithm::ProfanityEnV2 => Some(&PROFANITY_EN_V2_LEXICON),
             _ => None,
         }
     }
@@ -239,7 +240,7 @@ impl Resolver<'_> {
                     id: name.clone(),
                     detector: name.clone(),
                     required: true,
-                    on_match: Action::Redact,
+                    on_match: lookup(name)?.default_action.unwrap_or(Action::Redact),
                     on_unavailable: Unavailable::NeedsReview,
                     pattern: None,
                     terms: vec![],
@@ -450,6 +451,8 @@ impl ExecutionPlan {
             obj["semanticEscalation"] = serde_json::json!({
                 "id": sem.id,
                 "categories": sem.categories,
+                "categoryPolicies": sem.category_policies,
+                "threshold": sem.threshold,
                 "required": sem.required,
                 "onMatch": sem.on_match,
                 "onUnavailable": sem.on_unavailable,
@@ -498,7 +501,10 @@ impl ExecutionPlan {
             if !ids.insert(rule.id.clone()) {
                 return Err(Error::InvalidPolicy.with_reason("duplicateOrConflictingRuleId"));
             }
-            if !matches!(rule.on_match, Action::Warn | Action::Redact | Action::Block) {
+            if !matches!(rule.on_match, Action::Warn | Action::Redact | Action::Block)
+                && !(descriptor.algorithm == Algorithm::WordList
+                    && rule.on_match == Action::NeedsReview)
+            {
                 return Err(Error::InvalidPolicy.with_reason("invalidRuleAction"));
             }
             if rule.required && rule.on_unavailable == Unavailable::RecordWarning {
@@ -549,6 +555,19 @@ impl ExecutionPlan {
                     .build()
                     .map_err(|_| Error::InvalidRegex.with_reason("regexCompiledBudgetExceeded"))?;
                 (Some(compiled_re), None, max_len)
+            } else if descriptor.algorithm == Algorithm::WordList {
+                if rule.pattern.is_some() {
+                    return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
+                }
+                let built = CompiledLexicon::build(
+                    &descriptor.words,
+                    LexiconMatchMode::WholeWord,
+                    true,
+                    &mut 0,
+                )?;
+                needs_lexicon_folded = true;
+                let max_len = Some(built.max_term_bytes);
+                (None, Some(built), max_len)
             } else if descriptor.algorithm == Algorithm::Lexicon {
                 if rule.pattern.is_some() {
                     return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
@@ -566,7 +585,9 @@ impl ExecutionPlan {
                 (None, Some(built), max_len)
             } else if matches!(
                 descriptor.algorithm,
-                Algorithm::PromptInjectionMarkers | Algorithm::ProfanityEn
+                Algorithm::PromptInjectionMarkers
+                    | Algorithm::ProfanityEn
+                    | Algorithm::ProfanityEnV2
             ) {
                 if rule.pattern.is_some() {
                     return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));
@@ -577,6 +598,7 @@ impl ExecutionPlan {
                         Some(PROMPT_INJECTION_LEXICON.max_term_bytes)
                     }
                     Algorithm::ProfanityEn => Some(PROFANITY_EN_LEXICON.max_term_bytes),
+                    Algorithm::ProfanityEnV2 => Some(PROFANITY_EN_V2_LEXICON.max_term_bytes),
                     _ => None,
                 };
                 (None, None, max_len)

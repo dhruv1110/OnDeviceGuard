@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Add opt-in phone v2 and contact v3 packs for English call cues, standalone formats and spaced extensions.
+
+- Add eight pinned policies and a bounded workflow for JSON, local aliases and policy comparison.
+- Add granular English moderation, an expanded English v2 pack and opt-in Hindi, Hinglish and Spanish starter lists.
+- Add category-specific actions and thresholds. Update exhaustive category switches for threat, self-harm disclosure and self-harm encouragement.
+
 - Add session-level multi-field submission and optional exact field checks.
 - Bound service redactions alongside other checks and drain native reads during close.
 - Add streaming holdback, inline redaction, upstream cancellation and local LLM callbacks.

@@ -683,6 +683,7 @@ pub(crate) struct Shared {
     jobs: Mutex<Vec<Weak<JobData>>>,
     pending_escalations: Mutex<Vec<Weak<JobData>>>,
     max_pending_escalations: AtomicUsize,
+    pub(crate) workflows: Mutex<Vec<Weak<crate::Workflow>>>,
     pub(crate) streams: Mutex<Vec<Weak<crate::stream::StreamSession>>>,
     pub(crate) active_stream_ops: Mutex<usize>,
     pub(crate) stream_idle: std::sync::Condvar,
@@ -830,6 +831,7 @@ impl GuardEngine {
             jobs: Mutex::new(vec![]),
             pending_escalations: Mutex::new(vec![]),
             max_pending_escalations: AtomicUsize::new(DEFAULT_MAX_PENDING_ESCALATIONS as usize),
+            workflows: Mutex::new(vec![]),
             streams: Mutex::new(vec![]),
             active_stream_ops: Mutex::new(0),
             stream_idle: std::sync::Condvar::new(),
@@ -1173,6 +1175,12 @@ impl GuardEngine {
         {
             let _admission = lock(&self.shared.admission);
             if self.shared.open.swap(false, Ordering::AcqRel) {
+                for scope in lock(&self.shared.workflows)
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                {
+                    scope.revoke();
+                }
                 let jobs: Vec<_> = lock(&self.shared.jobs)
                     .iter()
                     .filter_map(Weak::upgrade)
@@ -1303,8 +1311,13 @@ fn apply_semantic_success(
         .map(|c| c.processed_utf8_bytes)
         .unwrap_or(0);
     if !flagged.is_empty() {
-        result.action = result.action.combine(sem.on_match);
         for cat in flagged {
+            let action = sem
+                .category_policies
+                .iter()
+                .find(|p| p.category == cat)
+                .map_or(sem.on_match, |p| p.on_match);
+            result.action = result.action.combine(action);
             result.findings.push(Finding {
                 start_utf8: 0,
                 end_utf8: 0,

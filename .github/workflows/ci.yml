@@ -129,6 +129,8 @@ jobs:
           tools/cargo.sh clippy --workspace --all-targets --locked -- -D warnings
           tools/cargo.sh test --workspace --locked
           tools/cargo.sh run --locked -p ondevice-guard-core --example stream_leak_bench
+          tools/cargo.sh test --locked -p ondevice-guard-core --example detector_quality
+          tools/cargo.sh run --locked -p ondevice-guard-core --example workflow_bench
           python3 tools/bench/synthetic.py
           python3 tools/bench/challenge.py .local/bench/challenge.jsonl
           tools/cargo.sh build --locked -p ondevice-guard-core --example guardbench

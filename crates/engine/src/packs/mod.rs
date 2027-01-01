@@ -7,11 +7,13 @@ mod regional;
 mod scan;
 pub(crate) use compiler::CompiledRule;
 pub use compiler::{ExecutionPlan, Pack, PackPolicy, PackRule, RuleOverride, ValidatedPolicy};
-pub(crate) use lexicon::{CompiledLexicon, PROFANITY_EN_LEXICON, PROMPT_INJECTION_LEXICON};
+pub(crate) use lexicon::{
+    CompiledLexicon, PROFANITY_EN_LEXICON, PROFANITY_EN_V2_LEXICON, PROMPT_INJECTION_LEXICON,
+};
 pub use lexicon::{
     LexiconMatchMode, MAX_LEXICON_TERM_BYTES, MAX_LEXICON_TERMS_PER_RULE, MAX_POLICY_LEXICON_BYTES,
 };
-pub(crate) use regional::ADDITIONAL_IBAN;
+pub(crate) use regional::{ADDITIONAL_IBAN, PHONE_CONTEXT};
 pub(crate) use scan::{ScanViews, StreamScanMode, scan, scan_with_mode, trailing_prefix_len};
 
 use crate::{Detector, Error};
@@ -31,6 +33,10 @@ pub(crate) struct Descriptor {
     pub algorithm: Algorithm,
     #[serde(skip_serializing)]
     pattern: Option<String>,
+    #[serde(default, skip_serializing)]
+    words: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_action: Option<crate::Action>,
     #[serde(skip)]
     regex: OnceLock<Result<Regex, Error>>,
 }
@@ -67,6 +73,9 @@ pub(crate) enum Algorithm {
     PhoneV2,
     EmailV2,
     PhoneNumber,
+    PhoneNumberV2,
+    ProfanityEnV2,
+    WordList,
 }
 
 impl Descriptor {
@@ -79,7 +88,12 @@ impl Descriptor {
             return Ok(None);
         };
         self.regex
-            .get_or_init(|| Regex::new(pattern).map_err(|_| Error::InvalidConfiguration))
+            .get_or_init(|| {
+                if self.algorithm == Algorithm::PhoneNumberV2 {
+                    return regional::phone_search_pattern(pattern);
+                }
+                Regex::new(pattern).map_err(|_| Error::InvalidConfiguration)
+            })
             .as_ref()
             .map(Some)
             .map_err(|e| *e)

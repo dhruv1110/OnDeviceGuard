@@ -8,6 +8,12 @@ Version slots, binary checksums and release tags belong to the release workflow.
 
 ## Changes since beta.3
 
+- Open a [bounded workflow](WORKFLOWS.md) for JSON, scoped pseudonyms or a
+  paired comparison. Select one of eight preset policies or supply your own.
+- Separate English moderation actions or enable Hindi, Hinglish and Spanish
+  starter lists. Review exhaustive switches for `threat`, `selfHarmDisclosure`
+  and `selfHarmEncouragement`. Schema 3 accepts per-category thresholds and actions.
+
 - Stream token output through dynamic holdback. Choose inline redaction or hold
   on the first match. Hosts must handle partial output and terminal holds.
 - Request [contextual profanity and prompt-injection checks](LOCAL_AI.md)
@@ -18,10 +24,11 @@ Version slots, binary checksums and release tags belong to the release workflow.
 - Configure a local semantic callback. Rust enforces input size, privacy profile,
   pre-redaction, deadlines, nonce binding and final action precedence.
 - Use the opt-in moderation packs or an app-owned term list. The source catalog
-  contains 45 detector definitions and 37 pinned packs, counting revisions.
+  contains 56 detector definitions and 60 pinned packs, counting revisions.
 - Select [contact checks](PACKS.md#choose-contact-checks) for Unicode domains,
   escaped underscores, labeled phone numbers and attached extensions. Older
-  pinned selections retain their previous rules.
+  pinned selections retain their previous rules. For English call cues and spaced
+  extensions try `contact.phone@v2` or `contact.all@v3`.
 - Streamed number groups now stay together across chunk boundaries. A match
   crossing emitted text holds the stream.
 - The [experimental recall trainer](BENCHMARKS.md#compare-recall-with-a-baseline)

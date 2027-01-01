@@ -34,7 +34,7 @@ internal object EscalationLexiconSuiteScreen {
                         GuardEngine(null).useSuspending { engine ->
                             // 1. Tier-0 Lexicon + Multilingual termList@v1
                             engine.textSession(id = "lex", version = "1") {
-                                pack(GuardPacks.MODERATION_ALL_V1)
+                                pack(GuardPacks.MODERATION_ALL_V2)
                                 definePack(
                                     id = "com.example.lab",
                                     version = 1,
@@ -50,9 +50,15 @@ internal object EscalationLexiconSuiteScreen {
                                 )
                             }.use { s ->
                                 val hit = s.redact(sampleText)
+                                val expanded = s.redact("Synthetic w4nk3rs and d1psh1t sample.")
+                                val clean = s.evaluateReport("Gay and transgender people discuss sexual health in Scunthorpe.")
                                 val safe = hit.report.toSafeLogMap()
-                                val ok = hit.report.status == "complete" && hit.report.findings.isNotEmpty() && !safe.containsKey("findings")
-                                sb.appendLine("[${if (ok) "PASS" else "FAIL"}] 1. Tier-0 Lexicon & Obfuscation (${hit.report.action}, findings=${hit.report.findings.size})")
+                                val ok = hit.report.status == "complete" && hit.report.findings.isNotEmpty()
+                                    && expanded.report.status == "complete" && expanded.report.findings.size == 2
+                                    && expanded.redactedText == "Synthetic [REDACTED_PROFANITY] and [REDACTED_PROFANITY] sample."
+                                    && clean.status == "complete" && clean.action == "allow" && clean.findings.isEmpty()
+                                    && !safe.containsKey("findings")
+                                sb.appendLine("[${if (ok) "PASS" else "FAIL"}] 1. Tier-0 Lexicon v2 & Obfuscation (${hit.report.action}, findings=${hit.report.findings.size})")
                             }
 
                             // 2-4. Cascade: Short-circuit, Fallback, StrictLocal gate
@@ -63,7 +69,8 @@ internal object EscalationLexiconSuiteScreen {
                                     SemanticEscalationRuleSpec(
                                         id = "local-llm",
                                         categories = listOf(SemanticCategory.PROMPT_INJECTION, SemanticCategory.PROFANITY),
-                                        onMatch = Action.BLOCK,
+                                        categoryPolicies = listOf(CategoryPolicySpec(SemanticCategory.PROFANITY, Action.BLOCK, 0.8)),
+                                        onMatch = Action.NEEDS_REVIEW,
                                         onUnavailable = Unavailable.NEEDS_REVIEW,
                                         privacyProfile = AdapterProfile.STRICT_LOCAL,
                                     ),
@@ -136,6 +143,10 @@ internal object EscalationLexiconSuiteScreen {
             addView(input)
             addView(UiHelpers.spacer(context, 8))
             addView(runBtn)
+            addView(Button(context).apply {
+                text = "Benchmark protection and policy changes"
+                setOnClickListener { WorkflowBenchmark.launch(context, output, scope) }
+            })
             addView(UiHelpers.spacer(context, 12))
             addView(UiHelpers.card(context) { addView(output) })
         }

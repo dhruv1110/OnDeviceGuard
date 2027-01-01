@@ -14,6 +14,11 @@ Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
 ## Source preview
 
+Try `GuardPolicies.safeLogging()` or `GuardPolicies.chatSafety()`. Use
+`guard.openWorkflow` with a deterministic plan to protect JSON, pseudonymize
+repeated spans or compare a proposed policy. Always close the scope in
+`finally`. See the [workflow examples and limits](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/WORKFLOWS.md).
+
 [Configure local AI in Flutter](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md#flutter)
 for profanity and prompt injection. Start with built-in word lists or
 connect a model through your own on-device plugin. The two-category example

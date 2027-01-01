@@ -25,6 +25,17 @@ class _StreamingSuiteScreenState extends State<StreamingSuiteScreen> {
   static final _scenarios =
       <({String title, List<String> tokens, GuardPack contacts})>[
         (
+          title: 'Contact v3 · extension and order ID',
+          contacts: GuardPacks.contact.all.v3,
+          tokens: [
+            'Call us at (20',
+            '2) 555-',
+            '0104 e',
+            'xt. 12',
+            '. Order ID: 202.555.0104',
+          ],
+        ),
+        (
           title: 'Contact v2 · labeled phone and Unicode domain',
           contacts: GuardPacks.contact.all.v2,
           tokens: [

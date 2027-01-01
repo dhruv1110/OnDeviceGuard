@@ -1286,6 +1286,9 @@ protocol GuardHostApi {
   func compilePlan(engineId: String, document: String) async throws -> String
   func describePlan(engineId: String, policyId: String) async throws -> String
   func packCatalog(engineId: String) async throws -> String
+  func openWorkflow(engineId: String, policyId: String, candidateId: String?, ttlSeconds: Int64) async throws -> String
+  func runWorkflow(engineId: String, workflowId: String, operation: String, inputs: [String]) async throws -> String
+  func releaseWorkflow(engineId: String, workflowId: String) async throws
   func packReport(engineId: String, jobId: String) async throws -> String
   func captureText(engineId: String, utf16: [Int64]) async throws -> String
   func startText(engineId: String, snapshotId: String, policyId: String) async throws -> String
@@ -1404,6 +1407,64 @@ class GuardHostApiSetup {
       }
     } else {
       packCatalogChannel.setMessageHandler(nil)
+    }
+    let openWorkflowChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.openWorkflow\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openWorkflowChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let policyIdArg = args[1] as! String
+        let candidateIdArg: String? = nilOrValue(args[2])
+        let ttlSecondsArg = args[3] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.openWorkflow(engineId: engineIdArg, policyId: policyIdArg, candidateId: candidateIdArg, ttlSeconds: ttlSecondsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      openWorkflowChannel.setMessageHandler(nil)
+    }
+    let runWorkflowChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.runWorkflow\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      runWorkflowChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let workflowIdArg = args[1] as! String
+        let operationArg = args[2] as! String
+        let inputsArg = args[3] as! [String]
+        Task { @MainActor in
+          do {
+            let result = try await api.runWorkflow(engineId: engineIdArg, workflowId: workflowIdArg, operation: operationArg, inputs: inputsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      runWorkflowChannel.setMessageHandler(nil)
+    }
+    let releaseWorkflowChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.releaseWorkflow\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      releaseWorkflowChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let engineIdArg = args[0] as! String
+        let workflowIdArg = args[1] as! String
+        Task { @MainActor in
+          do {
+            try await api.releaseWorkflow(engineId: engineIdArg, workflowId: workflowIdArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      releaseWorkflowChannel.setMessageHandler(nil)
     }
     let packReportChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.ondevice_guard.GuardHostApi.packReport\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

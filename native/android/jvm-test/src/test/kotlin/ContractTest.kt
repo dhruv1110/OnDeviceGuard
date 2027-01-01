@@ -4,6 +4,39 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 class ContractTest {
+    @Test fun phoneV2Boundaries() = runBlocking {
+        GuardEngine(null).useSuspending { engine ->
+            engine.textSession(GuardPacks.CONTACT_ALL_V3).use { session ->
+                val result = session.redact("😀 Call us at (202) 555-0104 ext. 12.")
+                assertTrue(result.redactedText == "😀 Call us at [REDACTED_PHONE_NUMBER].")
+                assertTrue(session.evaluateReport("Order ID: 202.555.0104").canSubmit)
+            }
+        }
+    }
+
+    @Test fun workflowScope() = runBlocking {
+        GuardEngine(null).useSuspending { engine ->
+            engine.compilePlan("""{"schemaVersion":2,"id":"test","version":"1","packs":["preset.safeLogging@v1"]}""").use { policy ->
+                engine.compilePlan("""{"schemaVersion":2,"id":"test","version":"2","packs":["moderation.multilingual@v1"]}""").use { next ->
+                    engine.openWorkflow(policy, next, 60u).use { scope ->
+                        try {
+                            val copy = scope.protectJson("""{"nested":["user@example.invalid"]}""")
+                            assertTrue(copy.contains("[REDACTED_EMAIL_ADDRESS]"))
+                            val alias = scope.pseudonymize("user@example.invalid")
+                            assertFalse(alias.contains("@"))
+                            assertTrue(scope.restoreLocal(alias) == "user@example.invalid")
+                            assertFailsWith<GuardException.InvalidReference> { scope.restoreLocal(alias) }
+                            val summary = scope.compare(listOf("user@example.invalid", "चूतिया"))
+                            assertEquals(1, org.json.JSONObject(summary).getInt("newHolds"))
+                        } finally { scope.release() }
+                        assertFailsWith<GuardException.ReleasedReference> { scope.protectJson("{}") }
+                    }
+                }
+            }
+        }
+        Unit
+    }
+
     @Test fun fieldHandoffRequiresCompleteApproval() = runBlocking {
         GuardEngine(null).useSuspending { engine ->
             engine.textSession(GuardPacks.CONTACT_ALL_V1).use { session ->
@@ -170,7 +203,8 @@ class PackContractTest {
                     SemanticEscalationRuleSpec(
                         id = "semantic-check",
                         categories = listOf(SemanticCategory.PROMPT_INJECTION),
-                        onMatch = Action.BLOCK,
+                        categoryPolicies = listOf(CategoryPolicySpec(SemanticCategory.PROMPT_INJECTION, Action.BLOCK, 0.8)),
+                        onMatch = Action.NEEDS_REVIEW,
                         onUnavailable = Unavailable.NEEDS_REVIEW,
                         privacyProfile = AdapterProfile.STRICT_LOCAL,
                     ),

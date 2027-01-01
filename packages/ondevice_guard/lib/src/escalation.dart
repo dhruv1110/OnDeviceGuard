@@ -9,17 +9,27 @@ enum GuardSemanticCategory {
   sexualExplicit,
   clinicalContext,
   profanity,
+  threat,
+  selfHarmEncouragement,
+  selfHarmDisclosure,
 }
 
 /// Controls how a policy reacts when an OS/local LLM harness triggers its own
 /// built-in safety refusal rather than returning a structured verdict.
 enum GuardSafetyRefusalBehavior { needsReview, block, useOnUnavailable }
 
+typedef GuardCategoryPolicy = ({
+  GuardSemanticCategory category,
+  GuardAction onMatch,
+  double threshold,
+});
+
 /// Policy configuration for an optional Phase-2 local LLM semantic escalation rule.
 final class GuardSemanticEscalationRule {
   GuardSemanticEscalationRule({
     required this.id,
     required List<GuardSemanticCategory> categories,
+    List<GuardCategoryPolicy> categoryPolicies = const [],
     this.requiredCoverage = true,
     this.onMatch = GuardAction.block,
     this.onUnavailable = GuardUnavailable.needsReview,
@@ -30,7 +40,9 @@ final class GuardSemanticEscalationRule {
     this.maxInputBytes = 8192,
     this.timeoutMs = 3000,
     this.privacyProfile = GuardAdapterProfile.strictLocal,
-  }) : categories = List<GuardSemanticCategory>.unmodifiable(categories);
+  }) : categoryPolicies = List.unmodifiable(categoryPolicies),
+       categories = List<GuardSemanticCategory>.unmodifiable(categories);
+  final List<GuardCategoryPolicy> categoryPolicies;
 
   final String id;
   final List<GuardSemanticCategory> categories;
@@ -50,6 +62,15 @@ final class GuardSemanticEscalationRule {
   Map<String, Object> _toJson() => {
     'id': id,
     'categories': categories.map((c) => c.name).toList(),
+    if (categoryPolicies.isNotEmpty)
+      'categoryPolicies': [
+        for (final p in categoryPolicies)
+          {
+            'category': p.category.name,
+            'onMatch': p.onMatch.name,
+            'threshold': p.threshold,
+          },
+      ],
     'required': requiredCoverage,
     'onMatch': onMatch.name,
     'onUnavailable': onUnavailable.name,
@@ -68,6 +89,7 @@ final class GuardSemanticEscalationRule {
       identical(this, other) ||
       other is GuardSemanticEscalationRule &&
           id == other.id &&
+          listEquals(categoryPolicies, other.categoryPolicies) &&
           listEquals(categories, other.categories) &&
           requiredCoverage == other.requiredCoverage &&
           onMatch == other.onMatch &&
@@ -83,6 +105,7 @@ final class GuardSemanticEscalationRule {
   @override
   int get hashCode => Object.hash(
     id,
+    Object.hashAll(categoryPolicies),
     Object.hashAll(categories),
     requiredCoverage,
     onMatch,

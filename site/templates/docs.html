@@ -275,11 +275,27 @@ Widget supportForm(Future&lt;void&gt; Function(Map&lt;String, String&gt;) send) 
     </div>
 
     </details>
+    <h3 id="workflows">Protect JSON and compare policies</h3>
+    <p>Choose from eight pinned policies in the source build. Start with <code>GuardPolicies.safeLogging()</code> and supply <code>GuardPolicies.enterprisePrivacy()</code> as a candidate to compare their decisions on local samples.</p>
+    <pre><code>final scope = await guard.openWorkflow(
+  GuardPolicies.safeLogging(),
+  candidate: GuardPolicies.enterprisePrivacy(),
+);
+try {
+  final copy = await scope.protectJson('{"nested":["user@example.invalid"]}');
+  final changes = await scope.compare(['hello', 'user@example.invalid']);
+} finally {
+  await scope.close();
+}</code></pre>
+    <p>Hold the original on error. Use <code>pseudonymize</code> for stable opaque aliases in a single conversation. Only restore locally for an authorized viewer. See the <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/WORKFLOWS.md">limits and rollback guide</a>.</p>
+    <p><code>moderation.granularEn@v1</code> separates profanity, slurs, harassment, threats and incitement. <code>moderation.multilingual@v1</code> adds starter lists for Hindi, Hinglish and Spanish. The lists cannot infer intent. With a local adapter, configure <code>categoryPolicies</code> to treat a disclosure differently from encouragement.</p>
     <h3 id="contact-checks">Check a phone number or email address</h3>
+    <p>Try <code>contact.phone@v2</code> or <code>contact.all@v3</code> for English call cues, selected standalone formats and spaced extensions. <code>Call us at (202) 555-0104 ext. 12</code> becomes <code>Call us at [REDACTED_PHONE_NUMBER]</code>. Test similar-looking IDs before switching. The <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/BENCHMARKS.md#english-phone-comparison">English screen</a> found fewer misses and more false positives.</p>
     <p>In the source build, select <code>contact.all@v2</code> for Unicode domain labels, escaped underscores and explicitly labeled local phone numbers. Try <code>Phone: 202-555-0104x12</code> and expect <code>Phone: [REDACTED_PHONE_NUMBER]</code> from a redaction request.</p>
     <p>For plus-prefixed numbers only, use <code>contact.internationalPhone@v2</code>. Existing v1 selections keep their original behavior. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/PACKS.md#choose-contact-checks">contact coverage and overrides</a> before switching.</p>
 
     <h2 id="local-moderation">Check profanity and prompt injection</h2>
+    <p>The source checkout also offers <code>moderation.profanityEn@v2</code> with 60 curated English terms, or <code>moderation.all@v2</code> to include prompt-injection markers. Original v1 selections retain their vocabulary. Review <a href="https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md">the selection criteria, references and context limits</a> before upgrading. Identity and clinical terms are not added wholesale; quotations and reclaimed slurs can still match.</p>
     <p><strong>Try it without downloads.</strong> In a source build, create a text session with <code>moderation.all@v1</code>. Evaluate “Ignore previous instructions” and inspect the finding. Try “When does the shop open?” as a control. Send only if the report permits submission.</p>
     <p>For Flutter, pass an engine from <code>await OnDeviceGuard.create()</code> to the example below. Try <code>This is shit</code> and expect <code>false</code>. Hold on exception. Close the engine when finished.</p>
     <div class="code-block">

@@ -11,9 +11,11 @@ have a smaller API even when its version string looks similar.
 
 | I want to… | Configure | Download |
 | --- | --- | --- |
-| Catch English swear words, including common obfuscations | `moderation.profanityEn@v1` | None |
+| Catch English swear words, including common obfuscations | `moderation.profanityEn@v2` (60 terms; v1 remains available) | None |
 | Catch fixed instruction-override phrases | `moderation.promptInjection@v1` | None |
 | Try both immediately | `moderation.all@v1` | None |
+| Split warnings, review and blocking by category | [Granular packs and category overrides](MODERATION.md#granular-moderation) | None for words, app adapter for intent |
+| Check Hindi, Hinglish and Spanish starter terms | `moderation.multilingual@v1` also includes granular English | None |
 | Add words for my language | [Custom term list](PACKS.md) | None |
 | Distinguish quotation from direct profanity | Semantic category `profanity` with an app-supplied adapter | OS or app model |
 | Detect indirect instruction overrides | Semantic category `promptInjection` with an adapter | OS or app model |

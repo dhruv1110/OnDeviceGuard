@@ -44,6 +44,7 @@ part 'src/service.dart';
 part 'src/streaming.dart';
 part 'src/escalation.dart';
 part 'src/forms.dart';
+part 'src/workflow.dart';
 
 /// The supported, deterministic baseline. It does not detect every kind of PII.
 GuardPolicy supportedPiiAndSecretsPolicy() => GuardPolicy(

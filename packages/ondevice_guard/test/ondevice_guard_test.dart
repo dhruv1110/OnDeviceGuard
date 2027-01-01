@@ -24,6 +24,32 @@ void main() {
     });
   }
 
+  test(
+    'workflow holds malformed input, overlapping operations and late output',
+    () async {
+      final engine = await OnDeviceGuard.create();
+      final result = Completer<String>();
+      respond('compilePlan', (_) => 'compiled');
+      respond('openWorkflow', (_) => 'workflow');
+      respond('runWorkflow', (_) => result.future);
+      respond('releaseWorkflow', (_) => null);
+      final scope = await engine.openWorkflow(GuardPolicies.safeLogging());
+      await expectLater(
+        scope.protectJson(String.fromCharCode(0xd800)),
+        throwsA(isA<GuardException>()),
+      );
+      expect(calls.contains('runWorkflow'), isFalse);
+      final pending = scope.protectJson('{}');
+      await expectLater(scope.compare(['x']), throwsA(isA<GuardException>()));
+      await scope.close();
+      result.complete('{}');
+      await expectLater(pending, throwsA(isA<GuardException>()));
+      await scope.close();
+      expect(calls.where((m) => m == 'releaseWorkflow').length, 1);
+      await engine.close();
+    },
+  );
+
   setUp(() {
     calls.clear();
     respond('createEngine', (args) {

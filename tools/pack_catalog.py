@@ -46,6 +46,7 @@ def outputs():
     data = json.loads(SOURCE.read_text())
     for detector in data["detectors"]:
         detector.pop("pattern", None)
+        detector.pop("words", None)
     groups = {}
     for name, version, ref in symbols(data["packs"]):
         group, member = name.split(".")

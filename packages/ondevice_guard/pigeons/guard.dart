@@ -292,6 +292,22 @@ abstract class GuardHostApi {
   @async
   String packCatalog(String engineId);
   @async
+  String openWorkflow(
+    String engineId,
+    String policyId,
+    String? candidateId,
+    int ttlSeconds,
+  );
+  @async
+  String runWorkflow(
+    String engineId,
+    String workflowId,
+    String operation,
+    List<String> inputs,
+  );
+  @async
+  void releaseWorkflow(String engineId, String workflowId);
+  @async
   String packReport(String engineId, String jobId);
   @async
   String captureText(String engineId, List<int> utf16);

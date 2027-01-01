@@ -871,7 +871,18 @@
       "contact.all@v1": "GuardPacks.contact.all.v1",
       "credentials.all@v1": "GuardPacks.credentials.all.v1",
       "contextual.labeledSecrets@v1": "GuardPacks.contextual.labeledSecrets.v1",
+      "preset.chatSafety@v1": "GuardPacks.preset.chatSafety.v1",
+      "preset.childSafety@v1": "GuardPacks.preset.childSafety.v1",
+      "preset.enterprisePrivacy@v1": "GuardPacks.preset.enterprisePrivacy.v1",
+      "preset.healthcarePrivacy@v1": "GuardPacks.preset.healthcarePrivacy.v1",
+      "preset.aiPromptProtection@v1": "GuardPacks.preset.aiPromptProtection.v1",
+      "preset.developerSecrets@v1": "GuardPacks.preset.developerSecrets.v1",
+      "preset.safeLogging@v1": "GuardPacks.preset.safeLogging.v1",
+      "preset.financialPrivacy@v1": "GuardPacks.preset.financialPrivacy.v1",
+      "moderation.granularEn@v1": "GuardPacks.moderation.granularEn.v1",
+      "moderation.multilingual@v1": "GuardPacks.moderation.multilingual.v1",
       "moderation.profanityEn@v1": "GuardPacks.moderation.profanityEn.v1",
+      "moderation.profanityEn@v2": "GuardPacks.moderation.profanityEn.v2",
       "moderation.promptInjection@v1": "GuardPacks.moderation.promptInjection.v1",
       "moderation.all@v1": "GuardPacks.moderation.all.v1"
     };

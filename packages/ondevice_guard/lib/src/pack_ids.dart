@@ -23,8 +23,8 @@ abstract final class GuardPacks {
   static const contact = (
     email: (v1: GuardPack.ref('contact.email@v1'), v2: GuardPack.ref('contact.email@v2'),),
     internationalPhone: (v1: GuardPack.ref('contact.internationalPhone@v1'), v2: GuardPack.ref('contact.internationalPhone@v2'),),
-    all: (v1: GuardPack.ref('contact.all@v1'), v2: GuardPack.ref('contact.all@v2'),),
-    phone: (v1: GuardPack.ref('contact.phone@v1'),),
+    all: (v1: GuardPack.ref('contact.all@v1'), v2: GuardPack.ref('contact.all@v2'), v3: GuardPack.ref('contact.all@v3'),),
+    phone: (v1: GuardPack.ref('contact.phone@v1'), v2: GuardPack.ref('contact.phone@v2'),),
   );
   static const credentials = (
     github: (v1: GuardPack.ref('credentials.github@v1'),),
@@ -50,8 +50,29 @@ abstract final class GuardPacks {
   );
   static const moderation = (
     promptInjection: (v1: GuardPack.ref('moderation.promptInjection@v1'),),
-    profanityEn: (v1: GuardPack.ref('moderation.profanityEn@v1'),),
-    all: (v1: GuardPack.ref('moderation.all@v1'),),
+    profanityEn: (v1: GuardPack.ref('moderation.profanityEn@v1'), v2: GuardPack.ref('moderation.profanityEn@v2'),),
+    all: (v1: GuardPack.ref('moderation.all@v1'), v2: GuardPack.ref('moderation.all@v2'),),
+    mildEn: (v1: GuardPack.ref('moderation.mildEn@v1'),),
+    strongEn: (v1: GuardPack.ref('moderation.strongEn@v1'),),
+    slursEn: (v1: GuardPack.ref('moderation.slursEn@v1'),),
+    incitementEn: (v1: GuardPack.ref('moderation.incitementEn@v1'),),
+    threatsEn: (v1: GuardPack.ref('moderation.threatsEn@v1'),),
+    harassmentEn: (v1: GuardPack.ref('moderation.harassmentEn@v1'),),
+    profanityHi: (v1: GuardPack.ref('moderation.profanityHi@v1'),),
+    profanityHinglish: (v1: GuardPack.ref('moderation.profanityHinglish@v1'),),
+    profanityEs: (v1: GuardPack.ref('moderation.profanityEs@v1'),),
+    granularEn: (v1: GuardPack.ref('moderation.granularEn@v1'),),
+    multilingual: (v1: GuardPack.ref('moderation.multilingual@v1'),),
+  );
+  static const preset = (
+    chatSafety: (v1: GuardPack.ref('preset.chatSafety@v1'),),
+    childSafety: (v1: GuardPack.ref('preset.childSafety@v1'),),
+    enterprisePrivacy: (v1: GuardPack.ref('preset.enterprisePrivacy@v1'),),
+    healthcarePrivacy: (v1: GuardPack.ref('preset.healthcarePrivacy@v1'),),
+    aiPromptProtection: (v1: GuardPack.ref('preset.aiPromptProtection@v1'),),
+    developerSecrets: (v1: GuardPack.ref('preset.developerSecrets@v1'),),
+    safeLogging: (v1: GuardPack.ref('preset.safeLogging@v1'),),
+    financialPrivacy: (v1: GuardPack.ref('preset.financialPrivacy@v1'),),
   );
 }
 
@@ -98,7 +119,18 @@ abstract final class GuardDetectors {
   static const termListV1 = 'termList@v1';
   static const promptInjectionMarkersV1 = 'promptInjectionMarkers@v1';
   static const profanityEnV1 = 'profanityEn@v1';
+  static const profanityEnV2 = 'profanityEn@v2';
   static const emailAddressV2 = 'emailAddress@v2';
   static const internationalPhoneV2 = 'internationalPhone@v2';
   static const phoneNumberV1 = 'phoneNumber@v1';
+  static const phoneNumberV2 = 'phoneNumber@v2';
+  static const mildEnV1 = 'mildEn@v1';
+  static const strongEnV1 = 'strongEn@v1';
+  static const slursEnV1 = 'slursEn@v1';
+  static const incitementEnV1 = 'incitementEn@v1';
+  static const threatsEnV1 = 'threatsEn@v1';
+  static const harassmentEnV1 = 'harassmentEn@v1';
+  static const profanityHiV1 = 'profanityHi@v1';
+  static const profanityHinglishV1 = 'profanityHinglish@v1';
+  static const profanityEsV1 = 'profanityEs@v1';
 }

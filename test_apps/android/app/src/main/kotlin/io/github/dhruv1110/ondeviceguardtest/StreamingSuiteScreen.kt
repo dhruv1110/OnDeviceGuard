@@ -85,6 +85,16 @@ internal object StreamingSuiteScreen {
             addView(holdOnMatchToggle)
             addView(UiHelpers.spacer(context, 8))
             addView(Button(context).apply {
+                text = "Run: Contact v3"
+                setOnClickListener {
+                    runScenario(
+                        "Contact v3",
+                        listOf("Call us at (20", "2) 555-", "0104 e", "xt. 12", ". Order ID: 202.555.0104"),
+                        GuardPacks.CONTACT_ALL_V3,
+                    )
+                }
+            })
+            addView(Button(context).apply {
                 text = "Run: Contact v2"
                 setOnClickListener {
                     runScenario(

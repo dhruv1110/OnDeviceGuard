@@ -870,7 +870,7 @@ impl EvaluationHandle {
 /// disposing a language wrapper alone is not a wait for shutdown.
 #[derive(uniffi::Object)]
 pub struct GuardEngine {
-    inner: core::GuardEngine,
+    inner: Arc<core::GuardEngine>,
 }
 #[uniffi::export]
 impl GuardEngine {
@@ -883,9 +883,9 @@ impl GuardEngine {
     #[uniffi::constructor]
     pub fn new(limits: Option<Limits>) -> Result<Self, GuardError> {
         Ok(Self {
-            inner: core::GuardEngine::new_without_developer_notice_detailed(
+            inner: Arc::new(core::GuardEngine::new_without_developer_notice_detailed(
                 limits.map(Into::into).unwrap_or_default(),
-            )?,
+            )?),
         })
     }
     /// Fixed supported checks and explicit IBAN subset; readable after shutdown.
@@ -907,6 +907,21 @@ impl GuardEngine {
     pub fn compile_plan(&self, document: String) -> Result<Arc<ValidatedPolicy>, GuardError> {
         Ok(Arc::new(ValidatedPolicy {
             inner: self.inner.compile_plan_detailed(&document)?,
+        }))
+    }
+    /// Open a bounded deterministic scope. Release before discarding a wrapper.
+    pub fn open_workflow(
+        &self,
+        policy: Arc<ValidatedPolicy>,
+        candidate: Option<Arc<ValidatedPolicy>>,
+        ttl_seconds: u32,
+    ) -> Result<Arc<GuardWorkflow>, GuardError> {
+        Ok(Arc::new(GuardWorkflow {
+            inner: self.inner.open_workflow(
+                policy.inner.clone(),
+                candidate.map(|c| c.inner.clone()),
+                ttl_seconds,
+            )?,
         }))
     }
     /// Immutable public catalogue for this exact binary.
@@ -1001,5 +1016,35 @@ impl ValidatedPolicy {
     /// Includes caller-controlled rule and policy IDs. Not a diagnostic export.
     pub fn describe_plan(&self) -> String {
         self.inner.describe()
+    }
+}
+
+/// Single-flight, explicitly revocable workflow scope.
+#[derive(uniffi::Object)]
+pub struct GuardWorkflow {
+    inner: Arc<core::Workflow>,
+}
+#[uniffi::export]
+impl GuardWorkflow {
+    /// Atomically protect one JSON object or array.
+    pub async fn protect_json(&self, input: String) -> Result<String, GuardError> {
+        Ok(self.inner.protect_json(&input).await?)
+    }
+    /// Substitute stable aliases for matched spans.
+    pub async fn pseudonymize(&self, input: String) -> Result<String, GuardError> {
+        Ok(self.inner.pseudonymize(&input).await?)
+    }
+    /// Restore authorized aliases once, only for private local display.
+    pub fn restore_local(&self, reply: String) -> Result<String, GuardError> {
+        Ok(self.inner.restore_local(&reply)?)
+    }
+    /// Aggregate paired decisions without exposing samples.
+    pub async fn compare(&self, samples: Vec<String>) -> Result<String, GuardError> {
+        let result = self.inner.compare(&samples).await?;
+        Ok(result.to_json()?)
+    }
+    /// Cancel pending work and clear all mappings.
+    pub fn release(&self) {
+        self.inner.release()
     }
 }

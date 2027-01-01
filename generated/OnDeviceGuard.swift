@@ -1025,6 +1025,11 @@ public protocol GuardEngineProtocol: AnyObject, Sendable {
     func maxInputBytes()  -> UInt32
     
     /**
+     * Open a bounded deterministic scope. Release before discarding a wrapper.
+     */
+    func openWorkflow(policy: ValidatedPolicy, candidate: ValidatedPolicy?, ttlSeconds: UInt32) throws  -> GuardWorkflow
+    
+    /**
      * Immutable public catalogue for this exact binary.
      */
     func packCatalog() throws  -> String
@@ -1233,6 +1238,21 @@ open func maxInputBytes() -> UInt32  {
 }
     
     /**
+     * Open a bounded deterministic scope. Release before discarding a wrapper.
+     */
+open func openWorkflow(policy: ValidatedPolicy, candidate: ValidatedPolicy?, ttlSeconds: UInt32)throws  -> GuardWorkflow  {
+    return try  FfiConverterTypeGuardWorkflow_lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardengine_open_workflow(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeValidatedPolicy_lower(policy),
+        FfiConverterOptionTypeValidatedPolicy.lower(candidate),
+        FfiConverterUInt32.lower(ttlSeconds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Immutable public catalogue for this exact binary.
      */
 open func packCatalog()throws  -> String  {
@@ -1368,6 +1388,224 @@ public func FfiConverterTypeGuardEngine_lift(_ handle: UInt64) throws -> GuardEn
 #endif
 @Sendable public func FfiConverterTypeGuardEngine_lower(_ value: GuardEngine) -> UInt64 {
     return FfiConverterTypeGuardEngine.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Single-flight, explicitly revocable workflow scope.
+ */
+public protocol GuardWorkflowProtocol: AnyObject, Sendable {
+    
+    /**
+     * Aggregate paired decisions without exposing samples.
+     */
+    func compare(samples: [String]) async throws  -> String
+    
+    /**
+     * Atomically protect one JSON object or array.
+     */
+    func protectJson(input: String) async throws  -> String
+    
+    /**
+     * Substitute stable aliases for matched spans.
+     */
+    func pseudonymize(input: String) async throws  -> String
+    
+    /**
+     * Cancel pending work and clear all mappings.
+     */
+    func release() 
+    
+    /**
+     * Restore authorized aliases once, only for private local display.
+     */
+    func restoreLocal(reply: String) throws  -> String
+    
+}
+/**
+ * Single-flight, explicitly revocable workflow scope.
+ */
+open class GuardWorkflow: GuardWorkflowProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_ondevice_guard_fn_clone_guardworkflow(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_ondevice_guard_fn_free_guardworkflow(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Aggregate paired decisions without exposing samples.
+     */
+open func compare(samples: [String])async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_ondevice_guard_fn_method_guardworkflow_compare(
+                        self.uniffiCloneHandle(),FfiConverterSequenceString.lower(samples)
+                )
+            },
+            pollFunc: ffi_ondevice_guard_rust_future_poll_rust_buffer,
+            completeFunc: ffi_ondevice_guard_rust_future_complete_rust_buffer,
+            freeFunc: ffi_ondevice_guard_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeGuardError_lift
+        )
+}
+    
+    /**
+     * Atomically protect one JSON object or array.
+     */
+open func protectJson(input: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_ondevice_guard_fn_method_guardworkflow_protect_json(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(input)
+                )
+            },
+            pollFunc: ffi_ondevice_guard_rust_future_poll_rust_buffer,
+            completeFunc: ffi_ondevice_guard_rust_future_complete_rust_buffer,
+            freeFunc: ffi_ondevice_guard_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeGuardError_lift
+        )
+}
+    
+    /**
+     * Substitute stable aliases for matched spans.
+     */
+open func pseudonymize(input: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_ondevice_guard_fn_method_guardworkflow_pseudonymize(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(input)
+                )
+            },
+            pollFunc: ffi_ondevice_guard_rust_future_poll_rust_buffer,
+            completeFunc: ffi_ondevice_guard_rust_future_complete_rust_buffer,
+            freeFunc: ffi_ondevice_guard_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeGuardError_lift
+        )
+}
+    
+    /**
+     * Cancel pending work and clear all mappings.
+     */
+open func release()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardworkflow_release(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Restore authorized aliases once, only for private local display.
+     */
+open func restoreLocal(reply: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeGuardError_lift) {
+        uniffiCallStatus in
+    uniffi_ondevice_guard_fn_method_guardworkflow_restore_local(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(reply),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGuardWorkflow: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = GuardWorkflow
+
+    public static func lift(_ handle: UInt64) throws -> GuardWorkflow {
+        return GuardWorkflow(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: GuardWorkflow) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GuardWorkflow {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: GuardWorkflow, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGuardWorkflow_lift(_ handle: UInt64) throws -> GuardWorkflow {
+    return try FfiConverterTypeGuardWorkflow.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeGuardWorkflow_lower(_ value: GuardWorkflow) -> UInt64 {
+    return FfiConverterTypeGuardWorkflow.lower(value)
 }
 
 
@@ -4737,6 +4975,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeValidatedPolicy: FfiConverterRustBuffer {
+    typealias SwiftType = ValidatedPolicy?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeValidatedPolicy.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeValidatedPolicy.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEscalationRequest: FfiConverterRustBuffer {
     typealias SwiftType = EscalationRequest?
 
@@ -5147,6 +5409,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_ondevice_guard_checksum_method_guardengine_max_input_bytes() != 7358) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ondevice_guard_checksum_method_guardengine_open_workflow() != 54742) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ondevice_guard_checksum_method_guardengine_pack_catalog() != 8686) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5163,6 +5428,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_guardengine_validate_policy() != 52571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardworkflow_compare() != 29315) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardworkflow_protect_json() != 52901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardworkflow_pseudonymize() != 18473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardworkflow_release() != 13133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ondevice_guard_checksum_method_guardworkflow_restore_local() != 39999) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ondevice_guard_checksum_method_streamsession_cancel() != 46369) {

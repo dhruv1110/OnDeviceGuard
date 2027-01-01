@@ -367,20 +367,22 @@ struct Boundary {
     utf16: u32,
 }
 
-/// Lazily indexes original grapheme boundaries once per evaluation. A finding then
-/// needs two binary searches, rather than rescanning both original prefixes.
+enum OriginalIndex {
+    Ascii,
+    Unicode(Vec<Boundary>),
+}
+
+/// Lazily index original spans once per evaluation. ASCII offsets map
+/// directly. Unicode findings use two binary searches on grapheme boundaries.
 /// There are at most input.len() + 1 entries, each containing two offsets only.
 pub(crate) struct OriginalSpans<'a> {
     input: &'a str,
-    boundaries: Option<Vec<Boundary>>,
+    index: Option<OriginalIndex>,
 }
 
 impl<'a> OriginalSpans<'a> {
     pub fn new(input: &'a str) -> Self {
-        Self {
-            input,
-            boundaries: None,
-        }
+        Self { input, index: None }
     }
 
     pub fn input(&self) -> &'a str {
@@ -399,26 +401,49 @@ impl<'a> OriginalSpans<'a> {
     ) -> Option<Finding<String>> {
         debug_assert!(start < end && end <= self.input.len());
         debug_assert!(self.input.is_char_boundary(start) && self.input.is_char_boundary(end));
-        if self.boundaries.is_none() {
-            let mut boundaries = vec![Boundary { utf8: 0, utf16: 0 }];
-            let mut utf16 = 0;
-            for (offset, cluster) in self.input.grapheme_indices(true) {
+        if self.index.is_none() {
+            self.index = Some(if self.input.is_ascii() {
                 if interrupted() {
                     return None;
                 }
-                utf16 += cluster.encode_utf16().count() as u32;
-                boundaries.push(Boundary {
-                    utf8: (offset + cluster.len()) as u32,
-                    utf16,
-                });
-            }
-            self.boundaries = Some(boundaries);
+                OriginalIndex::Ascii
+            } else {
+                let mut boundaries = vec![Boundary { utf8: 0, utf16: 0 }];
+                let mut utf16 = 0;
+                for (offset, cluster) in self.input.grapheme_indices(true) {
+                    if interrupted() {
+                        return None;
+                    }
+                    utf16 += cluster.encode_utf16().count() as u32;
+                    boundaries.push(Boundary {
+                        utf8: (offset + cluster.len()) as u32,
+                        utf16,
+                    });
+                }
+                OriginalIndex::Unicode(boundaries)
+            });
         }
-        let boundaries = self.boundaries.as_ref()?;
-        let first = boundaries.partition_point(|b| b.utf8 as usize <= start) - 1;
-        let last = boundaries.partition_point(|b| (b.utf8 as usize) < end);
-        let a = boundaries[first];
-        let b = boundaries[last];
+        let (a, b) = match self.index.as_ref()? {
+            OriginalIndex::Ascii => {
+                // CRLF is the only multi-byte grapheme in an ASCII string.
+                let inside_crlf = |pos: usize| {
+                    self.input[..pos].ends_with('\r') && self.input[pos..].starts_with('\n')
+                };
+                let at = |offset: usize| Boundary {
+                    utf8: offset as u32,
+                    utf16: offset as u32,
+                };
+                (
+                    at(start - usize::from(inside_crlf(start))),
+                    at(end + usize::from(inside_crlf(end))),
+                )
+            }
+            OriginalIndex::Unicode(boundaries) => {
+                let first = boundaries.partition_point(|b| b.utf8 as usize <= start) - 1;
+                let last = boundaries.partition_point(|b| (b.utf8 as usize) < end);
+                (boundaries[first], boundaries[last])
+            }
+        };
         Some(Finding {
             start_utf8: a.utf8,
             end_utf8: b.utf8,
@@ -466,9 +491,31 @@ mod tests {
         }
     }
 
+    fn index_is_bounded(spans: &OriginalSpans<'_>) -> bool {
+        match &spans.index {
+            Some(OriginalIndex::Unicode(boundaries)) => boundaries.len() <= spans.input.len() + 1,
+            Some(OriginalIndex::Ascii) => spans.input.is_ascii(),
+            None => false,
+        }
+    }
+
+    #[test]
+    fn ascii_spans_respect_interruption_and_reuse_the_direct_mapping() {
+        let mut spans = OriginalSpans::new("a\r\nb");
+        assert!(spans.finding(1, 2, custom(), "test", || true).is_none());
+        assert!(spans.index.is_none());
+        spans.finding(1, 2, custom(), "test", || false).unwrap();
+        assert!(matches!(spans.index, Some(OriginalIndex::Ascii)));
+        let actual = spans
+            .finding(2, 3, custom(), "test", || panic!("unexpected rescan"))
+            .unwrap();
+        assert_eq!(actual, reference_finding(spans.input, 2, 3));
+    }
+
     #[test]
     fn original_index_matches_every_character_range_in_grapheme_examples() {
         for input in [
+            "\r\nA\r\r\n\nB\r\n",
             "e\u{301}x",
             "😀👩‍👩‍👦🇺🇸z",
             "\r\n\u{200b}４\u{feff}क्‍ष",
@@ -488,7 +535,7 @@ mod tests {
                     assert_eq!(actual, reference_finding(input, start, end));
                 }
             }
-            assert!(spans.boundaries.as_ref().unwrap().len() <= input.len() + 1);
+            assert!(index_is_bounded(&spans));
         }
     }
 
@@ -496,7 +543,7 @@ mod tests {
     fn original_index_is_lazy_reused_and_can_be_interrupted() {
         let input = "a😀e\u{301}z";
         let mut spans = OriginalSpans::new(input);
-        assert!(spans.boundaries.is_none());
+        assert!(spans.index.is_none());
         let mut checks = 0;
         assert!(
             spans
@@ -506,7 +553,7 @@ mod tests {
                 })
                 .is_none()
         );
-        assert!(spans.boundaries.is_none());
+        assert!(spans.index.is_none());
         spans.finding(0, 1, custom(), "test", || false).unwrap();
         let actual = spans
             .finding(5, 6, custom(), "test", || {
@@ -542,7 +589,7 @@ mod tests {
                 let actual = spans.finding(start, end, custom(), "test", || false).unwrap();
                 prop_assert_eq!(actual, reference_finding(&input, start, end));
             }
-            prop_assert!(spans.boundaries.as_ref().unwrap().len() <= input.len() + 1);
+            prop_assert!(index_is_bounded(&spans));
         }
     }
 }

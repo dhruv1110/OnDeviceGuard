@@ -46,12 +46,19 @@ your app should offer a redacted copy or ask the user to edit a match.
 
 | Next task in the source checkout | Guide |
 | --- | --- |
+| Protect a JSON payload or use short-lived aliases | [Workflows and eight policy presets](docs/WORKFLOWS.md) |
+| Compare two policies before deploying | [Approval, coverage and span changes](docs/WORKFLOWS.md#compare-stage-and-roll-back) |
+| Choose separate actions for harassment, threats and slurs | [Granular and multilingual moderation](docs/MODERATION.md#granular-moderation) |
 | Hold a form until every field passes | [Flutter form](docs/PACKS.md#flutter-quick-start) · [Whole-form submission](docs/PACKS.md#submit-multiple-fields) |
 | Check email addresses and labeled phone numbers | [Choose contact checks](docs/PACKS.md#choose-contact-checks) |
-| Filter profanity or flag prompt injection without downloading a model | [Start with word lists](docs/LOCAL_AI.md#try-the-built-in-checks) |
+| Filter profanity or flag prompt injection without downloading a model | [Start with word lists](docs/LOCAL_AI.md#try-the-built-in-checks); [expanded 60-term English v2 pack](docs/MODERATION.md) |
 | Use local AI to judge context | [Model setup and downloads](docs/LOCAL_AI.md#get-a-model) · [Flutter](docs/LOCAL_AI.md#flutter) · [Swift](docs/LOCAL_AI.md#swift) · [Kotlin](docs/LOCAL_AI.md#kotlin) · [Rust](docs/LOCAL_AI.md#rust) |
 | Redact a streamed reply or stop on a match | [Streaming modes](docs/COVERAGE.md#streaming-holdback-modes) |
 | Set up a coding assistant | [Integration questions and examples](docs/agents/INTEGRATION.md) |
+
+Use `contact.phone@v2` or `contact.all@v3` for `Call us at (202) 555-0104 ext. 12`.
+The entire number and extension redact together. [Compare English accuracy and false positives](docs/BENCHMARKS.md#english-phone-comparison)
+before switching. Existing presets keep their pinned checks.
 
 For example, select `contact.all@v2` to redact `Phone: 202-555-0104x12`
 to `Phone: [REDACTED_PHONE_NUMBER]`. Use `contact.internationalPhone@v2`

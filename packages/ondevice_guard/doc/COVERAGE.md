@@ -104,7 +104,28 @@ telefon or telefoon. This heuristic needs no default country. A phone label
 next to an unrelated numeric reference can produce a false positive. Local
 formats without a recognized label can be missed. Its streaming check retains
 up to 160 bytes of context for split labels and numbers before grapheme alignment.
-See [pack selection](PACKS.md#choose-contact-checks).
+`phoneNumber@v2` is opt-in through `contact.phone@v2` or `contact.all@v3`.
+It adds English cues such as call, reach, contact number and dial. It recognizes
+selected standalone shapes such as `(202) 555-0104`, `202.555.0104`,
+`1-202-555-0104` and `0207 555 0104`. Plain digit strings and ordinary
+3-3-4 hyphenated local numbers still require a cue. A wrapped calling code
+such as `[+1]` is part of the span. Brackets surrounding an entire international
+number remain outside. Extensions with x, ext, ext., extension or # and one to
+six digits use the same span. Local checks reject selected date shapes,
+IPv4 addresses and incomplete groups. Certain reference and order labels
+suppress standalone shapes. This can miss actual phones beside such labels.
+The rule uses original ASCII digits, a bounded pattern, 48 bytes of lookbehind
+aligned to graphemes and a streaming holdback based on maximum pattern length.
+Additional false positives are possible on structured identifiers and unmarked
+numbers. See [pack selection](PACKS.md#choose-contact-checks).
+
+The source checkout also offers `moderation.profanityEn@v2` (60 English
+terms, including the original 25) and `moderation.all@v2` (the expanded
+lexicon plus the original prompt-injection check). Earlier pack references
+retain their vocabulary. These checks cannot distinguish abuse from quotation,
+reclaimed language or clinical context. See [selection criteria and research
+references](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md)
+before upgrading. The detector ID for v2 exclusions/overrides is `profanityEn@v2`.
 
 Regional and financial rules use the identifier view. Moderation and `termList@v1` rules use the dedicated lexicon view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No built-in neural weights, OCR or image analysis are bundled in the core binary.
 
@@ -176,3 +197,18 @@ Calibration is specific to the trained weights, quantization, input preparation,
 category and delegate. Use disjoint representative training, calibration and evaluation
 data. A model trained on synthetic examples is suitable only for testing plumbing.
 The model document is limited to 256 KiB within the existing 512 KiB policy limit.
+
+## Workflow limits in the source checkout
+
+The eight preset packs compose existing rules. None guarantees compliance, child safety,
+PII removal or prompt safety. Inspect their exact dependencies in the
+[capability inventory](capabilities.json). Granular English and the Hindi,
+Hinglish and Spanish vocabularies are opt-in lexical screens. They miss paraphrases,
+unlisted inflections, code switching and many spellings. Benign quotations can match.
+Semantic category-specific scores require a separately evaluated adapter.
+
+Workflow JSON checks cover decoded scalar values, keys and direct member context.
+No reconstruction across fields, base64 decoding, nested document parsing inside
+strings or schema-specific validation is implied. Pseudonyms preserve linkability
+within a scope. Local restoration returns sensitive text. Comparison samples are
+paired locally and cannot establish coverage beyond the selected sample.

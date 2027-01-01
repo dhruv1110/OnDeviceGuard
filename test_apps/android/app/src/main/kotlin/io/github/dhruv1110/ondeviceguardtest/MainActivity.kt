@@ -11,6 +11,13 @@ import com.google.android.material.tabs.TabLayout
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            intent.getBooleanExtra("guardBenchmark", false)) {
+            val output = android.widget.TextView(this)
+            setContentView(output)
+            WorkflowBenchmark.launch(this, output, lifecycleScope)
+            return
+        }
 
         val toolbar = MaterialToolbar(this).apply {
             title = "Playground"

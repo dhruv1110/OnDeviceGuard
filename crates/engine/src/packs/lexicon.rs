@@ -234,6 +234,46 @@ const PROFANITY_EN_RAW: &[&str] = &[
     "kys",
 ];
 
+/// Independently curated v2 additions; v1 remains immutable. See docs/MODERATION.md
+/// for selection criteria, research references and context limitations.
+const PROFANITY_EN_V2_ADDITIONS: &[&str] = &[
+    "fuckers",
+    "fucks",
+    "fuckin",
+    "motherfuckers",
+    "motherfuckin",
+    "shithead",
+    "shitheads",
+    "shitbag",
+    "shitbags",
+    "shitface",
+    "shitfaced",
+    "bullshitting",
+    "dickheads",
+    "arsehole",
+    "arseholes",
+    "wanker",
+    "wankers",
+    "cocksucker",
+    "cocksuckers",
+    "dumbass",
+    "dumbasses",
+    "dipshit",
+    "dipshits",
+    "fuckhead",
+    "fuckheads",
+    "fuckwit",
+    "fuckwits",
+    "clusterfuck",
+    "clusterfucks",
+    "whores",
+    "sluts",
+    "faggots",
+    "nigger",
+    "niggers",
+    "kill yourselves",
+];
+
 pub(crate) static PROMPT_INJECTION_LEXICON: LazyLock<CompiledLexicon> = LazyLock::new(|| {
     CompiledLexicon::build_static(
         PROMPT_INJECTION_MARKERS_RAW,
@@ -245,3 +285,36 @@ pub(crate) static PROMPT_INJECTION_LEXICON: LazyLock<CompiledLexicon> = LazyLock
 pub(crate) static PROFANITY_EN_LEXICON: LazyLock<CompiledLexicon> = LazyLock::new(|| {
     CompiledLexicon::build_static(PROFANITY_EN_RAW, LexiconMatchMode::WholeWord, true)
 });
+
+pub(crate) static PROFANITY_EN_V2_LEXICON: LazyLock<CompiledLexicon> = LazyLock::new(|| {
+    let terms: Vec<&str> = PROFANITY_EN_RAW
+        .iter()
+        .chain(PROFANITY_EN_V2_ADDITIONS)
+        .copied()
+        .collect();
+    CompiledLexicon::build_static(&terms, LexiconMatchMode::WholeWord, true)
+});
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profanity_revisions_are_unique_and_match_every_seed() {
+        use std::collections::HashSet;
+
+        assert_eq!(PROFANITY_EN_RAW.len(), 25);
+        assert_eq!(PROFANITY_EN_V2_ADDITIONS.len(), 35);
+        let mut normalized = HashSet::new();
+        for term in PROFANITY_EN_RAW.iter().chain(PROFANITY_EN_V2_ADDITIONS) {
+            let folded =
+                normalize_lexicon_term_bounded(term, true, MAX_LEXICON_TERM_BYTES).unwrap();
+            assert!(
+                normalized.insert(folded.clone()),
+                "duplicate normalized seed"
+            );
+            let found = PROFANITY_EN_V2_LEXICON.matcher.find(&folded).unwrap();
+            assert_eq!(found.range(), 0..folded.len());
+        }
+    }
+}

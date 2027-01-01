@@ -331,6 +331,22 @@ final class GuardPlan {
 }
 
 abstract final class GuardPolicies {
+  static GuardPlan chatSafety() =>
+      GuardPlan.compose([GuardPacks.preset.chatSafety.v1]);
+  static GuardPlan childSafety() =>
+      GuardPlan.compose([GuardPacks.preset.childSafety.v1]);
+  static GuardPlan enterprisePrivacy() =>
+      GuardPlan.compose([GuardPacks.preset.enterprisePrivacy.v1]);
+  static GuardPlan healthcarePrivacy() =>
+      GuardPlan.compose([GuardPacks.preset.healthcarePrivacy.v1]);
+  static GuardPlan aiPromptProtection() =>
+      GuardPlan.compose([GuardPacks.preset.aiPromptProtection.v1]);
+  static GuardPlan developerSecrets() =>
+      GuardPlan.compose([GuardPacks.preset.developerSecrets.v1]);
+  static GuardPlan safeLogging() =>
+      GuardPlan.compose([GuardPacks.preset.safeLogging.v1]);
+  static GuardPlan financialPrivacy() =>
+      GuardPlan.compose([GuardPacks.preset.financialPrivacy.v1]);
   static GuardPlan baselineV1() =>
       GuardPlan.compose([GuardPacks.baseline.supportedPiiAndSecrets.v1]);
   static GuardPlan extendedPrivacyV1() =>

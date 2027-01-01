@@ -22,6 +22,7 @@ private final class Session {
     var snapshots: [String: TextSnapshot] = [:]
     var policies: [String: ValidatedPolicy] = [:]
     var jobs: [String: EvaluationHandle] = [:]
+    var workflows: [String: GuardWorkflow] = [:]
     var streams: [String: StreamSession] = [:]
     var closing = false
 
@@ -130,6 +131,47 @@ private actor GuardBridge: GuardHostApi {
         }
     }
 
+    func openWorkflow(engineId: String, policyId: String, candidateId: String?, ttlSeconds: Int64) async throws -> String {
+        try safe {
+            let value = try session(engineId)
+            guard value.workflows.count < 8 else { throw failure("ResourceLimit") }
+            guard let policy = value.policies[policyId] else { throw failure("InvalidReference") }
+            guard let ttl = UInt32(exactly: ttlSeconds) else { throw failure("InvalidConfiguration") }
+            let candidate = try candidateId.map { key in
+                guard let candidate = value.policies[key] else { throw failure("InvalidReference") }
+                return candidate
+            }
+            let id = UUID().uuidString
+            value.workflows[id] = try value.engine.openWorkflow(policy: policy, candidate: candidate, ttlSeconds: ttl)
+            return id
+        }
+    }
+
+    func runWorkflow(engineId: String, workflowId: String, operation: String, inputs: [String]) async throws -> String {
+        let owner = try session(engineId)
+        guard let workflow = owner.workflows[workflowId] else { throw failure("ReleasedReference") }
+        guard (1...512).contains(inputs.count), inputs.reduce(0, { $0 + $1.utf8.count }) <= owner.maxInputBytes,
+              operation == "compare" || inputs.count == 1 else { throw failure("ResourceLimit") }
+        do {
+            let result: String
+            switch operation {
+            case "json": result = try await workflow.protectJson(input: inputs[0])
+            case "alias": result = try await workflow.pseudonymize(input: inputs[0])
+            case "restore": result = try workflow.restoreLocal(reply: inputs[0])
+            case "compare": result = try await workflow.compare(samples: inputs)
+            default: throw failure("InvalidConfiguration")
+            }
+            guard !owner.closing, owner.workflows[workflowId] != nil else { throw failure("Closed") }
+            return result
+        } catch let error as GuardError { throw failure(error) }
+          catch let error as PigeonError { throw error }
+          catch { throw failure("InternalFailure") }
+    }
+
+    func releaseWorkflow(engineId: String, workflowId: String) async throws {
+        try session(engineId).workflows.removeValue(forKey: workflowId)?.release()
+    }
+
     func packCatalog(engineId: String) async throws -> String {
         try safe { try session(engineId).engine.packCatalog() }
     }
@@ -227,6 +269,8 @@ private actor GuardBridge: GuardHostApi {
     func close(engineId: String) async throws {
         guard let value = sessions[engineId] else { return }
         value.closing = true
+        value.workflows.values.forEach { $0.release() }
+        value.workflows.removeAll()
         value.streams.values.forEach { _ = $0.cancel() }
         await value.engine.shutdown()
         value.streams.values.forEach { $0.release() }

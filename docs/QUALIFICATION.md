@@ -118,3 +118,29 @@ general host assurance from a corpus, sanitizer, emulator, alignment audit or so
 References: [Android 16 KB testing](https://developer.android.com/guide/practices/page-sizes#test),
 [Rust sanitizer support](https://doc.rust-lang.org/unstable-book/compiler-flags/sanitizer.html),
 [pub.dev automated publishing](https://dart.dev/tools/pub/automated-publishing).
+
+## Workflow and distribution parity
+
+The source lane checks the SDK version slots and locked catalog revisions.
+The workflow benchmark checks the compiled public inventory against Flutter.
+The staging gate also verifies the Maven group, name and version, generated
+binding and shared Kotlin files against the sources JAR. These supplement
+the existing native binary and producer checks.
+
+A disposable rehearsal with the checkout's version metadata produced
+a 10,253,863-byte XCFramework ZIP, 12,591,743-byte local SPM ZIP,
+4,535,147-byte unsigned Central ZIP, 12,985,346-byte Flutter input ZIP and
+137,189-byte Rust crate. These are compressed archives with differing contents.
+Record fresh sizes and checksums on the release commit. The crate used a
+local dirty-source packaging check. The staged Swift package ran 14 tests
+and the staged Flutter package ran 22. See the
+[workflow timings](BENCHMARKS.md#native-workflow-lab) for the distinct device
+checks. No tag, upload, signing approval or registry parity is implied.
+
+The archive-based Flutter publication dry run completed with zero warnings.
+Both Android engine binaries in the release example matched the staged
+manifest. All eight APK native libraries passed the ABI and alignment checks.
+An isolated metadata-only rehearsal synchronized the nine version files to
+`0.2.0-beta.1`. Calling `release_version.check` on this copy 100 times took
+1.75 ms at p50 and 1.84 ms at p95. The archive sizes above use the source
+checkout's existing version, not the proposed release version.
