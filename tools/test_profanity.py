@@ -6,6 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
+import train_lite
 import train_profanity as model
 
 
@@ -30,3 +31,30 @@ class SpellingModelTests(unittest.TestCase):
         self.assertTrue(all(re.fullmatch("[a-z]+", w) for w in positive | negative))
         for text in cases["variant"]:
             self.assertTrue(positive.isdisjoint(re.findall("[a-z]+", text.lower())))
+
+    def test_frozen_lite_v2_tables(self):
+        self.assertEqual(
+            hashlib.sha256(train_lite.OUT.read_bytes()).hexdigest(),
+            "627dc336fd464a1c8da53dccc2c466bd0b812e6db1a1074bb395cc230d352a82",
+        )
+        self.assertEqual(train_lite.collapse("abbbccca"), "abca")
+        self.assertEqual(train_lite.grams("abc"), [29, 786, 1539])
+        self.assertEqual(train_lite.prefix_key("fuckmuppet"), train_lite.prefix_key("fuck"))
+        self.assertNotEqual(train_lite.prefix_key("jackson"), train_lite.prefix_key("jackass"))
+
+    def test_stress_families_are_unique_and_excluded_from_fitting(self):
+        positive, negative = train_lite.dataset()
+        self.assertTrue(positive.isdisjoint(negative))
+        self.assertEqual((len(positive), len(negative)), (8607, 415833))
+        path = Path(__file__).parent / "bench/lite_stress.json"
+        data = json.loads(path.read_text())
+        seen = set()
+        for k in ("positive", "negative"):
+            for root in data[k]:
+                for suffix in data["suffix"]:
+                    w = train_lite.collapse(root + suffix)
+                    self.assertNotIn(w, seen)
+                    self.assertNotIn(w, positive)
+                    self.assertNotIn(w, negative)
+                    seen.add(w)
+        self.assertEqual(len(seen), 512)

@@ -13,6 +13,13 @@ class ContractTest {
                 assertNull(held.redactedText)
                 assertTrue(session.evaluateReport("Ship the shirt").canSubmit)
             }
+            engine.textSession(GuardPacks.MODERATION_PROFANITY_LITE_EN_V2).use { session ->
+                val held = session.redact("Synthetic shyt example")
+                assertEquals("needsReview", held.report.action)
+                assertFalse(held.report.canSubmit)
+                assertNull(held.redactedText)
+                assertTrue(session.evaluateReport("An editor reported ‘fuuuck’.").canSubmit)
+            }
         }
     }
 

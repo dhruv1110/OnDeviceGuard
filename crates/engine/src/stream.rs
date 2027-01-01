@@ -1193,7 +1193,10 @@ impl crate::GuardEngine {
         for rule in &plan.rules {
             // The word classifier needs the complete token. Keyword-prefix
             // holdback alone cannot guarantee equivalence for unseen variants.
-            if rule.descriptor.algorithm == Algorithm::ProfanityVariantEn {
+            if matches!(
+                rule.descriptor.algorithm,
+                Algorithm::ProfanityVariantEn | Algorithm::ProfanityVariantEnV2
+            ) {
                 return Err(Error::InvalidConfiguration);
             }
             if rule.descriptor.algorithm == Algorithm::Custom {

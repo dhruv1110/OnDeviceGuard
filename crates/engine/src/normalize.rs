@@ -92,6 +92,13 @@ fn fold_lexicon_char(c: char) -> char {
     }
 }
 
+// ASCII is invariant under NFKC and NFD. Case conversion and the curated
+// substitutions preserve byte width for every retained ASCII scalar.
+fn folded_ascii(byte: u8) -> Option<char> {
+    let c = char::from(byte);
+    (!is_stripped_lexicon_char(c, true)).then(|| fold_lexicon_char(c.to_ascii_lowercase()))
+}
+
 /// Normalizes a lexicon term or allowlist entry using the engine's exact lexicon pipeline:
 /// NFKC + zero-width/bidi stripping + Unicode lowercase, plus optional NFD diacritic strip,
 /// curated Cyrillic/Greek homoglyph folding, and leetspeak folding when `fold_obfuscation` is true.
@@ -111,6 +118,16 @@ pub(crate) fn normalize_lexicon_term_bounded(
         return Err(Error::InvalidPolicy);
     }
     let mut out = String::with_capacity(term.len());
+    // Session setup normalizes the complete built-in dictionary. Terms
+    // need no span map, so even CRLF can be folded byte by byte here.
+    if fold_obfuscation && term.is_ascii() {
+        out.extend(term.bytes().filter_map(folded_ascii));
+        return if out.is_empty() || out.len() > max_bytes {
+            Err(Error::InvalidPolicy)
+        } else {
+            Ok(out)
+        };
+    }
     for cluster in term.graphemes(true) {
         if fold_obfuscation {
             for c in cluster.nfkc() {
@@ -201,7 +218,17 @@ impl TextView {
                 return Err(Error::ResourceLimit);
             }
             let ns = text.len();
-            if fold_obfuscation {
+            // One-byte graphemes are already NFKC and NFD. Keep the same
+            // per-grapheme limits and span mapping, including the slow path
+            // for CRLF and ASCII bases with combining marks.
+            if fold_obfuscation && cluster.len() == 1 {
+                if let Some(mapped) = folded_ascii(cluster.as_bytes()[0]) {
+                    if text.len() + mapped.len_utf8() > max {
+                        return Err(Error::ResourceLimit);
+                    }
+                    text.push(mapped);
+                }
+            } else if fold_obfuscation {
                 for c in cluster.nfkc() {
                     for d in c.nfd() {
                         if is_stripped_lexicon_char(d, true) {
@@ -497,6 +524,60 @@ mod tests {
             Some(OriginalIndex::Ascii) => spans.input.is_ascii(),
             None => false,
         }
+    }
+
+    #[test]
+    fn folded_ascii_matches_term_pipeline_and_preserves_limits() {
+        let mut input = String::from("😀e\u{301}\r\n");
+        let ascii: String = (0..=127u8).map(char::from).collect();
+        let fast = normalize_lexicon_term(&ascii, true).unwrap();
+        // A non-ASCII prefix forces the original Unicode term pipeline.
+        assert_eq!(
+            normalize_lexicon_term(&format!("😀{ascii}"), true).unwrap(),
+            format!("😀{fast}")
+        );
+        assert!(fast.is_ascii());
+        assert!(normalize_lexicon_term("***", true).is_err());
+        assert!(normalize_lexicon_term_bounded("a*b", true, 2).is_err());
+        input.push_str(&ascii);
+        input.push_str("*Ａß");
+        let view = TextView::new_lexicon(&input, 4096, true, None, None, || false).unwrap();
+        let expected = normalize_lexicon_term(&input, true).unwrap();
+        assert_eq!(view.text.as_str(), expected);
+        let mut offset = 0;
+        for (start, cluster) in input.grapheme_indices(true) {
+            if cluster == "*" {
+                continue;
+            }
+            let term = normalize_lexicon_term(cluster, true).unwrap();
+            let end = offset + term.len();
+            let f = view.finding(offset, end, custom(), "test").unwrap();
+            assert_eq!(
+                (f.start_utf8 as usize, f.end_utf8 as usize),
+                (start, start + cluster.len())
+            );
+            let utf16 = input[..start].encode_utf16().count();
+            assert_eq!(
+                (f.start_utf16 as usize, f.end_utf16 as usize),
+                (utf16, utf16 + cluster.encode_utf16().count())
+            );
+            offset = end;
+        }
+        assert_eq!(offset, expected.len());
+        for (s, max, run, grapheme) in [
+            ("abc", 2, None, None),
+            ("a**b", 10, Some(1), None),
+            ("\r\n", 10, None, Some(1)),
+        ] {
+            assert!(matches!(
+                TextView::new_lexicon(s, max, true, run, grapheme, || false),
+                Err(Error::ResourceLimit)
+            ));
+        }
+        assert!(matches!(
+            TextView::new_lexicon("hello", 5, true, None, None, || true),
+            Err(Error::ResourceLimit)
+        ));
     }
 
     #[test]

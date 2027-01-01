@@ -1,8 +1,9 @@
 # Offline evaluation
 
 Run from the repository root. The harnesses use synthetic or explicitly approved
-data and keep model weights, dataset rows and logs outside the SDK. Keep results
-in ignored `.local/`. None of these commands publishes a package or a result.
+data. The SDK embeds the English Lite tables. Evaluation datasets and logs
+stay outside the SDK. Keep results in ignored `.local/`. None of these commands
+publishes a package or a result.
 
 ## Streaming
 
@@ -676,44 +677,150 @@ nonzero exit status for annotation disagreements.
 
 ## English Lite classifier
 
-The experimental [English Lite pack](MODERATION.md#english-lite) augments
-`moderation.profanityEn@v2`. Both run inside the same Rust engine. Reproduce
-the frozen v1 weights and the paired synthetic regression screen from the root.
+On **208 synthetic messages**, Lite v2 caught 27 more positives and
+raised 9 fewer false alarms than v1. Both packs use the same keyword list.
+The extra detections default to review. The model and rules run on the device.
+
+| Regression measure | Keywords only | Lite v1 | Lite v2 |
+| --- | ---: | ---: | ---: |
+| Recall on 88 positives | 18.2% | 58.0% | **88.6%** |
+| False alarms on 120 benign messages | 6.7% | 14.2% | **6.7%** |
+
+The [separate stress test](#two-million-generated-strings) checks stability
+across changes in spelling and case. Neither dataset estimates field accuracy.
+See [latency and memory](#latency-and-memory) for the cost of the full check.
+
+The opt-in [English Lite packs](MODERATION.md#english-lite) include
+`moderation.profanityEn@v2`. Reproduce the model files and compare the
+keyword pack, Lite v1 and Lite v2 from the repository root.
 
 ```sh
 python3 tools/train_profanity.py --check
+python3 tools/train_lite.py --check
 tools/cargo.sh run --release --locked -p ondevice-guard-core --example profanity_bench
+tools/cargo.sh run --release --locked -p ondevice-guard-core --example profanity_bench -- --stress
 ```
 
-The [trainer](../tools/train_profanity.py) uses project-authored English
-seeds and synthetic spelling changes. It fits logistic regression on
-1,064 positive and 3,074 negative word forms using 40 seeded SGD epochs.
-Unique trigrams include word boundaries. Quantization rounds coefficients
-to signed 8-bit integers and folds the intercept and a 0.8 training-score
-cutoff into an integer threshold of 166. Scores are uncalibrated. Each
-token uses at most 24 feature indices and a shared 27³-byte table.
-CI reproduces the coefficients, checks their frozen digest and runs the
-paired screen. Training and evaluation examples stay outside SDK archives.
+### What changed
 
-| Synthetic slice | Messages | v2 flags | Lite flags |
+The [v1 trainer](../tools/train_profanity.py) fits a logistic regression
+on 1,064 positive and 3,074 negative word forms with 40 seeded epochs.
+It counts unique trigrams including boundaries and uses threshold 166.
+The [v2 trainer](../tools/train_lite.py) uses a synthetic pool of 8,607
+positive and 415,833 negative run-collapsed forms. It samples negatives,
+revisits difficult examples and pairs the same endings with benign and
+profane roots over 28 seeded epochs. The model checks a prefix learned
+from positive forms. It collapses repeated letters before scoring trigrams.
+It uses signed INT8 weights and threshold 97. Neither score is calibrated.
+The v2 detector adds mask, phrase and quoted-example rules. A narrow
+doubled-c fallback reuses the v1 score before discarding a candidate.
+The numbers below measure the full pack, including these rules.
+
+Both revisions now use packed, read-only tables with a bitmap and a
+base offset for each block of 64 coefficients. A test compares all 19,683
+v1 coefficients with the original dense reference. Total model storage
+including both sets of weights, indexes, prefixes and the 128-byte initial
+pair filter is **12,567 bytes**
+(previously 19,683 bytes). This excludes instructions, catalog entries,
+engine state and the host runtime. V2 uses no per-token heap allocation.
+The normal CI screen checks model regeneration, pinned
+digests, the storage limit and the smaller regression sets.
+
+### Accuracy and error analysis
+
+| Synthetic slice | Messages | Keywords flagged | Lite v1 flagged | Lite v2 flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Standard keyword examples | 16 | 16 | 16 | 16 |
+| Original variants | 40 | 0 | 21 | 40 |
+| Original benign messages | 64 | 0 | 0 | 0 |
+| Original benign context | 8 | 4 | 8 | 4 |
+| Additional variants | 32 | 0 | 14 | 22 |
+| Additional benign messages | 32 | 0 | 0 | 0 |
+| Additional benign context | 16 | 4 | 9 | 4 |
+
+A flag means at least one finding in a complete result. Across the
+[original examples](../tools/bench/profanity_eval.json) and the
+[additional challenge](../tools/bench/lite_challenge.json), Lite v2
+caught 78 of 88 positives and flagged 8 of 120 benign messages, compared
+with 51 and 17 respectively for Lite v1. The eight remaining false
+positives all include a keyword match. All 19 original misses were
+recovered. The ten misses in the additional challenge include unfamiliar
+compounds (`asswhistle`), transpositions (`fukcing`), substitutions
+(`phuqq`) and euphemisms (`go f yourself`). Spelling families informed
+training, and examples from both sets informed development, including
+the handling of quoted reports. These are regression results. A quoted
+variant near a teaching cue can still be abusive.
+
+As an additional vocabulary check, the default keyword pack flagged 7
+of 234,288 distinct 3–24 letter ASCII entries from the local macOS
+`/usr/share/dict/web2` dictionary after lowercasing. Lite v1 flagged 351
+entries and Lite v2 flagged 35, including those 7. Eleven flags were
+unique to v2. These entries have no abuse labels and the dictionary was
+consulted during development, so this measures flag frequency only.
+The dictionary is neither bundled nor used to fit the model.
+
+### Two million generated strings
+
+The [stress generator](../crates/engine/examples/profanity_bench.rs)
+combines 16 stems per class and 16 suffixes from a
+[separate fixture](../tools/bench/lite_stress.json). The first four runs
+each get four length choices and two case choices. The 512 distinct
+canonical families each produce 4,096 unique surfaces. Python tests check
+the canonical compounds are absent from the v2 training pool. The families
+share roots with training and informed tuning. The small CI run uses one
+surface per family. The optional full run checks both Lite packs on every
+string, validates completion and checks whole-token spans on hits.
+
+| Synthetic class | Strings | Lite v1 flags | Lite v2 flags |
 | --- | ---: | ---: | ---: |
-| Standard keyword examples | 16 | 16 | 16 |
-| Other spellings and compounds | 40 | 0 | 21 |
-| Ordinary benign messages | 64 | 0 | 0 |
-| Benign quotations, reports and other context | 8 | 4 | 8 |
+| Profane compounds | 1,048,576 | 489,648 | 1,040,384 |
+| Benign compounds | 1,048,576 | 14,032 | 0 |
 
-A flag means at least one finding. All 128 messages completed on both
-paths. The combined pack retained every keyword match, added 21 detections,
-missed 19 positives and introduced four additional false alarms. This is a
-[synthetic regression set](../tools/bench/profanity_eval.json). The variant
-slice excludes exact positive training words. Word families overlap and
-some spelling patterns informed development. These results cannot estimate
-production accuracy. Keep model-only detections on review and validate
-independently with representative data before deployment.
+V2 missed two positive families (8,192 strings). Both scored just below
+the 97-point cutoff, at 95 and 96. The generated set
+primarily tests repeated letters and case invariance. Its size does not
+represent millions of independent language judgments. Validate each
+deployment on representative messages from the intended community.
 
-On arm64 macOS, median p50 / p95 across five release-mode runs was
-**10.417 / 18.584 µs** for v2 and **10.792 / 18.833 µs** for Lite.
-Each run reused two sessions, warmed each message once, and alternated
-order for 20 timed evaluations per message (2,560 per pack). The timer
-covers the text session evaluation, including queueing. Timing varies by
-host and these measurements do not establish physical-device latency.
+### Latency and memory
+
+The folded lexicon path skips redundant Unicode normalization for ASCII
+dictionary terms during setup and single-byte graphemes during evaluation.
+The release Rust benchmark on arm64 macOS reused sessions, warmed each
+original message once and rotated order for 21 timed rounds per message
+(2,688 per pack). A preserved pre-change executable retained its original
+20 timed rounds. Median latencies over 12 alternating runs were as follows.
+
+| Desktop, original 128 messages | p50 (µs) | p95 (µs) |
+| --- | ---: | ---: |
+| Original Lite v1 | 9.855 | 14.646 |
+| Packed Lite v1 | 10.459 | 14.146 |
+| Lite v2 | 10.313 | 14.104 |
+
+Desktop p95 improved, while median latency increased by 0.46 µs
+against the original build. V2 was slightly faster than packed v1
+in the same executable at both percentiles.
+
+A separate Android API 36 arm64 emulator comparison used 16 KiB pages,
+the frozen 0.2.0 candidate core and the same source with updated Rust
+detection. Five batches each alternated 60 fresh native processes per
+version. Each process checked one initial variant, the original 128
+messages, then 24 identical benign 1 KiB inputs. The table shows the
+median of the five batch percentiles in microseconds.
+
+| Interval | Original p50 / p95 | Lite v2 p50 / p95 |
+| --- | ---: | ---: |
+| Engine creation through first result | 559.271 / 667.458 | 536.875 / 657.083 |
+| Reused session, short text | 63.292 / 96.500 | 62.250 / 95.458 |
+| Reused session, 1 KiB | 159.875 / 202.792 | 116.791 / 161.083 |
+
+Separate memory runs used 20 fresh processes per version per batch.
+Median proportional set size increase from before engine creation was
+1,072 → 1,024 KiB after the first result and 1,168 → 1,128 KiB after
+the workload. These snapshots include the harness and are not peak RAM.
+The standalone probe executable grew by 9,448 bytes. Small differences
+between timing runs vary with scheduling. An earlier development build
+measured alongside the stress test had worse short-text p95 (315 → 397 µs) and 1 KiB p95
+(524 → 655 µs). The isolated comparison measures native Rust including
+queueing, excluding app startup, SDK bridges and UI. It does not establish
+a latency guarantee under load or physical-device performance.

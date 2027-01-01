@@ -122,6 +122,8 @@ pub const PRESET_SAFE_LOGGING_V1: &str = "preset.safeLogging@v1";
 pub const PRESET_FINANCIAL_PRIVACY_V1: &str = "preset.financialPrivacy@v1";
 /// moderation.profanityLiteEn@v1
 pub const MODERATION_PROFANITY_LITE_EN_V1: &str = "moderation.profanityLiteEn@v1";
+/// moderation.profanityLiteEn@v2
+pub const MODERATION_PROFANITY_LITE_EN_V2: &str = "moderation.profanityLiteEn@v2";
 
 /// Official pinned detector IDs.
 pub mod detectors {
@@ -239,4 +241,6 @@ pub mod detectors {
     pub const PROFANITY_ES_V1: &str = "profanityEs@v1";
     /// profanityVariantEn@v1
     pub const PROFANITY_VARIANT_EN_V1: &str = "profanityVariantEn@v1";
+    /// profanityVariantEn@v2
+    pub const PROFANITY_VARIANT_EN_V2: &str = "profanityVariantEn@v2";
 }

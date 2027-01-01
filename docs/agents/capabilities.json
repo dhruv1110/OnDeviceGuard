@@ -523,6 +523,16 @@
       "evidence": "englishWordClassifier",
       "label": "PROFANITY",
       "defaultAction": "needsReview"
+    },
+    {
+      "id": "profanityVariantEn@v2",
+      "category": "profanity",
+      "coverage": "Experimental English INT8 spelling model with run folding, masked forms and narrow quoted-example handling. Full snapshots only",
+      "algorithm": "profanityVariantEnV2",
+      "view": "lexicon",
+      "evidence": "englishSpellingHybrid",
+      "label": "PROFANITY",
+      "defaultAction": "needsReview"
     }
   ],
   "packs": [
@@ -1016,6 +1026,15 @@
       "id": "moderation.profanityLiteEn@v1",
       "detectors": [
         "profanityVariantEn@v1"
+      ],
+      "includes": [
+        "moderation.profanityEn@v2"
+      ]
+    },
+    {
+      "id": "moderation.profanityLiteEn@v2",
+      "detectors": [
+        "profanityVariantEn@v2"
       ],
       "includes": [
         "moderation.profanityEn@v2"

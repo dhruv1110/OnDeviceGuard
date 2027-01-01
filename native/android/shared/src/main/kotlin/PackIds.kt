@@ -63,6 +63,7 @@ object GuardPacks {
     const val PRESET_SAFE_LOGGING_V1 = "preset.safeLogging@v1"
     const val PRESET_FINANCIAL_PRIVACY_V1 = "preset.financialPrivacy@v1"
     const val MODERATION_PROFANITY_LITE_EN_V1 = "moderation.profanityLiteEn@v1"
+    const val MODERATION_PROFANITY_LITE_EN_V2 = "moderation.profanityLiteEn@v2"
 }
 
 object GuardDetectors {
@@ -123,4 +124,5 @@ object GuardDetectors {
     const val PROFANITY_HINGLISH_V1 = "profanityHinglish@v1"
     const val PROFANITY_ES_V1 = "profanityEs@v1"
     const val PROFANITY_VARIANT_EN_V1 = "profanityVariantEn@v1"
+    const val PROFANITY_VARIANT_EN_V2 = "profanityVariantEn@v2"
 }

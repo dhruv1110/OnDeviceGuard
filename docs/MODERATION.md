@@ -6,38 +6,54 @@ Apps supply the model for semantic classification.
 
 ## English Lite
 
-Select **`moderation.profanityLiteEn@v1`** for complete text snapshots.
-This experimental pack includes `moderation.profanityEn@v2` and adds a
-19,683-byte INT8 coefficient table compiled into Rust. No setup, downloads,
-network requests, external runtime or callbacks are required. Existing packs
-and presets remain unchanged.
+Select **`moderation.profanityLiteEn@v2`** on complete text snapshots for
+the revised experimental classifier. The SDK includes the model. It runs
+in Rust with no downloads, callbacks or network requests. Existing packs
+and presets keep their behavior. Choose one Lite revision per policy.
 
 | SDK | Pack selector |
 | --- | --- |
-| Flutter | `GuardPacks.moderation.profanityLiteEn.v1` |
-| Swift | `GuardPacks.moderationProfanityLiteEnV1` |
-| Kotlin | `GuardPacks.MODERATION_PROFANITY_LITE_EN_V1` |
-| Rust | `packs::ids::MODERATION_PROFANITY_LITE_EN_V1` |
+| Flutter | `GuardPacks.moderation.profanityLiteEn.v2` |
+| Swift | `GuardPacks.moderationProfanityLiteEnV2` |
+| Kotlin | `GuardPacks.MODERATION_PROFANITY_LITE_EN_V2` |
+| Rust | `packs::ids::MODERATION_PROFANITY_LITE_EN_V2` |
 
-The pinned v2 rule still redacts its exact hits. The separate
-`profanityVariantEn@v1` detector skips v2 words and reports
-`englishWordClassifier` evidence on a likely variant. Its default
-`needsReview` decision holds the entire submission and withholds any
-redacted copy. Existing stronger blocks win. Keep the review action while
-assessing false positives. Compare `fuuuck` (review), `sh1t` (keyword
-redaction) and `Ship the shirt` (clean).
+Both revisions include `moderation.profanityEn@v2`. Exact keyword hits such
+as `sh1t` keep their redaction and do not generate duplicate variant
+findings. A supplemental hit such as `shyt` defaults to `needsReview`,
+holds the submission and withholds any redacted copy. Blocks take priority.
+Keep review enabled while assessing false alarms.
 
-This linear classifier scores unique character trigrams on folded whole
-words of 4–24 ASCII letters. Digits and symbols alone cannot trigger it.
-Non-English words, names, spelling variations and quotations can be
-misclassified. The classifier cannot reason about intent, phrases or who
-is being addressed. Inputs outside its token scope still get the keyword
-checks. Streaming rejects this pack with `InvalidConfiguration`. For live
-streams use v2 and check a complete snapshot with Lite before committing.
+- **Lite v1** uses `profanityVariantEn@v1` with `englishWordClassifier`
+  evidence and scores unique trigrams in folded 4–24 letter words. It
+  makes no exception for quotations.
+- **Lite v2** uses `profanityVariantEn@v2` with `englishSpellingHybrid`
+  evidence. It collapses repeated letters in folded 3–24 letter words,
+  checks learned prefixes and scores character trigrams. Additional rules
+  handle selected masked forms such as `sh!t` and a targeted euphemism.
+  A narrow doubled-c fallback checks the original v1 spelling score.
+  Update detector overrides and exclusions to use the new ID explicitly.
 
-See [training, false alarms and measured overhead](BENCHMARKS.md#english-lite-classifier).
+For the review action only, v2 can skip an isolated, quoted variant near a
+spelling, teaching or reporting cue. For example, `An editor reported ‘shyt’.`
+can pass, while `You are a ‘shyt’.` requests review. This bounded heuristic
+can be fooled and can still miss abuse. Quotation marks alone do not clear
+a hit. The exception never clears keyword findings or a separate rule.
 Use a separate [semantic rule](LOCAL_AI.md#add-context-to-keyword-checks)
-if you need context. It cannot reverse a prior match.
+when context matters. It cannot reverse an earlier match.
+
+Names, unfamiliar compounds and dialects can produce errors. Neither
+revision reasons about intent or supports incremental streams. Stream
+with the keyword pack if needed and evaluate a complete snapshot with
+Lite before submission. A streaming configuration containing Lite returns
+`InvalidConfiguration`.
+
+On 208 synthetic messages, the keyword pack caught 16 of 88 positives.
+Lite v1 caught 51 and Lite v2 caught 78. Both the keyword pack and Lite v2
+flagged 8 of 120 benign messages, including quotations. Lite v1 flagged 17.
+Use [policy comparison](WORKFLOWS.md#compare-stage-and-roll-back) to measure
+the change in review volume on your own representative examples before rollout.
+See [training, false alarms and measured overhead](BENCHMARKS.md#english-lite-classifier).
 
 ## Granular moderation
 

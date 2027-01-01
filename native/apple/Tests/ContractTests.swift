@@ -24,6 +24,29 @@ final class ContractTests: XCTestCase {
         await engine.shutdown()
     }
 
+    func testLiteV2SpellingReview() async throws {
+        let engine = try GuardEngine(limits: nil)
+        do {
+            let session = try engine.textSession(packs: [GuardPacks.moderationProfanityLiteEnV2])
+            do {
+                let held = try await session.redact("Synthetic shyt example")
+                XCTAssertEqual(held.report.action, "needsReview")
+                XCTAssertFalse(held.report.canSubmit)
+                XCTAssertNil(held.redactedText)
+                let clean = try await session.evaluateReport("An editor reported ‘fuuuck’.")
+                XCTAssertTrue(clean.canSubmit)
+            } catch {
+                await session.close()
+                throw error
+            }
+            await session.close()
+        } catch {
+            await engine.shutdown()
+            throw error
+        }
+        await engine.shutdown()
+    }
+
     func testPhoneV2Boundaries() async throws {
         let engine = try GuardEngine(limits: nil)
         do {

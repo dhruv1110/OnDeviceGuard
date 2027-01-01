@@ -127,10 +127,13 @@ reclaimed language or clinical context. See [selection criteria and research
 references](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md)
 before upgrading. The detector ID for v2 exclusions/overrides is `profanityEn@v2`.
 
-The experimental `moderation.profanityLiteEn@v1` pack includes v2 and
-adds a built-in INT8 word classifier for folded 4–24 letter English spelling
-variants. Model-only hits default to review. No intent or quotation detection
-is provided. Use full snapshots only. The streaming API rejects this pack.
+The experimental `moderation.profanityLiteEn@v2` pack includes the English
+v2 keywords, an INT8 spelling model for folded 3–24 letter words and a few
+masked or phrase rules. Repeated letters collapse during scoring. Bounded
+reporting cues can suppress a quoted variant for the review action only.
+Keyword findings are unaffected. Lite v1 still scores 4–24 letter words
+without quotation handling. Both revisions default to review for extra
+hits, require full snapshots, reject streams and cannot infer intent.
 See the [English Lite scope](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md#english-lite).
 
 Regional and financial rules use the identifier view. Moderation and `termList@v1` rules use the dedicated lexicon view. Contacts, service credentials and app regex rules inspect original text. The separately locked v2 corpus covers selected new examples. No built-in neural weights, OCR or image analysis are bundled in the core binary.

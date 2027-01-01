@@ -179,6 +179,18 @@
         </p>
       </article>
     </div>
+    <section class="lite-results reveal" aria-labelledby="lite-results-title">
+      <div>
+        <span class="section-kicker">English Lite v2 · Experimental</span>
+        <h3 id="lite-results-title">Catch more spellings offline</h3>
+        <p>In a 208-message synthetic test, Lite v2 caught 27 more positives than Lite v1 and raised 9 fewer false alarms. Extra matches request review.</p>
+        <a href="{{ASSET_PREFIX}}docs/#english-lite">Explore the tests and model limits →</a>
+      </div>
+      <dl aria-label="Lite v1 compared with Lite v2">
+        <div><dt>Positives caught out of 88</dt><dd><span>51 →</span> 78</dd></div>
+        <div><dt>False alarms out of 120</dt><dd><span>17 →</span> 8</dd></div>
+      </dl>
+    </section>
   </div>
 </section>
 
@@ -687,7 +699,7 @@ ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
       <details class="faq-item">
         <summary>Do I need to install a model?</summary>
         <div class="faq-body">
-          The optional English Lite spelling model runs offline. Version 0.2.0 lets you connect an optional adapter with <code>GuardEscalator</code>. Evaluate model size, memory, errors and data handling separately.
+          The optional English Lite v2 model checks repeated letters and masked spellings offline. Version 0.2.0 lets you connect an optional adapter with <code>GuardEscalator</code>. Evaluate model size, memory, errors and data handling separately.
         </div>
       </details>
 
