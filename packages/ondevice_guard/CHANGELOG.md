@@ -1,20 +1,31 @@
 ## Unreleased
 
-- Read engine-local impact counts and export a versioned JSON snapshot with no telemetry.
-- Document public Flutter APIs and enforce 90% Dart documentation coverage in CI.
+First stable release of the deterministic SDK for Flutter, Swift, Kotlin and Rust.
+See the [migration guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/NEXT_RELEASE.md).
 
-- Add opt-in phone v2 and contact v3 packs for English call cues, standalone formats and spaced extensions.
+### Stable workflows
 
-- Add eight pinned policies and a bounded workflow for JSON, local aliases and policy comparison.
-- Add granular English moderation, an expanded English v2 pack and opt-in Hindi, Hinglish and Spanish starter lists.
-- Add category-specific actions and thresholds. Update exhaustive category switches for threat, self-harm disclosure and self-harm encouragement.
-
-- Add session-level multi-field submission and optional exact field checks.
+- Check a whole form in one session and optionally require exact field names.
 - Bound service redactions alongside other checks and drain native reads during close.
-- Add streaming holdback, inline redaction, upstream cancellation and local LLM callbacks.
-- Add opt-in moderation packs, custom term lists, highlighting and diagnostics export.
-- Support experimental quantized CPU classification with a caller-supplied calibrated model.
-- Reject document-level semantic policies on incremental streams. Use a snapshot for a full document decision.
+- Stream with holdback, inline redaction and upstream cancellation.
+- Use eight pinned policies and bounded workflows for JSON, local aliases and policy comparison.
+- Read engine-local counts for evaluated and flagged texts, redaction decisions and copies read. Export a versioned JSON snapshot with zero telemetry.
+- Configure English moderation packs, custom term lists, category-specific actions and thresholds. Highlight matches and export content-free diagnostics.
+- Document public Flutter APIs and enforce at least 90% Dart API documentation coverage in CI.
+
+### Opt-in previews and experimental features
+
+- Select `moderation.profanityLiteEn@v1` to supplement English v2 keywords with a built-in INT8 spelling classifier. Model-only matches request review. Use complete text snapshots. Streams reject this pack.
+
+- Preview `contact.phone@v2` and `contact.all@v3` for English call cues, standalone formats and spaced extensions. Existing pinned selections keep their behavior.
+- Preview Hindi, Hinglish and Spanish moderation lists. Review false positives for your users and language.
+- Add experimental local model callbacks for contextual profanity and prompt injection. Apps supply their own semantic model. The optional quantized CPU classifier accepts calibrated heads. The included trainer targets prompt injection only.
+
+### Migration
+
+- Rebuild both sides of the Flutter bridge and keep all native binaries aligned.
+- Review exhaustive category switches for profanity, threats, self-harm disclosure and self-harm encouragement. Rust callers must handle `EscalationTrigger::CompactCascade` and clone owned triggers.
+- Use a deterministic plan for streams. A document-level semantic policy requires a separate full snapshot.
 
 ## 0.1.0-beta.3
 

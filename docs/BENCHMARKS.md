@@ -673,3 +673,47 @@ executable outside `target/`, then rebuild the optimized example. Add
 above. The comparison prints both timing series and the shared accuracy
 metrics, rejects incomplete runs or differing metrics and preserves the
 nonzero exit status for annotation disagreements.
+
+## English Lite classifier
+
+The experimental [English Lite pack](MODERATION.md#english-lite) augments
+`moderation.profanityEn@v2`. Both run inside the same Rust engine. Reproduce
+the frozen v1 weights and the paired synthetic regression screen from the root.
+
+```sh
+python3 tools/train_profanity.py --check
+tools/cargo.sh run --release --locked -p ondevice-guard-core --example profanity_bench
+```
+
+The [trainer](../tools/train_profanity.py) uses project-authored English
+seeds and synthetic spelling changes. It fits logistic regression on
+1,064 positive and 3,074 negative word forms using 40 seeded SGD epochs.
+Unique trigrams include word boundaries. Quantization rounds coefficients
+to signed 8-bit integers and folds the intercept and a 0.8 training-score
+cutoff into an integer threshold of 166. Scores are uncalibrated. Each
+token uses at most 24 feature indices and a shared 27³-byte table.
+CI reproduces the coefficients, checks their frozen digest and runs the
+paired screen. Training and evaluation examples stay outside SDK archives.
+
+| Synthetic slice | Messages | v2 flags | Lite flags |
+| --- | ---: | ---: | ---: |
+| Standard keyword examples | 16 | 16 | 16 |
+| Other spellings and compounds | 40 | 0 | 21 |
+| Ordinary benign messages | 64 | 0 | 0 |
+| Benign quotations, reports and other context | 8 | 4 | 8 |
+
+A flag means at least one finding. All 128 messages completed on both
+paths. The combined pack retained every keyword match, added 21 detections,
+missed 19 positives and introduced four additional false alarms. This is a
+[synthetic regression set](../tools/bench/profanity_eval.json). The variant
+slice excludes exact positive training words. Word families overlap and
+some spelling patterns informed development. These results cannot estimate
+production accuracy. Keep model-only detections on review and validate
+independently with representative data before deployment.
+
+On arm64 macOS, median p50 / p95 across five release-mode runs was
+**10.417 / 18.584 µs** for v2 and **10.792 / 18.833 µs** for Lite.
+Each run reused two sessions, warmed each message once, and alternated
+order for 20 timed evaluations per message (2,560 per pack). The timer
+covers the text session evaluation, including queueing. Timing varies by
+host and these measurements do not establish physical-device latency.

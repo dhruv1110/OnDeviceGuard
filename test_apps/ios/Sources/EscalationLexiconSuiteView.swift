@@ -99,6 +99,22 @@ struct EscalationLexiconSuiteView: View {
             ))
             await lexSession.close()
 
+            let lite = try engine.textSession(packs: [GuardPacks.moderationProfanityLiteEnV1])
+            do {
+                let held = try await lite.redact("Synthetic fuuuck example")
+                let control = try await lite.evaluateReport("Ship the shirt")
+                items.append(CheckItem(
+                    name: "Lightweight English spelling model",
+                    passed: held.report.action == "needsReview" && !held.report.canSubmit
+                        && held.redactedText == nil && control.canSubmit,
+                    detail: "Offline review and benign control"
+                ))
+            } catch {
+                await lite.close()
+                throw error
+            }
+            await lite.close()
+
             // 2-4. Cascade: Short-circuit, Fallback, StrictLocal gate
             let cascadePolicy = PackPolicyBuilder(id: "cascade", version: "1")
                 .including(GuardPacks.moderationPromptInjectionV1)

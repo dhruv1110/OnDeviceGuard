@@ -274,6 +274,20 @@ def packet_count(text):
     return counts[0]
 
 
+def wait_for_rooted_emulator(target):
+    """adb root restarts adbd. Wait only for read-only readiness before installing."""
+    deadline = time.monotonic() + 45
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            if target.run("shell", "id", "-u", timeout=min(5, remaining)).strip() == "0":
+                return
+        except (ValueError, subprocess.TimeoutExpired):
+            # Device may disappear during the adbd restart.
+            pass
+        time.sleep(min(1, max(0, deadline - time.monotonic())))
+    raise ValueError("Rooted emulator unavailable")
+
+
 def android(adb, serial, apk, manifest, smoke_output=None):
     OUT.mkdir(parents=True, exist_ok=True)
     output = OUT / "android.json"
@@ -284,24 +298,26 @@ def android(adb, serial, apk, manifest, smoke_output=None):
     chain = "ODG_CD_" + uuid.uuid4().hex[:12]
     installed = []
     fingerprint = source_fingerprint()
+    stage = "verify-emulator"
     try:
         require(target.property("ro.kernel.qemu") == "1", "A selected emulator is required")
         require(
             target.run("shell", "getconf", "PAGE_SIZE").strip() == "16384",
             "Actual 16 KB pages required",
         )
+        stage = "restart-adbd"
         target.run("root")
-        target.run("wait-for-device")
-        require(
-            target.run("shell", "id", "-u").strip() == "0",
-            "Rooted emulator required for observation",
-        )
+        stage = "wait-for-root"
+        wait_for_rooted_emulator(target)
+        stage = "install-host"
         target.run("install", "-r", str(apk), timeout=180)
+        stage = "bind-host-uid"
         packages = target.run("shell", "cmd", "package", "list", "packages", "-U", PACKAGE)
         matched = re.fullmatch(r"package:" + re.escape(PACKAGE) + r" uid:(\d+)\s*", packages)
         require(matched, "Cannot bind the test host UID")
         uid = matched[1]
         for tool, address in (("iptables", "127.0.0.1"), ("ip6tables", "::1")):
+            stage = "install-firewall-" + tool
             target.run("shell", tool, "-w", "-N", chain)
             installed.append((tool, False))
             target.run("shell", tool, "-w", "-A", chain, "-j", "REJECT")
@@ -322,6 +338,7 @@ def android(adb, serial, apk, manifest, smoke_output=None):
             installed[-1] = (tool, True)
             # Loopback positive controls do not send anything off-device. The same UID crosses the same hooks.
             for protocol in ("", "-u "):
+                stage = "control-" + tool + ("-udp" if protocol else "-tcp")
                 before = packet_count(
                     target.run("shell", tool, "-w", "-L", chain, "-n", "-v", "-x")
                 )
@@ -332,9 +349,12 @@ def android(adb, serial, apk, manifest, smoke_output=None):
                 )
                 count = packet_count(target.run("shell", tool, "-w", "-L", chain, "-n", "-v", "-x"))
                 require(count > before, "Network protocol positive control failed")
+            stage = "reset-counters-" + tool
             target.run("shell", tool, "-w", "-Z", chain)
         report["positiveControlPassed"] = True
+        stage = "host-smoke"
         require(run_smoke(adb, serial, apk, smoke, manifest), "Observed host smoke failed")
+        stage = "verify-evidence"
         counts = [
             packet_count(target.run("shell", tool, "-w", "-L", chain, "-n", "-v", "-x"))
             for tool, _ in installed
@@ -352,7 +372,7 @@ def android(adb, serial, apk, manifest, smoke_output=None):
         )
         report["passed"] = sum(counts) == 0 and source_fingerprint() == fingerprint
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        report["failureType"] = type(error).__name__
+        report.update(failureType=type(error).__name__, failureStage=stage)
     finally:
         cleanup = True
         for tool, hooked in reversed(installed):

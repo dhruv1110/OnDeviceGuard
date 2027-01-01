@@ -30,7 +30,7 @@
         </span>
         <span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-          Streaming and moderation in the source build
+          Streaming and moderation in 0.2.0
         </span>
         <span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
@@ -111,7 +111,7 @@
     </div>
     <div class="trust-item">
       <span class="trust-value">Shared Rust Core</span>
-      <span class="trust-label">Use one engine across platforms without bundled model weights</span>
+      <span class="trust-label">Use one engine across platforms without a model download</span>
     </div>
     <div class="trust-item">
       <span class="trust-value">{{DETECTOR_COUNT}} Detectors</span>
@@ -142,7 +142,7 @@
         <span class="usecase-tag">Chat &amp; Community Safety</span>
         <h3>Profanity, Abuse &amp; Custom Wordlists</h3>
         <p>
-          Use <code>moderation.profanityEn@v2</code> for 60 curated English terms in the source build. Try separate actions with <code>moderation.granularEn@v1</code> or add Hindi, Hinglish and Spanish with <code>moderation.multilingual@v1</code>. Test common spellings and harmless lookalikes. <a href="{{ASSET_PREFIX}}docs/#local-moderation">Review coverage and context limits</a>.
+          Use <code>moderation.profanityEn@v2</code> for 60 curated English terms in 0.2.0. Try separate actions with <code>moderation.granularEn@v1</code> or add Hindi, Hinglish and Spanish with <code>moderation.multilingual@v1</code>. Test common spellings and harmless lookalikes. <a href="{{ASSET_PREFIX}}docs/#local-moderation">Review coverage and context limits</a>.
         </p>
       </article>
 
@@ -296,7 +296,7 @@
     <div class="section-header reveal">
       <span class="section-kicker">How It Works</span>
       <h2>Check the text at the point of use</h2>
-      <p>Your app decides when to check and what to save. Use the source build for word lists and streaming.</p>
+      <p>Your app decides when to check and what to save. Use 0.2.0 for word lists and streaming.</p>
     </div>
 
     <div class="grid-3 reveal">
@@ -454,7 +454,7 @@ ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
       <span class="section-kicker">Interactive Policy Builder</span>
       <h2>Choose rules for your app</h2>
       <p>
-        Select rules for the source build. Use the generated Flutter configuration or shared JSON as a starting point. If you clear all optional packs and terms, the builder restores the baseline checks.
+        Select rules for 0.2.0. Use the generated Flutter configuration or shared JSON as a starting point. If you clear all optional packs and terms, the builder restores the baseline checks.
       </p>
     </div>
 
@@ -680,14 +680,14 @@ ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
       <details class="faq-item" open>
         <summary>How do I filter words and phrases?</summary>
         <div class="faq-body">
-          In the source build, enable <code>moderation.profanityEn@v1</code> or define up to 2,048 phrases per <code>termList@v1</code> rule. Start with whole-word matching. Test ordinary messages alongside disguised terms before enabling broader matching.
+          In 0.2.0, enable <code>moderation.profanityEn@v1</code> or define up to 2,048 phrases per <code>termList@v1</code> rule. Start with whole-word matching. Test ordinary messages alongside disguised terms before enabling broader matching.
         </div>
       </details>
 
       <details class="faq-item">
         <summary>Do I need to install a model?</summary>
         <div class="faq-body">
-          The SDK ships without model weights. The source build lets you connect an optional adapter with <code>GuardEscalator</code>. Evaluate model size, memory, errors and data handling separately.
+          The optional English Lite spelling model runs offline. Version 0.2.0 lets you connect an optional adapter with <code>GuardEscalator</code>. Evaluate model size, memory, errors and data handling separately.
         </div>
       </details>
 
@@ -708,7 +708,7 @@ ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }</code></pre>
       <details class="faq-item">
         <summary>Do Flutter, Swift, or Kotlin developers need Rust installed?</summary>
         <div class="faq-body">
-          Registry and SwiftPM releases include native binaries. Building the current source preview requires Rust and the platform build tools.
+          Registry and SwiftPM releases include native binaries. Building from source requires Rust and the platform build tools.
         </div>
       </details>
     </div>

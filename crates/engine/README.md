@@ -2,6 +2,13 @@
 
 Pure Rust deterministic text checks with explicit per-rule coverage and redaction.
 
+Version 0.2.0 is the first stable release of the deterministic SDK. Use
+`ondevice-guard-core = "=0.2.0"` for an exact Cargo pin.
+[Migration notes](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/NEXT_RELEASE.md)
+cover the new trigger, result fields and opt-in packs. Use `packs::ids::MODERATION_PROFANITY_LITE_EN_V1`
+for the experimental built-in spelling model on full snapshots. A contextual
+semantic check requires a caller-supplied model.
+
 ## Guard a submission
 
 Choose explicit pack versions and reuse one session per workflow. In this example,

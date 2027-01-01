@@ -140,6 +140,25 @@ class _EscalationLexiconSuiteScreenState
         await lexSession.close();
       }
 
+      final lite = await guard.createTextSession(
+        GuardPlan.compose([GuardPacks.moderation.profanityLiteEn.v1]),
+      );
+      try {
+        final held = await lite.redact('Synthetic fuuuck example');
+        final clean = await lite.evaluate('Ship the shirt');
+        _results.add((
+          name: 'Lightweight English spelling model',
+          passed:
+              held.report.action == GuardAction.needsReview &&
+              !held.report.canSubmit &&
+              held.redactedText == null &&
+              clean.canSubmit,
+          detail: 'Offline review and benign control',
+        ));
+      } finally {
+        await lite.close();
+      }
+
       // 2. Tier-0 Block short-circuits before waking Local LLM
       final cascadePlan =
           GuardPlan.compose([GuardPacks.moderation.promptInjection.v1])

@@ -513,6 +513,16 @@
       "evidence": "deterministicLexicon",
       "label": "PROFANITY",
       "defaultAction": "redact"
+    },
+    {
+      "id": "profanityVariantEn@v1",
+      "category": "profanity",
+      "coverage": "Experimental INT8 English spelling classifier for folded 4–24 letter words outside profanityEn@v2. Full snapshots only. No contextual judgment",
+      "algorithm": "profanityVariantEn",
+      "view": "lexicon",
+      "evidence": "englishWordClassifier",
+      "label": "PROFANITY",
+      "defaultAction": "needsReview"
     }
   ],
   "packs": [
@@ -1000,6 +1010,15 @@
       "includes": [
         "financial.all@v1",
         "identity.all@v1"
+      ]
+    },
+    {
+      "id": "moderation.profanityLiteEn@v1",
+      "detectors": [
+        "profanityVariantEn@v1"
+      ],
+      "includes": [
+        "moderation.profanityEn@v2"
       ]
     }
   ]

@@ -2,14 +2,11 @@
 
 For local AI, see [configure profanity and prompt injection by platform](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/LOCAL_AI.md).
 
-**Choose a compatible build before copying these examples.** The registry
-packages on pub.dev, Maven Central and crates.io at 0.1.0-beta.2 support the
-[low-level workflow](https://github.com/dhruv1110/OnDeviceGuard#adopt-the-sdk).
-GitHub 0.1.0-beta.3 includes packs, text sessions and guarded forms.
-The examples below target the current checkout, including whole-form callbacks
-and streaming. Follow the
-[build guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify)
-to build matching native artifacts. Consuming apps need no code generation.
+These examples target **0.2.0**. Use the same SDK and native artifact version.
+Older betas have a smaller API. Follow the
+[installation guide](https://github.com/dhruv1110/OnDeviceGuard#adopt-the-sdk)
+or [build matching artifacts](https://github.com/dhruv1110/OnDeviceGuard/blob/main/CONTRIBUTING.md#producer-build-and-verify).
+Consuming apps need no code generation.
 
 | I want to… | Start here |
 | --- | --- |
@@ -208,7 +205,7 @@ The service caches up to 16 compiled sessions per instance. It checks a batch se
 
 ## Choose contact checks
 
-The source checkout adds these opt-in revisions. Choose one row per workflow.
+Version 0.2.0 adds these opt-in revisions. Choose one row per workflow.
 Earlier selections, including `privacy.extended@v1`, keep their original rules.
 
 | Selection | What it checks |
@@ -247,6 +244,11 @@ overrides and exclusions. The new detector IDs are `emailAddress@v2`,
 `internationalPhone@v1` overrides do not apply to `phoneNumber@v1`.
 
 ## Choose English profanity checks
+
+For full snapshots, `GuardPacks.moderation.profanityLiteEn.v1` adds a
+built-in English spelling classifier to v2. Extra matches request review.
+This experimental pack can flag quoted language. It cannot be used for streams.
+See the [cross-SDK guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/docs/MODERATION.md#english-lite).
 
 Select `moderation.profanityEn@v2` for the expanded 60-term vocabulary, or
 `moderation.all@v2` to also include prompt-injection markers. The original

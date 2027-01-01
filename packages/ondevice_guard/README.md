@@ -1,7 +1,7 @@
 # ondevice_guard
 
-Local deterministic text checks and redaction from a shared Rust engine. This
-beta is intended for integration evaluation. Runtime use requires no account,
+Local deterministic text checks and redaction from a shared Rust engine.
+Version 0.2.0 is the first stable release. Runtime use requires no account,
 model download or analytics. Published packages include prebuilt native artifacts;
 consumer builds do not require Rust.
 
@@ -12,7 +12,7 @@ support form under the edit icon.
 
 Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
-## Source preview
+## Workflows in 0.2.0
 
 Read `await guard.impactMetrics()` on an open engine or service. Compare
 `textsFlagged` and `redactDecisions` with `textsRedacted`, which counts only
@@ -34,9 +34,13 @@ Use [session.submitFields](doc/PACKS.md#submit-multiple-fields) to check an
 entire form under one plan. Supply `expectedFields` to hold missing or unexpected
 fields and save only the values delivered to the callback.
 
-Streaming, moderation, diagnostic export, local LLM callbacks and the optional
-`compactModelJson` classifier require matching native artifacts from this checkout.
-The 0.1.0-beta.3 GitHub artifacts predate these features.
+Keep the Dart package and native artifacts on the same version. English phone
+v2 and multilingual moderation are opt-in previews. Model callbacks and the
+`compactModelJson` classifier are experimental. For English spelling variants, select
+`GuardPacks.moderation.profanityLiteEn.v1` in a text session. This experimental
+pack combines v2 keywords with a built-in offline classifier. Model-only hits
+request review. Use full snapshots and keep this pack out of streams.
+An app-supplied semantic adapter is still needed to assess context.
 See [classifier limits and behavior](doc/COVERAGE.md#experimental-compact-classifier).
 
 ## Choose a workflow
@@ -98,8 +102,8 @@ The baseline covers Luhn card candidates, IBAN structures for AT/BE/CH/DE/DK/ES/
 US SSN structures; selected GitHub PAT shapes; base64-shaped PEM private-key
 blocks. These are candidate checks, not issuance or credential validation.
 Custom Rust regex rules are supported. Email, names, addresses, phones, medical
-facts and arbitrary secrets are outside default coverage. The core ships without model weights, OCR or image processing.
-Streaming requires a deterministic policy.
+facts and arbitrary secrets are outside default coverage. The core ships without LLM weights, OCR or image processing.
+Streaming requires a supported deterministic policy.
 
 Results include per-rule coverage and half-open original UTF-8/UTF-16 ranges,
 conservatively expanded to graphemes. Snapshots are immutable copies with random

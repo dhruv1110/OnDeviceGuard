@@ -72,6 +72,7 @@ abstract final class GuardPacks {
     profanityEs: (v1: GuardPack.ref('moderation.profanityEs@v1'),),
     granularEn: (v1: GuardPack.ref('moderation.granularEn@v1'),),
     multilingual: (v1: GuardPack.ref('moderation.multilingual@v1'),),
+    profanityLiteEn: (v1: GuardPack.ref('moderation.profanityLiteEn@v1'),),
   );
   /// Available preset packs with explicit revision selectors.
   static const preset = (
@@ -200,4 +201,6 @@ abstract final class GuardDetectors {
   static const profanityHinglishV1 = 'profanityHinglish@v1';
   /// Spanish starter list with accent folding.
   static const profanityEsV1 = 'profanityEs@v1';
+  /// Experimental INT8 English spelling classifier for folded 4–24 letter words outside profanityEn@v2. Full snapshots only. No contextual judgment.
+  static const profanityVariantEnV1 = 'profanityVariantEn@v1';
 }
