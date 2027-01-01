@@ -1,8 +1,8 @@
 # Local moderation from install to first decision
 
-Use this guide for the **source checkout**. The new `profanity` category needs
-the wrappers and Rust artifacts from the same commit. A published beta can
-have a smaller API even when its version string looks similar.
+Use the **0.2.0 SDKs** or matching wrappers and Rust artifacts from one
+checkout. Local AI is experimental and requires a model supplied by the app
+or operating system. The SDK ships no learned profanity weights.
 
 [Flutter](#flutter) · [Swift](#swift) · [Kotlin](#kotlin) · [Rust](#rust) ·
 [Get a model](#get-a-model) · [Test the integration](#test-the-integration)
@@ -34,7 +34,30 @@ context should matter. A deterministic block stops evaluation before the
 model runs. Other detected spans may reach the model as placeholders.
 A model cannot reverse a deterministic decision.
 
+## Add context to keyword checks
+
+For extra coverage, combine `moderation.profanityEn@v2` with a semantic
+rule requesting `profanity`. In the [Flutter example](#flutter), add
+`GuardPacks.moderation.profanityEn.v2` alongside the baseline pack.
+Keep the two requested categories if your callback returns both verdicts.
+For a profanity-only model, request and return only `profanity`.
+
+Use the default adapter path without a compact model so even text with
+no keyword match reaches the callback. Keep the submission on hold if
+a required model is unavailable, times out or returns an invalid result.
+A clean model verdict cannot undo a keyword decision. Test benign context,
+misspellings and keyword misses separately from obvious matches.
+
+The [compact CPU runtime](#compact-model) can load a matching app-trained
+head. The included trainer only produces prompt-injection heads. Never
+relabel those weights for profanity. Evaluate a separate profanity model
+on held-out examples before using it to make moderation decisions.
+
 ## Prepare the checkout
+
+If you install the [published 0.2.0 packages](../README.md#adopt-the-sdk),
+skip the local build and use the published pins in place of source dependencies
+below. The remaining setup is for contributors and pre-publication testing.
 
 For mobile examples, follow the [producer prerequisites](../CONTRIBUTING.md#producer-build-and-verify).
 From the repository root on the configured Mac, build once per checkout.
@@ -48,7 +71,7 @@ export ONDEVICE_GUARD_MAVEN_REPOSITORY="$PWD/native/android/build/maven"
 
 Keep the absolute Maven path in the environment that launches Gradle or Flutter.
 These commands stage files locally. Rust-only consumers can skip this step.
-See [registry installation](../README.md#adopt-the-sdk) for released low-level checks.
+See [registry installation](../README.md#adopt-the-sdk) for released SDKs.
 
 ## Try the built-in checks
 
@@ -208,8 +231,8 @@ Add the staged Maven repository to `dependencyResolutionManagement.repositories`
 in `settings.gradle.kts` before public repositories. Use
 `maven { url = uri(requireNotNull(System.getenv("ONDEVICE_GUARD_MAVEN_REPOSITORY"))) }`.
 Use the version from [the native build](../native/android/guard/build.gradle.kts)
-in the app module. For example, a locally staged `0.2.0-beta.1` candidate uses
-`implementation("io.github.dhruv1110:ondevice-guard:0.2.0-beta.1")`.
+in the app module. For example, a locally staged `0.2.0` build uses
+`implementation("io.github.dhruv1110:ondevice-guard:0.2.0")`.
 When building from another revision, match its staged version exactly.
 See the [Android lab](../test_apps/android/) for the Gradle setup.
 

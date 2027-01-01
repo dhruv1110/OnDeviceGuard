@@ -143,14 +143,14 @@ Run workflow**, select `main`, choose `release_type`, and choose `dry_run`:
   release completion, Auto-Merge of the metadata-sync PR, and lock cleanup.
 
 ```sh
-# Rehearse the 0.2 beta from main without publishing
+# Rehearse the first stable release from main without publishing
 gh workflow run release.yml --repo dhruv1110/OnDeviceGuard --ref main \
-  -f release_type=exact -f version=0.2.0-beta.1 -f dry_run=true
+  -f release_type=exact -f version=0.2.0 -f dry_run=true
 ```
 
 See the [candidate notes and migration checklist](NEXT_RELEASE.md). Starting
-from `0.1.0-beta.3`, `next-beta` would select `0.1.0-beta.4`. Use `exact` to
-cross the minor version boundary. Keep authored entries under `## Unreleased`
+from `0.1.0-beta.3`, `stable` would select `0.1.0` and `next-beta` would select
+`0.1.0-beta.4`. Select `exact` with `version=0.2.0` for this release. Keep authored entries under `## Unreleased`
 in the [package changelog](../packages/ondevice_guard/CHANGELOG.md) until CD
 moves them into the versioned section and appends the commit history.
 CD also synchronizes all nine version files and computes the Swift checksum.

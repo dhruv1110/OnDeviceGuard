@@ -2,11 +2,11 @@
 
 The first target is a support form or export flow that checks text locally
 before saving. An application should be able to integrate this path, test it
-offline, handle a failed check and upgrade its policy safely. The SDK is in
-beta. The priorities below are engineering proposals. Revisit them after
-observing integrations in real applications.
+offline, handle a failed check and upgrade its policy safely. The stable API
+covers deterministic workflows. Each deployment still needs its own accuracy
+and device checks.
 
-## Available to test from source
+## Available in 0.2.0
 
 - [Whole-form submission](PACKS.md#submit-multiple-fields) checks the captured
   fields under one policy in Rust, Flutter, Swift and Kotlin. Supply the

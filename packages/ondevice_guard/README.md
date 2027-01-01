@@ -1,7 +1,7 @@
 # ondevice_guard
 
-Local deterministic text checks and redaction from a shared Rust engine. This
-beta is intended for integration evaluation. Runtime use requires no account,
+Local deterministic text checks and redaction from a shared Rust engine.
+Version 0.2.0 is the first stable release. Runtime use requires no account,
 model download or analytics. Published packages include prebuilt native artifacts;
 consumer builds do not require Rust.
 
@@ -12,7 +12,7 @@ support form under the edit icon.
 
 Publisher: [dhruv.dev](https://pub.dev/publishers/dhruv.dev/packages).
 
-## Source preview
+## Workflows in 0.2.0
 
 Read `await guard.impactMetrics()` on an open engine or service. Compare
 `textsFlagged` and `redactDecisions` with `textsRedacted`, which counts only
@@ -34,9 +34,10 @@ Use [session.submitFields](doc/PACKS.md#submit-multiple-fields) to check an
 entire form under one plan. Supply `expectedFields` to hold missing or unexpected
 fields and save only the values delivered to the callback.
 
-Streaming, moderation, diagnostic export, local LLM callbacks and the optional
-`compactModelJson` classifier require matching native artifacts from this checkout.
-The 0.1.0-beta.3 GitHub artifacts predate these features.
+Keep the Dart package and native artifacts on the same version. English phone
+v2 and multilingual moderation are opt-in previews. Model callbacks and the
+`compactModelJson` classifier are experimental. The SDK bundles no profanity
+model. Combine word checks with an app-supplied local adapter to assess context.
 See [classifier limits and behavior](doc/COVERAGE.md#experimental-compact-classifier).
 
 ## Choose a workflow

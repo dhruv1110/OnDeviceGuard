@@ -19,27 +19,23 @@ Decision: complete / redact
 Your app calls the SDK before sending or saving text and uses the evaluated copy.
 OnDeviceGuard does not intercept your app's networking or storage.
 
-**GitHub release [0.1.0-beta.3](https://github.com/dhruv1110/OnDeviceGuard/releases/tag/v0.1.0-beta.3).**
-Use it for integration evaluation; production accuracy and physical-device
-qualification require separate evidence. See [qualification](docs/QUALIFICATION.md).
+**[0.2.0 release guide](docs/NEXT_RELEASE.md)** · [GitHub releases](https://github.com/dhruv1110/OnDeviceGuard/releases)
+· [Qualification](docs/QUALIFICATION.md)
 
 [Website](https://dhruv1110.github.io/OnDeviceGuard/) · [What it offers](#what-it-offers) · [Adopt the SDK](#adopt-the-sdk) ·
 [Run locally](#run-locally) · [Contribute](#contributing) · [Docs](#documentation)
 
 ## Release and source availability
 
-The [0.2.0-beta.1 release candidate](docs/NEXT_RELEASE.md) brings local impact
-metrics, moderation, streaming and multi-field checks to all four SDKs.
-Use the source build for evaluation until publication is verified.
+0.2.0 is the first stable version for deterministic text checks, redaction,
+whole-form submission, streaming, workflows and local impact metrics.
+Use matching Flutter, Swift, Kotlin and Rust artifacts.
 
-**Start with one field.** Pick the build that supports your workflow. Keep
-the language package and its native binaries on the same version.
-
-| Goal | Build | First step |
+| Capability | Status | Start here |
 | --- | --- | --- |
-| Redact a card before a support ticket leaves the app | Registry 0.1.0-beta.2 | [Flutter](#flutter), [Kotlin](#kotlin--android) or [Rust](https://docs.rs/ondevice-guard-core/0.1.0-beta.2/) |
-| Reuse a policy or hold a form for edits | GitHub 0.1.0-beta.3 | [SwiftPM](#swift) or the [tagged form guide](https://github.com/dhruv1110/OnDeviceGuard/blob/v0.1.0-beta.3/docs/PACKS.md) |
-| Check multiple fields together, guard streams, moderate terms or add a local classifier | Current source checkout | [Build matching artifacts](#run-locally) and review [preview features](docs/NEXT_RELEASE.md) |
+| Check or redact text, hold a form, protect JSON | Stable | [Integration](#choose-your-integration) |
+| English phone v2 and multilingual moderation | Opt-in preview | [Coverage and tradeoffs](docs/NEXT_RELEASE.md#feature-status) |
+| Add context beyond profanity keywords | Experimental, app-supplied local model | [Local AI](docs/LOCAL_AI.md#add-context-to-keyword-checks) |
 
 ## Choose your integration
 
@@ -48,7 +44,7 @@ For your first check, follow the installation and example for
 Each example uses the same synthetic card and a clean control. Decide whether
 your app should offer a redacted copy or ask the user to edit a match.
 
-| Next task in the source checkout | Guide |
+| Next task | Guide |
 | --- | --- |
 | Count checks, flags and redacted copies on device | [Local impact metrics](docs/WORKFLOWS.md#local-impact-metrics) |
 | Protect a JSON payload or use short-lived aliases | [Workflows and eight policy presets](docs/WORKFLOWS.md) |
@@ -87,7 +83,7 @@ The default policy checks five types of candidates.
 
 A match indicates a supported pattern. The SDK cannot verify who issued a
 card or whether a credential works. Default checks omit names, emails,
-phones, addresses, arbitrary passwords and medical facts. The source build
+phones, addresses, arbitrary passwords and medical facts. Version 0.2.0
 adds optional contact, regional ID, credential and moderation rules. Only
 text inputs are supported.
 
@@ -97,13 +93,10 @@ one job, queues four more and includes queue time in its one-second deadline.
 
 ## Adopt the SDK
 
-The latest verified GitHub tag is **0.1.0-beta.3**. The [pub.dev](https://pub.dev/packages/ondevice_guard),
-[Maven Central](https://repo.maven.apache.org/maven2/io/github/dhruv1110/ondevice-guard/maven-metadata.xml)
-and [Rust](https://index.crates.io/on/de/ondevice-guard-core) indexes returned
-**0.1.0-beta.2** at the last check. Check availability before pinning. The registry
-examples below target the low-level API. Use the [local build path](#run-locally)
-for the full source catalog and managed forms. Keep package and native artifact
-versions aligned.
+These examples target **0.2.0**. Check the [GitHub release](https://github.com/dhruv1110/OnDeviceGuard/releases)
+for completed publication before installing. If the version is unavailable,
+[build locally](#run-locally). Earlier beta packages have a smaller API.
+See the [upgrade guide](docs/NEXT_RELEASE.md#upgrading-from-the-previous-betas).
 
 Mobile targets are **iOS 15+** and **Android API 24+**, with Android limited to
 **arm64-v8a / x86_64**. Flutter web and desktop plugins are not provided; the
@@ -115,7 +108,7 @@ macOS arm64 native slice is used for tests. The validated producer uses Flutter
 From your Flutter app:
 
 ```sh
-flutter pub add ondevice_guard:0.1.0-beta.2
+flutter pub add ondevice_guard:0.2.0
 ```
 
 In `android/app/build.gradle.kts`, merge these settings into the existing block:
@@ -194,7 +187,7 @@ select the exact SDK version listed above, and link the `OnDeviceGuard` product.
 For a `Package.swift` dependency:
 
 ```swift
-.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "0.1.0-beta.3")
+.package(url: "https://github.com/dhruv1110/OnDeviceGuard", exact: "0.2.0")
 ```
 
 This example holds a matching message for edits. Create the engine with
@@ -236,7 +229,7 @@ dependency to the app module.
 
 ```kotlin
 dependencies {
-    implementation("io.github.dhruv1110:ondevice-guard:0.1.0-beta.2")
+    implementation("io.github.dhruv1110:ondevice-guard:0.2.0")
 }
 ```
 
@@ -279,12 +272,11 @@ owner awaits shutdown before destroying the wrapper. See the
 
 ### Rust
 
-The platform-independent core can be used directly from a checkout. In your
-application's `Cargo.toml`, replace the path with your checkout location:
+Pin the platform-independent core in your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-ondevice-guard-core = { path = "../OnDeviceGuard/crates/engine" }
+ondevice-guard-core = "=0.2.0"
 ```
 
 Use Rust **1.100.1** with an async executor. Create an engine with

@@ -1,5 +1,8 @@
 # Profanity and abuse word checks
 
+For context beyond word matching, see [local AI](LOCAL_AI.md#add-context-to-keyword-checks).
+The SDK includes word lists. Apps supply the model for semantic classification.
+
 ## Granular moderation
 
 The opt-in `moderation.granularEn@v1` pack combines the first six rows.
@@ -58,7 +61,7 @@ context-only path when intent must decide the response.
 
 ## Single-category English revisions
 
-The source checkout offers `moderation.profanityEn@v2` (60 terms) and
+Version 0.2.0 offers `moderation.profanityEn@v2` (60 terms) and
 `moderation.all@v2` (that lexicon plus `moderation.promptInjection@v1`).
 These require rebuilt native artifacts. The original 25-term `v1` selections
 remain available with their original vocabulary. Neither revision is in the

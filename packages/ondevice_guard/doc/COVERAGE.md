@@ -119,7 +119,7 @@ aligned to graphemes and a streaming holdback based on maximum pattern length.
 Additional false positives are possible on structured identifiers and unmarked
 numbers. See [pack selection](PACKS.md#choose-contact-checks).
 
-The source checkout also offers `moderation.profanityEn@v2` (60 English
+Version 0.2.0 also offers `moderation.profanityEn@v2` (60 English
 terms, including the original 25) and `moderation.all@v2` (the expanded
 lexicon plus the original prompt-injection check). Earlier pack references
 retain their vocabulary. These checks cannot distinguish abuse from quotation,
@@ -198,7 +198,7 @@ category and delegate. Use disjoint representative training, calibration and eva
 data. A model trained on synthetic examples is suitable only for testing plumbing.
 The model document is limited to 256 KiB within the existing 512 KiB policy limit.
 
-## Workflow limits in the source checkout
+## Workflow limits
 
 The eight preset packs compose existing rules. None guarantees compliance, child safety,
 PII removal or prompt safety. Inspect their exact dependencies in the

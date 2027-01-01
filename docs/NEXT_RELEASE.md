@@ -1,19 +1,34 @@
-# OnDeviceGuard 0.2.0-beta.1 release candidate
+# OnDeviceGuard 0.2.0
 
-**Unpublished beta for integration testing.** This release adds local impact
-counts, whole-form submission, streaming and moderation to the shared Rust
-engine and the Flutter, Swift and Kotlin SDKs. All four use one version.
-Use [matching local artifacts](../CONTRIBUTING.md#producer-build-and-verify)
-until the corresponding public packages have been verified.
+**First stable release of the deterministic SDK.** Flutter, Swift, Kotlin
+and Rust share one version and one policy engine. The stable APIs cover
+text checks, redacted copies, whole-form submission, streaming, JSON
+protection, scoped aliases, policy comparison and in-memory impact metrics.
 
-## Target versions
+## Feature status
+
+- **Stable** workflows require a complete result before releasing protected
+  output. Review the [coverage contract](COVERAGE.md) and test the exact
+  fields, languages and device workloads you support.
+- **Preview** packs include English phone v2 and multilingual moderation.
+  They are opt-in. Broader matching can introduce false alarms.
+- **Experimental** local AI requires an app-provided model. The SDK ships
+  no learned profanity weights. See [adding context to keyword checks](LOCAL_AI.md#add-context-to-keyword-checks).
+
+## Installation
+
+Check the [GitHub release](https://github.com/dhruv1110/OnDeviceGuard/releases)
+for completed publication before using the registry pins. Until then, use
+[matching local artifacts](../CONTRIBUTING.md#producer-build-and-verify).
+The hosted qualification profile covers simulators and emulators. Test on
+your target devices before deployment.
 
 | SDK | Exact pin after publication | Upgrade check |
 | --- | --- | --- |
-| Flutter | `ondevice_guard: 0.2.0-beta.1` | Rebuild the app with both native plugins. Check the preview flag and metrics endpoint. |
-| Kotlin / Android | `io.github.dhruv1110:ondevice-guard:0.2.0-beta.1` | Resolve the new AAR and its native libraries together. Check API 24+ and the supported ABIs. |
-| Swift / Apple | `OnDeviceGuard` at `exact: "0.2.0-beta.1"` | Verify tag `v0.2.0-beta.1` and the XCFramework checksum in its SwiftPM manifest. |
-| Rust | `ondevice-guard-core = "=0.2.0-beta.1"` | Refresh the application lockfile and review exhaustive matches and result literals. |
+| Flutter | `ondevice_guard: 0.2.0` | Rebuild the app with both native plugins. Check the preview flag and metrics endpoint. |
+| Kotlin / Android | `io.github.dhruv1110:ondevice-guard:0.2.0` | Resolve the new AAR and its native libraries together. Check API 24+ and the supported ABIs. |
+| Swift / Apple | `OnDeviceGuard` at `exact: "0.2.0"` | Verify tag `v0.2.0` and the XCFramework checksum in its SwiftPM manifest. |
+| Rust | `ondevice-guard-core = "=0.2.0"` | Refresh the application lockfile and review exhaustive matches and result literals. |
 
 ## Upgrading from the previous betas
 
@@ -89,27 +104,15 @@ instead of `Copy`. Include `queue_wait_micros` when constructing Rust
 in mobile test doubles too. Re-run cancellation, incomplete coverage and
 closed-engine tests. These outcomes must always hold the submission.
 
-## Hosted dry run
+## Verification
 
-[Release SDK](https://github.com/dhruv1110/OnDeviceGuard/actions/runs/53093506044)
-prepared candidate `e91eb9e` from [merged PR #22](https://github.com/dhruv1110/OnDeviceGuard/commit/2a8649f961921a9297c11649b2bcb22d561bb8e3).
-All nine [validation jobs](https://github.com/dhruv1110/OnDeviceGuard/actions/runs/53094340375/attempts/2)
-passed together on attempt 2. On the first attempt, the Android privacy job
-failed before its positive controls passed. The rerun on the 16 KB emulator
-passed the controls and log inspection and observed zero outbound attempts.
-[Dry-run verification and cleanup](https://github.com/dhruv1110/OnDeviceGuard/actions/runs/53099141125)
-succeeded. No release tag was created.
+The [release workflow](RELEASING.md#launch) generates the nine version files,
+Swift checksum and versioned [changelog](../packages/ondevice_guard/CHANGELOG.md)
+together. Every release candidate requires both source jobs and
+[all six qualification jobs](QUALIFICATION.md#hosted-checks) on one attempt.
+The earlier beta rehearsal does not qualify 0.2.0.
 
-## Release checklist
-
-1. Recheck version availability and publisher access. For an approved live
-   launch, follow [the release procedure](RELEASING.md#launch) with
-   `release_type=exact` and `version=0.2.0-beta.1`. A dry run never reserves
-   a version or publishes a package.
-2. Verify both source jobs and [all six qualification jobs](QUALIFICATION.md#hosted-checks)
-   on the same live candidate and attempt. Keep simulator, emulator and host
-   privacy evidence separate from physical-device testing and independent
-   accuracy review.
-3. Verify fresh consumers on all four channels and the `publication-complete.json`
-   receipt before updating public installation examples. Review the metadata
-   sync PR against the published tag.
+Publication completes after fresh consumers pass on all four channels and the
+GitHub release contains `publication-complete.json`. Check that receipt before
+adopting the packages. See [production readiness](PRODUCTION_READINESS.md)
+for the separate accuracy, stress and device checks.

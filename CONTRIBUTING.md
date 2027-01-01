@@ -1,6 +1,6 @@
 # Contributing
 
-OnDeviceGuard is a beta. Start with the [coverage/lifetime contract](docs/COVERAGE.md),
+Start with the [coverage/lifetime contract](docs/COVERAGE.md),
 [security boundaries](SECURITY.md) and [architecture/source map](docs/ARCHITECTURE.md).
 Use synthetic examples; report vulnerabilities through the private channel in `SECURITY.md`.
 This root guide is the contribution entry point [surfaced by GitHub](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors).
