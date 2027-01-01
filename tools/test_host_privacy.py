@@ -5,7 +5,7 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import host_privacy
 
@@ -21,6 +21,39 @@ class HostLogTests(unittest.TestCase):
 
     def advance(self, seconds):
         self.now += seconds
+
+    def test_adbd_restart_waits_for_confirmed_root(self):
+        target = Mock()
+        target.run.side_effect = [ValueError(), "2000", subprocess.TimeoutExpired("adb", 5), "0"]
+        host_privacy.wait_for_rooted_emulator(target)
+        self.assertEqual(self.now, 3)
+        for call in target.run.call_args_list:
+            self.assertEqual(call.args, ("shell", "id", "-u"))
+            self.assertLessEqual(call.kwargs["timeout"], 5)
+
+    def test_root_timeout_never_installs_or_approves(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(host_privacy, "OUT", pathlib.Path(tmp)),
+            patch.object(host_privacy, "source_fingerprint", return_value="fingerprint"),
+            patch.object(host_privacy, "Android") as android,
+            patch.object(host_privacy, "run_smoke") as smoke,
+            patch("builtins.print") as emit,
+        ):
+            target = android.return_value
+            target.property.return_value = "1"
+            target.run.side_effect = ["16384", "", *[ValueError("private-details")] * 45]
+            self.assertFalse(host_privacy.android("adb", "emulator-5584", "apk", "manifest"))
+            receipt = (pathlib.Path(tmp) / "android.json").read_text()
+        report = json.loads(receipt)
+        self.assertEqual(self.now, 45)
+        self.assertEqual(report["failureStage"], "wait-for-root")
+        self.assertFalse(report["positiveControlPassed"])
+        self.assertFalse(report["passed"])
+        self.assertNotIn("private-", receipt + str(emit.call_args_list))
+        self.assertEqual(sum(c.args == ("root",) for c in target.run.call_args_list), 1)
+        self.assertFalse(any(c.args[0] == "install" for c in target.run.call_args_list))
+        smoke.assert_not_called()
 
     def test_slow_log_read_rechecks_the_same_pid_from_launch(self):
         self.now = 220
