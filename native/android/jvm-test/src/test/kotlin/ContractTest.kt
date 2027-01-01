@@ -4,6 +4,18 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 class ContractTest {
+    @Test fun liteSpellingReview() = runBlocking {
+        GuardEngine(null).useSuspending { engine ->
+            engine.textSession(GuardPacks.MODERATION_PROFANITY_LITE_EN_V1).use { session ->
+                val held = session.redact("Synthetic fuuuck example")
+                assertEquals("needsReview", held.report.action)
+                assertFalse(held.report.canSubmit)
+                assertNull(held.redactedText)
+                assertTrue(session.evaluateReport("Ship the shirt").canSubmit)
+            }
+        }
+    }
+
     @Test fun phoneV2Boundaries() = runBlocking {
         GuardEngine(null).useSuspending { engine ->
             engine.textSession(GuardPacks.CONTACT_ALL_V3).use { session ->

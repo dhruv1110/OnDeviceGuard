@@ -28,6 +28,12 @@ and review each update, especially exclusions and allowlists. Every app path mus
 its own save or send boundary. Widget feedback alone cannot intercept unguarded operations.
 
 
+The experimental English Lite pack ships fixed INT8 spelling coefficients
+generated from project-authored synthetic tokens. Only the selected pack scores
+tokens. No training examples, benchmark corpus or calibration records are
+required at runtime. Model matches can be false alarms. A model miss cannot
+clear a keyword finding. See [scope and limits](docs/MODERATION.md#english-lite).
+
 ## Optional semantic adapters
 
 Only load reviewed local classifier parameters and calibration data. An incorrect

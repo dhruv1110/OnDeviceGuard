@@ -1191,6 +1191,11 @@ impl crate::GuardEngine {
         config.validate(&self.shared.limits)?;
         let mut buffer_until_finish = false;
         for rule in &plan.rules {
+            // The word classifier needs the complete token. Keyword-prefix
+            // holdback alone cannot guarantee equivalence for unseen variants.
+            if rule.descriptor.algorithm == Algorithm::ProfanityVariantEn {
+                return Err(Error::InvalidConfiguration);
+            }
             if rule.descriptor.algorithm == Algorithm::Custom {
                 let finite_ok = rule
                     .max_match_len

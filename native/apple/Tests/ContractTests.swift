@@ -1,6 +1,29 @@
 import XCTest
 @testable import OnDeviceGuard
 final class ContractTests: XCTestCase {
+    func testLiteSpellingReview() async throws {
+        let engine = try GuardEngine(limits: nil)
+        do {
+            let session = try engine.textSession(packs: [GuardPacks.moderationProfanityLiteEnV1])
+            do {
+                let held = try await session.redact("Synthetic fuuuck example")
+                XCTAssertEqual(held.report.action, "needsReview")
+                XCTAssertFalse(held.report.canSubmit)
+                XCTAssertNil(held.redactedText)
+                let clean = try await session.evaluateReport("Ship the shirt")
+                XCTAssertTrue(clean.canSubmit)
+            } catch {
+                await session.close()
+                throw error
+            }
+            await session.close()
+        } catch {
+            await engine.shutdown()
+            throw error
+        }
+        await engine.shutdown()
+    }
+
     func testPhoneV2Boundaries() async throws {
         let engine = try GuardEngine(limits: nil)
         do {

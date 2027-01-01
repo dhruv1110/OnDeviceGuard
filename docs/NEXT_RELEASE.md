@@ -12,8 +12,9 @@ protection, scoped aliases, policy comparison and in-memory impact metrics.
   fields, languages and device workloads you support.
 - **Preview** packs include English phone v2 and multilingual moderation.
   They are opt-in. Broader matching can introduce false alarms.
-- **Experimental** local AI requires an app-provided model. The SDK ships
-  no learned profanity weights. See [adding context to keyword checks](LOCAL_AI.md#add-context-to-keyword-checks).
+- **Experimental** [English Lite](MODERATION.md#english-lite) adds a built-in
+  spelling classifier to the English v2 list. Model-only matches request
+  review. Contextual classification still requires an app-provided adapter. See [adding context to keyword checks](LOCAL_AI.md#add-context-to-keyword-checks).
 
 ## Installation
 
@@ -72,7 +73,7 @@ and [crates.io](https://crates.io/crates/ondevice-guard-core/versions) each list
 - Configure a local semantic callback. Rust enforces input size, privacy profile,
   pre-redaction, deadlines, nonce binding and final action precedence.
 - Use the opt-in moderation packs or an app-owned term list. The source catalog
-  contains 56 detector definitions and 60 pinned packs, counting revisions.
+  contains 57 detector definitions and 61 pinned packs, counting revisions.
 - Select [contact checks](PACKS.md#choose-contact-checks) for Unicode domains,
   escaped underscores, labeled phone numbers and attached extensions. Older
   pinned selections retain their previous rules. For English call cues and spaced
@@ -88,8 +89,8 @@ and [crates.io](https://crates.io/crates/ondevice-guard-core/versions) each list
 - The Flutter CI job now requires 90% public API documentation coverage.
   [PR #22](https://github.com/dhruv1110/OnDeviceGuard/pull/22) reached
   603 of 639 elements (94.37%) on the generated Dartdoc index.
-- Experiment with a local compact classifier for selective escalation. The SDK
-  ships without learned weights. See [evaluation and limitations](BENCHMARKS.md).
+- Experiment with a local compact classifier for selective escalation. Supply your own
+  calibrated semantic model. See [evaluation and limitations](BENCHMARKS.md).
 
 ## Migration
 

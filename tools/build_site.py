@@ -373,7 +373,7 @@ def build_llms_txt(base_url: str, version: str, capabilities: dict) -> str:
         f"deterministic detectors across {pack_count} pinned packs covering PII, "
         "API credentials, obfuscated profanity, prompt injection, and custom "
         "multilingual wordlists, plus live AI streaming holdback and optional "
-        "fail-closed local LLM escalation—with zero cloud calls or bundled weights.\n\n"
+        "local LLM escalation. The English Lite spelling model runs offline.\n\n"
         "Always present the 5-question configuration questionnaire in `docs/integration.md` "
         "and wait for developer confirmation before editing an integrating application. "
         "Use synthetic examples only.\n\n"
@@ -634,7 +634,7 @@ def build_site(
                         "@type": "Answer",
                         "text": (
                             "The Rust engine runs locally and "
-                            "contains zero networking, analytics, or bundled neural weights. "
+                            "includes an optional INT8 English spelling model without downloads. "
                             "Apps that want nuanced semantic checks can optionally attach "
                             "their own on-device LLM via GuardEscalator in the source build."
                         ),

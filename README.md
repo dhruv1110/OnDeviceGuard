@@ -35,6 +35,7 @@ Use matching Flutter, Swift, Kotlin and Rust artifacts.
 | --- | --- | --- |
 | Check or redact text, hold a form, protect JSON | Stable | [Integration](#choose-your-integration) |
 | English phone v2 and multilingual moderation | Opt-in preview | [Coverage and tradeoffs](docs/NEXT_RELEASE.md#feature-status) |
+| Flag English spelling variants beyond keyword matches | Experimental, built-in INT8 model | [English Lite pack](docs/MODERATION.md#english-lite) |
 | Add context beyond profanity keywords | Experimental, app-supplied local model | [Local AI](docs/LOCAL_AI.md#add-context-to-keyword-checks) |
 
 ## Choose your integration

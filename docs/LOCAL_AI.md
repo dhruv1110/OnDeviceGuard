@@ -1,8 +1,9 @@
 # Local moderation from install to first decision
 
 Use the **0.2.0 SDKs** or matching wrappers and Rust artifacts from one
-checkout. Local AI is experimental and requires a model supplied by the app
-or operating system. The SDK ships no learned profanity weights.
+checkout. The experimental [English Lite pack](MODERATION.md#english-lite)
+includes a local spelling classifier. Semantic analysis needs a separate
+model supplied by the app or operating system.
 
 [Flutter](#flutter) · [Swift](#swift) · [Kotlin](#kotlin) · [Rust](#rust) ·
 [Get a model](#get-a-model) · [Test the integration](#test-the-integration)
@@ -17,13 +18,14 @@ or operating system. The SDK ships no learned profanity weights.
 | Split warnings, review and blocking by category | [Granular packs and category overrides](MODERATION.md#granular-moderation) | None for words, app adapter for intent |
 | Check Hindi, Hinglish and Spanish starter terms | `moderation.multilingual@v1` also includes granular English | None |
 | Add words for my language | [Custom term list](PACKS.md) | None |
+| Catch English spelling variants alongside v2 keywords | `moderation.profanityLiteEn@v1` for full snapshots | None, built-in INT8 model |
 | Distinguish quotation from direct profanity | Semantic category `profanity` with an app-supplied adapter | OS or app model |
 | Detect indirect instruction overrides | Semantic category `promptInjection` with an adapter | OS or app model |
 | Run a small CPU classifier before invoking an adapter | [Compact model](#compact-model) for prompt injection | Reviewed JSON |
 
 The **fastest demo** is the [test apps](../test_apps/README.md). Open the
 escalation and lexicon suite. The word checks run in Rust. The callbacks
-simulate model responses so the demo works offline without weights.
+simulate semantic responses. The English Lite check runs the actual built-in model.
 For a working example with real model execution, see the
 [Apple adapter](recipes/apple-foundation-models.md) or the
 [desktop llama.cpp benchmark](BENCHMARKS.md#guardbench-and-llamacpp).
@@ -319,8 +321,8 @@ Bound the adapter's work independently and honor cancellation.
 
 ## Get a model
 
-OnDeviceGuard has **no automatic downloader, hosted inference or bundled
-weights**. It runs a validated compact JSON head in Rust or asks your
+OnDeviceGuard has **no automatic downloader or hosted inference**.
+For semantic checks it runs a validated compact JSON head in Rust or asks your
 adapter for a verdict. A GGUF, LiteRT-LM or OS model belongs to its own
 runtime. Do not put a binary model in `compactModelJson`.
 
@@ -379,7 +381,7 @@ found missed attacks and frequent false alarms. A confident miss can skip
 the adapter entirely. Keep automatic approvals disabled while evaluating
 these example heads.
 
-This is the only learned format the SDK itself loads. The offline trainer
+This is the only caller-provided model format the SDK loads. The offline trainer
 exports a version 1 `rustCpu` JSON document with INT8 or FP16 weights and
 calibration samples. Follow the [sparse training recipe](BENCHMARKS.md#train-a-sparse-head)
 using disjoint approved data. The included trainer emits **promptInjection

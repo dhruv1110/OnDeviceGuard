@@ -61,6 +61,13 @@ internal object EscalationLexiconSuiteScreen {
                                 sb.appendLine("[${if (ok) "PASS" else "FAIL"}] 1. Tier-0 Lexicon v2 & Obfuscation (${hit.report.action}, findings=${hit.report.findings.size})")
                             }
 
+                            engine.textSession(GuardPacks.MODERATION_PROFANITY_LITE_EN_V1).use { session ->
+                                val held = session.redact("Synthetic fuuuck example")
+                                val ok = held.report.action == "needsReview" && !held.report.canSubmit
+                                    && held.redactedText == null && session.evaluateReport("Ship the shirt").canSubmit
+                                sb.appendLine("[${if (ok) "PASS" else "FAIL"}] Lightweight English spelling model")
+                            }
+
                             // 2-4. Cascade: Short-circuit, Fallback, StrictLocal gate
                             engine.textSession(id = "cascade", version = "1") {
                                 pack(GuardPacks.MODERATION_PROMPT_INJECTION_V1)

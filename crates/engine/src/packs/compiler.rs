@@ -111,7 +111,9 @@ impl CompiledRule {
             Algorithm::Lexicon | Algorithm::WordList => self.lexicon.as_ref(),
             Algorithm::PromptInjectionMarkers => Some(&PROMPT_INJECTION_LEXICON),
             Algorithm::ProfanityEn => Some(&PROFANITY_EN_LEXICON),
-            Algorithm::ProfanityEnV2 => Some(&PROFANITY_EN_V2_LEXICON),
+            Algorithm::ProfanityEnV2 | Algorithm::ProfanityVariantEn => {
+                Some(&PROFANITY_EN_V2_LEXICON)
+            }
             _ => None,
         }
     }
@@ -502,8 +504,10 @@ impl ExecutionPlan {
                 return Err(Error::InvalidPolicy.with_reason("duplicateOrConflictingRuleId"));
             }
             if !matches!(rule.on_match, Action::Warn | Action::Redact | Action::Block)
-                && !(descriptor.algorithm == Algorithm::WordList
-                    && rule.on_match == Action::NeedsReview)
+                && !(matches!(
+                    descriptor.algorithm,
+                    Algorithm::WordList | Algorithm::ProfanityVariantEn
+                ) && rule.on_match == Action::NeedsReview)
             {
                 return Err(Error::InvalidPolicy.with_reason("invalidRuleAction"));
             }
@@ -588,6 +592,7 @@ impl ExecutionPlan {
                 Algorithm::PromptInjectionMarkers
                     | Algorithm::ProfanityEn
                     | Algorithm::ProfanityEnV2
+                    | Algorithm::ProfanityVariantEn
             ) {
                 if rule.pattern.is_some() {
                     return Err(Error::InvalidPolicy.with_reason("patternNotAllowedForDetector"));

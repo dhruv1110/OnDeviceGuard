@@ -83,6 +83,18 @@ void main() {
     expect(after.jsonDocumentsRedacted - before.jsonDocumentsRedacted, 1);
     expect(after.textsPseudonymized - before.textsPseudonymized, 1);
     expect(await guard.exportImpactMetrics(), after.toJson());
+    final lite = await guard.createTextSession(
+      GuardPlan.compose([GuardPacks.moderation.profanityLiteEn.v1]),
+    );
+    try {
+      final held = await lite.redact('Synthetic fuuuck example');
+      expect(held.report.action, GuardAction.needsReview);
+      expect(held.report.canSubmit, isFalse);
+      expect(held.redactedText, isNull);
+      expect((await lite.evaluate('Ship the shirt')).canSubmit, isTrue);
+    } finally {
+      await lite.close();
+    }
     final contacts = await guard.createTextSession(
       GuardPlan.compose([GuardPacks.contact.all.v2]),
     );

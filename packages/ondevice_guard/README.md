@@ -36,8 +36,11 @@ fields and save only the values delivered to the callback.
 
 Keep the Dart package and native artifacts on the same version. English phone
 v2 and multilingual moderation are opt-in previews. Model callbacks and the
-`compactModelJson` classifier are experimental. The SDK bundles no profanity
-model. Combine word checks with an app-supplied local adapter to assess context.
+`compactModelJson` classifier are experimental. For English spelling variants, select
+`GuardPacks.moderation.profanityLiteEn.v1` in a text session. This experimental
+pack combines v2 keywords with a built-in offline classifier. Model-only hits
+request review. Use full snapshots and keep this pack out of streams.
+An app-supplied semantic adapter is still needed to assess context.
 See [classifier limits and behavior](doc/COVERAGE.md#experimental-compact-classifier).
 
 ## Choose a workflow
@@ -99,8 +102,8 @@ The baseline covers Luhn card candidates, IBAN structures for AT/BE/CH/DE/DK/ES/
 US SSN structures; selected GitHub PAT shapes; base64-shaped PEM private-key
 blocks. These are candidate checks, not issuance or credential validation.
 Custom Rust regex rules are supported. Email, names, addresses, phones, medical
-facts and arbitrary secrets are outside default coverage. The core ships without model weights, OCR or image processing.
-Streaming requires a deterministic policy.
+facts and arbitrary secrets are outside default coverage. The core ships without LLM weights, OCR or image processing.
+Streaming requires a supported deterministic policy.
 
 Results include per-rule coverage and half-open original UTF-8/UTF-16 ranges,
 conservatively expanded to graphemes. Snapshots are immutable copies with random

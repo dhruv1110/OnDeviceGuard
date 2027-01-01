@@ -3,6 +3,8 @@
 mod compiler;
 pub mod ids;
 mod lexicon;
+mod profanity;
+mod profanity_weights;
 mod regional;
 mod scan;
 pub(crate) use compiler::CompiledRule;
@@ -76,6 +78,7 @@ pub(crate) enum Algorithm {
     PhoneNumberV2,
     ProfanityEnV2,
     WordList,
+    ProfanityVariantEn,
 }
 
 impl Descriptor {

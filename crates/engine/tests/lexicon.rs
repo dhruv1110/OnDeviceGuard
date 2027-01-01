@@ -481,3 +481,75 @@ fn diagnostics_bundle_is_strictly_content_free() {
     }
     wait(engine.close());
 }
+
+#[test]
+fn lite_model_supplements_exact_words_with_original_spans_and_review() {
+    use ondevice_guard_core::packs::ids::*;
+    let engine = GuardEngine::new(Limits::default()).unwrap();
+    let old = engine.text_session(&[MODERATION_PROFANITY_EN_V2]).unwrap();
+    let lite = engine
+        .text_session(&[MODERATION_PROFANITY_LITE_EN_V1])
+        .unwrap();
+    let text = "😀 fuu*uuck!";
+    assert!(wait(old.evaluate(text)).unwrap().can_submit());
+    let out = wait(lite.redact(text)).unwrap();
+    assert_eq!(out.report.status, Status::Complete);
+    assert_eq!(out.report.action, Action::NeedsReview);
+    assert!(!out.report.can_submit());
+    assert!(out.redacted_text.is_none());
+    assert_eq!(out.report.findings.len(), 1);
+    let f = &out.report.findings[0];
+    assert_eq!(f.detector, "profanityVariantEn@v1");
+    assert_eq!(f.evidence, "englishWordClassifier");
+    assert_eq!(
+        (f.start_utf8, f.end_utf8, f.start_utf16, f.end_utf16),
+        (5, 13, 3, 11)
+    );
+    for text in ["fuuuck", "SHIIIT", "phuck", "fuuuucking"] {
+        assert_eq!(
+            wait(lite.evaluate(text)).unwrap().action,
+            Action::NeedsReview
+        );
+    }
+    for text in [
+        "",
+        "a classic assessment in Scunthorpe",
+        "Duck, sheet, shift, shipping!",
+        "😄",
+        "_fuuuck fuuuck_ 文fuuuck",
+        "455 5417",
+        "shiitake mushrooms",
+    ] {
+        assert!(wait(lite.evaluate(text)).unwrap().can_submit());
+    }
+    let exact = wait(lite.redact("sh1t")).unwrap();
+    assert_eq!(exact.report.action, Action::Redact);
+    assert_eq!(exact.report.findings.len(), 1);
+    assert!(exact.redacted_text.as_deref() == Some("[REDACTED_PROFANITY]"));
+    let mixed = wait(lite.redact("shit fuuuck")).unwrap();
+    assert_eq!(mixed.report.action, Action::NeedsReview);
+    assert_eq!(mixed.report.findings.len(), 2);
+    assert!(mixed.redacted_text.is_none());
+    let plan=engine.compile_plan(&serde_json::json!({"schemaVersion":2,"id":"lite","version":"1","packs":[MODERATION_PROFANITY_LITE_EN_V1]}).to_string()).unwrap();
+    assert!(matches!(
+        engine.start_stream(plan.clone(), StreamConfig::default_for_plan(&plan)),
+        Err(Error::InvalidConfiguration)
+    ));
+    wait(engine.close());
+}
+
+#[test]
+fn lite_model_respects_finding_limits_and_never_releases_partial_text() {
+    let engine = GuardEngine::new(Limits {
+        max_findings: 1,
+        ..Limits::default()
+    })
+    .unwrap();
+    let lite = engine
+        .text_session(&["moderation.profanityLiteEn@v1"])
+        .unwrap();
+    let out = wait(lite.redact("fuuuck shiiit")).unwrap();
+    assert_eq!(out.report.status, Status::Incomplete);
+    assert!(!out.report.can_submit() && out.redacted_text.is_none());
+    wait(engine.close());
+}

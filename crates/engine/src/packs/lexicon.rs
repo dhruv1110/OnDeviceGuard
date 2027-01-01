@@ -116,6 +116,12 @@ impl CompiledLexicon {
             .is_some_and(|term| term.starts_with(candidate_prefix))
     }
 
+    pub(super) fn contains_term(&self, word: &str) -> bool {
+        self.sorted_terms
+            .binary_search_by(|s| s.as_str().cmp(word))
+            .is_ok()
+    }
+
     /// Computes the earliest normalized byte offset in `nt` that could start a future
     /// match extending past the end of `nt`, or `nt.len()` if no suffix is a candidate prefix.
     pub fn pin_normalized_tail(&self, nt: &str) -> usize {

@@ -14,6 +14,10 @@ All three apps share the same **2-tab hybrid layout**:
    **Streaming Holdback**, **Lexicon & Local LLM Escalation**, and Catalog/Diff/Notices).
    Adding a future SDK feature is a single new screen + one registry entry without changing navigation.
 
+In **Lexicon & Local LLM Escalation**, the English Lite case runs the actual
+built-in model. A spelling variant must request review with no redacted copy.
+The clean control must allow submission. Other semantic callbacks are simulated.
+
 All apps use **strictly synthetic inputs**, transmit nothing over the network, and never
 log user input, matches, policies, or native exceptions.
 

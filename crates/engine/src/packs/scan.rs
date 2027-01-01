@@ -275,6 +275,24 @@ pub(crate) fn scan_with_mode(
                 add_with_context(m.start(), m.start(), m.end())?;
             }
         }
+        Algorithm::ProfanityVariantEn => {
+            let view = active_view.ok_or(ScanFailure::NormalizationLimit)?;
+            // Exact hits belong to the independently pinned v2 keyword rule.
+            let keywords = compiled
+                .lexicon_matcher()
+                .ok_or(ScanFailure::InvalidCandidate)?;
+            for (start, word) in super::profanity::candidates(input) {
+                if keywords.contains_term(word) {
+                    continue;
+                }
+                let end = start + word.len();
+                let from = view.original_start_for_norm(start, original.len());
+                let to = view.original_start_for_norm(end, original.len());
+                if original[from..to].chars().any(char::is_alphabetic) {
+                    add_with_context(start, start, end)?;
+                }
+            }
+        }
         Algorithm::PhoneNumberV2 => {
             let search = detector
                 .expression()

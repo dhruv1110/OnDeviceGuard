@@ -15,9 +15,11 @@ See the [migration guide](https://github.com/dhruv1110/OnDeviceGuard/blob/main/d
 
 ### Opt-in previews and experimental features
 
+- Select `moderation.profanityLiteEn@v1` to supplement English v2 keywords with a built-in INT8 spelling classifier. Model-only matches request review. Use complete text snapshots. Streams reject this pack.
+
 - Preview `contact.phone@v2` and `contact.all@v3` for English call cues, standalone formats and spaced extensions. Existing pinned selections keep their behavior.
 - Preview Hindi, Hinglish and Spanish moderation lists. Review false positives for your users and language.
-- Add experimental local model callbacks for contextual profanity and prompt injection. Apps supply their own model. The optional quantized CPU classifier accepts calibrated heads. The included trainer targets prompt injection only.
+- Add experimental local model callbacks for contextual profanity and prompt injection. Apps supply their own semantic model. The optional quantized CPU classifier accepts calibrated heads. The included trainer targets prompt injection only.
 
 ### Migration
 

@@ -1,7 +1,43 @@
 # Profanity and abuse word checks
 
 For context beyond word matching, see [local AI](LOCAL_AI.md#add-context-to-keyword-checks).
-The SDK includes word lists. Apps supply the model for semantic classification.
+The SDK includes word lists and an optional English spelling model.
+Apps supply the model for semantic classification.
+
+## English Lite
+
+Select **`moderation.profanityLiteEn@v1`** for complete text snapshots.
+This experimental pack includes `moderation.profanityEn@v2` and adds a
+19,683-byte INT8 coefficient table compiled into Rust. No setup, downloads,
+network requests, external runtime or callbacks are required. Existing packs
+and presets remain unchanged.
+
+| SDK | Pack selector |
+| --- | --- |
+| Flutter | `GuardPacks.moderation.profanityLiteEn.v1` |
+| Swift | `GuardPacks.moderationProfanityLiteEnV1` |
+| Kotlin | `GuardPacks.MODERATION_PROFANITY_LITE_EN_V1` |
+| Rust | `packs::ids::MODERATION_PROFANITY_LITE_EN_V1` |
+
+The pinned v2 rule still redacts its exact hits. The separate
+`profanityVariantEn@v1` detector skips v2 words and reports
+`englishWordClassifier` evidence on a likely variant. Its default
+`needsReview` decision holds the entire submission and withholds any
+redacted copy. Existing stronger blocks win. Keep the review action while
+assessing false positives. Compare `fuuuck` (review), `sh1t` (keyword
+redaction) and `Ship the shirt` (clean).
+
+This linear classifier scores unique character trigrams on folded whole
+words of 4–24 ASCII letters. Digits and symbols alone cannot trigger it.
+Non-English words, names, spelling variations and quotations can be
+misclassified. The classifier cannot reason about intent, phrases or who
+is being addressed. Inputs outside its token scope still get the keyword
+checks. Streaming rejects this pack with `InvalidConfiguration`. For live
+streams use v2 and check a complete snapshot with Lite before committing.
+
+See [training, false alarms and measured overhead](BENCHMARKS.md#english-lite-classifier).
+Use a separate [semantic rule](LOCAL_AI.md#add-context-to-keyword-checks)
+if you need context. It cannot reverse a prior match.
 
 ## Granular moderation
 
