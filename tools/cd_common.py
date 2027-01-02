@@ -33,6 +33,25 @@ def command(args, *, cwd=ROOT, env=None, data=None, timeout=180):
     result = subprocess.run(
         [str(x) for x in args], cwd=cwd, env=env, input=data, capture_output=True, timeout=timeout
     )
+    if (
+        result.returncode
+        and pathlib.Path(args[0]).name == "cargo.sh"
+        and args[1:2] in (["publish"], ["package"])
+    ):
+        # Use a fixed vocabulary. Never include Cargo output, URLs or credentials.
+        stderr = result.stderr.lower()
+        category = "other"
+        for label, patterns in (
+            ("authorization", (b"403", b"401", b"token", b"permission denied")),
+            ("already exists", (b"already uploaded", b"already exists")),
+            ("rate limit", (b"429", b"rate limit")),
+            ("network", (b"timed out", b"could not resolve", b"failed to download")),
+            ("packaging", (b"failed to prepare", b"lock file", b"uncommitted")),
+        ):
+            if any(phrase in stderr for phrase in patterns):
+                category = label
+                break
+        raise ValueError(f"Cargo {args[1]} failed ({category}, exit {result.returncode})")
     require(
         result.returncode == 0,
         f"Command failed (exit {result.returncode}): {pathlib.Path(args[0]).name}",

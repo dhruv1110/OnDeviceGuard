@@ -2,6 +2,15 @@ name: Publish SDK
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      recovery:
+        description: Resume the incomplete v0.2.0 release from main
+        required: true
+        type: choice
+        options: ['v0.2.0']
+env:
+  CD_TOOLS: tools
 permissions:
   contents: read
   actions: read
@@ -10,6 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   stage-github:
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.recovery == 'v0.2.0')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: release
@@ -23,23 +33,37 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - &restore
+        name: Use reviewed recovery tools with the immutable v0.2.0 tree
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p .local/repair
+          cp tools/{publish_release,verify_published_consumers,cd_common}.py .local/repair/
+          git checkout --detach c02896f817e5eefb715dbe25e00f23c980be4466
+          test "$(git rev-parse v0.2.0)" = f27ba7a8ea62916ae79eb1d1f2a64c9dad72f64f
+          test "$(git rev-parse 'v0.2.0^{commit}')" = "$(git rev-parse HEAD)"
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/tools" >> "$GITHUB_ENV"
+          echo "CD_TOOLS=.local/repair" >> "$GITHUB_ENV"
       - name: Resolve the annotated CD handoff
         id: candidate
-        run: python3 tools/publish_release.py identify
+        run: python3 "$CD_TOOLS/publish_release.py" identify
       - name: Download and verify the exact qualified inputs
         env:
           QUALIFICATION_RUN: ${{ steps.candidate.outputs.run_id }}
         run: python3 tools/cd_candidate.py verify --download --run-id "$QUALIFICATION_RUN"
       - name: Sign tested Maven payloads and publish GitHub assets
         env:
-          ONDEVICE_GUARD_SIGNING_KEY: ${{ secrets.ONDEVICE_GUARD_SIGNING_KEY }}
-          ONDEVICE_GUARD_SIGNING_PASSWORD: ${{ secrets.ONDEVICE_GUARD_SIGNING_PASSWORD }}
+          ONDEVICE_GUARD_SIGNING_KEY: ${{ github.event_name == 'push' && secrets.ONDEVICE_GUARD_SIGNING_KEY || '' }}
+          ONDEVICE_GUARD_SIGNING_PASSWORD: ${{ github.event_name == 'push' && secrets.ONDEVICE_GUARD_SIGNING_PASSWORD || '' }}
           MAVEN_NAMESPACE_VERIFIED: ${{ vars.MAVEN_NAMESPACE_VERIFIED }}
           PUB_PUBLISHER_VERIFIED: ${{ vars.PUB_PUBLISHER_VERIFIED }}
           CRATES_IO_READY: ${{ vars.CRATES_IO_TRUSTED_PUBLISHING == 'true' || secrets.CRATES_IO_BOOTSTRAP_TOKEN != '' }}
         run: |
           gpg --version > /dev/null
-          python3 tools/publish_release.py stage
+          python3 "$CD_TOOLS/publish_release.py" stage
 
   publish-maven:
     needs: stage-github
@@ -56,12 +80,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - name: Validate and promote Maven Central
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           CENTRAL_RECOVERY_DEPLOYMENT_ID: ${{ vars.CENTRAL_RECOVERY_DEPLOYMENT_ID }}
-        run: python3 tools/publish_release.py central
+        run: python3 "$CD_TOOLS/publish_release.py" central
 
   publish-crates:
     needs: stage-github
@@ -79,6 +104,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.100.1 --profile minimal
       - name: Authenticate to crates.io with OIDC
@@ -88,7 +114,7 @@ jobs:
       - name: Publish and verify the Rust core (zero-compile --no-verify)
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.rust-auth.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
-        run: python3 tools/publish_release.py rust
+        run: python3 "$CD_TOOLS/publish_release.py" rust
 
   publish-pub:
     needs: stage-github
@@ -106,9 +132,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - uses: ./.github/actions/flutter
+      - name: Configure pub.dev OIDC for tag pushes
+        if: github.event_name == 'push'
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
+        with:
+          sdk: '3.12.2'
       - name: Publish and verify Flutter via native pub.dev OIDC
-        run: python3 tools/publish_release.py pub
+        run: python3 "$CD_TOOLS/publish_release.py" pub
 
   verify-apple-consumers:
     needs: [publish-maven, publish-crates, publish-pub]
@@ -119,11 +151,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - uses: ./.github/actions/flutter
       - name: Exercise fresh published SwiftPM and Flutter iOS consumers
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/verify_published_consumers.py --mode apple
+        run: python3 "$CD_TOOLS/verify_published_consumers.py" --mode apple
 
   verify-rust-and-android-build:
     needs: [publish-maven, publish-crates, publish-pub]
@@ -134,6 +167,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - uses: ./.github/actions/flutter
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -151,7 +185,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=3 -Dorg.gradle.internal.repository.initial.backoff=1000
-        run: python3 tools/verify_published_consumers.py --mode rust-android
+        run: python3 "$CD_TOOLS/verify_published_consumers.py" --mode rust-android
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: published-android-consumer
@@ -171,6 +205,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: published-android-consumer
@@ -178,7 +213,7 @@ jobs:
       - uses: ./.github/actions/android-emulator
       - name: Exercise published Flutter and Maven binaries on 16 KB pages
         run: |
-          python3 tools/verify_published_consumers.py --mode android-input
+          python3 "$CD_TOOLS/verify_published_consumers.py" --mode android-input
           python3 tools/android_runtime.py --device emulator-5584 --apk artifacts/consumer/app-release.apk --candidate-manifest artifacts/consumer/publication-manifest.json
       - name: Stop this job's emulator
         if: always()
@@ -205,7 +240,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *restore
       - name: Re-verify all destinations, mark complete, enable Auto-Merge and unlock
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/publish_release.py complete
+        run: python3 "$CD_TOOLS/publish_release.py" complete

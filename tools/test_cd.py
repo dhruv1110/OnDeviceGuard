@@ -26,6 +26,7 @@ import cd_release
 import prepare_release
 import publish_release
 import release_version
+import verify_published_consumers
 from release_common import ROOT, archive_zip, sha256, source_fingerprint
 from release_validation import (
     HOSTED_EVIDENCE,
@@ -485,6 +486,117 @@ class QualificationTests(unittest.TestCase):
         self.assertTrue(
             publication_blockers("full", evidence, qualification_profile="hosted", **options)
         )
+
+
+class ConsumerRecoveryTests(unittest.TestCase):
+    def test_consumer_verifier_rejects_apk_without_native_libraries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = pathlib.Path(directory) / "empty.apk"
+            with zipfile.ZipFile(apk, "w"):
+                pass
+            self.assertFalse(verify_published_consumers.check_native(apk)["passed"])
+
+    def test_cargo_error_diagnostics_do_not_echo_credentials(self):
+        result = subprocess.CompletedProcess([], 101, b"", b"403 synthetic private value")
+        with mock.patch.object(cd_common.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(
+                ValueError, r"^Cargo publish failed \(authorization, exit 101\)$"
+            ):
+                cd_common.command(["cargo.sh", "publish"])
+
+    def test_dispatch_requires_original_release_main_and_active_lock(self):
+        env = {
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_WORKFLOW_REF": f"{cd_common.REPOSITORY}/.github/workflows/publish.yml@refs/heads/main",
+        }
+        run = dict(
+            path=".github/workflows/publish.yml",
+            repository={"full_name": cd_common.REPOSITORY},
+            head_branch="v0.2.0",
+            head_sha=publish_release.RECOVERY_COMMIT,
+            event="push",
+            conclusion="failure",
+        )
+        lock = dict(
+            candidateCommit=publish_release.RECOVERY_COMMIT,
+            version="0.2.0",
+            preparationRunId="53219234889",
+            dryRun=False,
+        )
+
+        def check():
+            publish_release.check_recovery("v0.2.0", publish_release.RECOVERY_TAG)
+
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(publish_release, "gh", return_value=run),
+            mock.patch.object(publish_release, "read_lock", return_value=("sha", lock)),
+        ):
+            check()
+            with self.assertRaises(ValueError):
+                publish_release.check_recovery("v0.2.0", "other")
+            for mapping, key, value in [
+                (os.environ, "GITHUB_REF", "refs/heads/other"),
+                (os.environ, "GITHUB_WORKFLOW_REF", "untrusted"),
+                (os.environ, "GITHUB_EVENT_NAME", "pull_request"),
+                (run, "conclusion", "success"),
+                (run, "head_sha", "unrelated"),
+                (lock, "dryRun", True),
+                (lock, "preparationRunId", "other"),
+                (lock, "candidateCommit", "other"),
+            ]:
+                with (
+                    self.subTest(key=key),
+                    mock.patch.dict(mapping, {key: value}),
+                    self.assertRaises(ValueError),
+                ):
+                    check()
+
+    def test_local_pub_recovery_rejects_ci_wrong_tag_and_other_qualified_sources(self):
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+            self.assertRaisesRegex(ValueError, "workstation"),
+        ):
+            publish_release.resume_flutter_020(ROOT)
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(publish_release, "check_incomplete_release"),
+            mock.patch.object(publish_release, "gh") as api,
+            mock.patch.object(publish_release, "verify", return_value={"sourceCommit": "other"}),
+            mock.patch.object(publish_release, "publish_flutter_archive") as upload,
+        ):
+            api.return_value = {"object": {"type": "tag", "sha": "other"}}
+            with self.assertRaisesRegex(ValueError, "release tag"):
+                publish_release.resume_flutter_020(ROOT)
+            api.side_effect = [
+                {"object": {"type": "tag", "sha": publish_release.RECOVERY_TAG}},
+                {
+                    "object": {"sha": publish_release.RECOVERY_COMMIT},
+                    "message": json.dumps(
+                        dict(
+                            sourceCommit=publish_release.RECOVERY_COMMIT,
+                            version="0.2.0",
+                            qualificationRunId=1,
+                        )
+                    ),
+                },
+            ]
+            with self.assertRaisesRegex(ValueError, "Local qualification"):
+                publish_release.resume_flutter_020(ROOT)
+            upload.assert_not_called()
+
+    def test_recovery_cannot_issue_pub_upload(self):
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}),
+            mock.patch.object(publish_release, "published", return_value=("v0.2.0", {}, {})),
+            mock.patch.object(publish_release, "pub_expected", return_value=("archive", {})),
+            mock.patch.object(publish_release, "pub_available", return_value=False),
+            mock.patch.object(publish_release, "command") as command,
+        ):
+            with self.assertRaisesRegex(ValueError, "existing pub.dev"):
+                publish_release.pub()
+            command.assert_not_called()
 
 
 class RecoveryTests(unittest.TestCase):

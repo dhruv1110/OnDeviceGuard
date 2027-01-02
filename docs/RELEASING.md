@@ -168,6 +168,35 @@ The `ondevice_guard` Flutter package is live on pub.dev under `dhruv.dev` with G
 configured for `v{{version}}` in environment `release` (historical `v0.1.0-beta.2` bootstrap
 evidence remains preserved on the `v0.1.0-beta.2` GitHub Release).
 
+## Recovery for the tagged 0.2.0 release
+
+The [original tag workflow](https://github.com/dhruv1110/OnDeviceGuard/actions/runs/53224612454)
+has a consumer import error. Its history stays intact. Once that run has
+failed, the **Publish SDK** workflow accepts a recovery dispatch from
+`main` for that exact annotated tag only. It requires the original live
+lock, tag object, commit, public release, signed assets and hosted evidence.
+The runner uses three reviewed Python files from the selected main commit
+in an ignored directory. The entire SDK checkout, including its fingerprinted
+tools, stays at the immutable candidate commit.
+
+The tag workflow lacks the Dart authentication step. If the original retry
+fails, an authorized publisher may run `resume-flutter-020` locally with
+the reviewed `publish_release.py` in the ignored repair directory of the
+clean tag checkout, `PYTHONPATH` set to that checkout's `tools`, and
+`--folder` pointing to the five original qualification archives and receipts.
+This command requires a local Dart publisher login. It checks the same failed
+run, live lock, signed manifest, pinned tag, qualification and publisher before
+using the existing pub.dev upload and byte verification steps. It rejects CI.
+
+Hosted recovery verifies existing Maven payloads and signatures. It can resume a
+recorded deployment but cannot initiate one. It verifies an existing pub.dev
+package byte for byte. Tag pushes configure Dart OIDC before publication.
+Cargo checks the qualified archive hash before any upload. Already published
+versions must match. All publication jobs, clean consumers and final checks
+must pass together in the same attempt. Use **Re-run all jobs** for a retry
+of the recovery workflow. Once the release lock is cleared, this path
+cannot run again.
+
 ## Recovery and qualification
 
 - `release/lock` serializes live preparation and publication across workflows. Failures

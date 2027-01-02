@@ -80,20 +80,61 @@ def stripped_env(*, keep=()):
     return {k: v for k, v in os.environ.items() if k not in blocked}
 
 
+# One incomplete release needs a corrected consumer runner. Its annotated
+# tag pins the original qualification and every artifact, including Maven.
+RECOVERY_TAG = "f27ba7a8ea62916ae79eb1d1f2a64c9dad72f64f"
+RECOVERY_COMMIT = "c02896f817e5eefb715dbe25e00f23c980be4466"
+
+
+def check_recovery(tag, tag_sha):
+    require(
+        tag == "v0.2.0"
+        and tag_sha == RECOVERY_TAG
+        and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and os.environ.get("GITHUB_REF") == "refs/heads/main"
+        and os.environ.get("GITHUB_WORKFLOW_REF")
+        == f"{REPOSITORY}/.github/workflows/publish.yml@refs/heads/main",
+        "Recovery requires the original v0.2.0 tag and trusted main workflow",
+    )
+    check_incomplete_release()
+
+
+def check_incomplete_release():
+    run = gh("actions/runs/53224612454")
+    require(
+        run.get("path") == ".github/workflows/publish.yml"
+        and run.get("repository", {}).get("full_name") == REPOSITORY
+        and run.get("head_branch") == "v0.2.0"
+        and run.get("head_sha") == RECOVERY_COMMIT
+        and run.get("event") == "push"
+        and run.get("conclusion") == "failure",
+        "Original tag publication has not failed",
+    )
+    _, lock = read_lock()
+    require(
+        lock
+        and lock.get("dryRun") is False
+        and lock.get("candidateCommit") == RECOVERY_COMMIT
+        and lock.get("preparationRunId") == "53219234889"
+        and lock.get("version") == "0.2.0",
+        "Missing original live lock for recovery",
+    )
+
+
 def tag_context():
     version = current()
     Version.parse(version)
     tag = "v" + version
-    require(
-        os.environ.get("GITHUB_REF") == "refs/tags/" + tag,
-        "Publication requires a matching tag-push run",
-    )
-    require(
-        os.environ.get("GITHUB_EVENT_NAME") == "push",
-        "Publication requires the original tag-push event",
-    )
     ref = gh("git/ref/tags/" + tag)
     require(ref["object"]["type"] == "tag", "Release tag has no CD handoff")
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        check_recovery(tag, ref["object"]["sha"])
+    else:
+        require(
+            os.environ.get("GITHUB_EVENT_NAME") == "push"
+            and os.environ.get("GITHUB_REF") == "refs/tags/" + tag,
+            "Publication requires a matching tag-push run",
+        )
     tagged = gh("git/tags/" + ref["object"]["sha"])
     handoff = json.loads(tagged["message"])
     schema = handoff.get("schemaVersion")
@@ -382,6 +423,10 @@ def stage(folder):
         )
     version = manifest["version"]
     existing = find_release(tag)
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        require(existing and not existing["draft"], "Recovery requires an existing public release")
+        saved_public = json.loads(release_asset(tag, MANIFEST, required=True))
+        validate_public_manifest(saved_public, handoff)
     if existing is not None:
         validate_release_owner(existing, handoff)
     if existing is None:
@@ -617,6 +662,10 @@ def central():
         )
         deployment = prior["deploymentId"]
     else:
+        require(
+            os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch",
+            "Recovery cannot create a new Central deployment",
+        )
         intent = lock.get("centralIntent")
         recovery = os.environ.get("CENTRAL_RECOVERY_DEPLOYMENT_ID")
         if intent:
@@ -791,12 +840,62 @@ def pub_available(manifest, expected):
     return True
 
 
+def resume_flutter_020(folder):
+    """Explicit, local publisher login for the already signed, incomplete 0.2.0 only."""
+    require(
+        not os.environ.get("CI")
+        and not os.environ.get("GITHUB_ACTIONS")
+        and not os.environ.get("GITHUB_EVENT_NAME")
+        and not os.environ.get("PUB_HOSTED_URL"),
+        "Local pub.dev recovery requires a publisher workstation",
+    )
+    check_incomplete_release()
+    tag = "v0.2.0"
+    ref = gh("git/ref/tags/" + tag)["object"]
+    require(
+        ref.get("type") == "tag" and ref["sha"] == RECOVERY_TAG, "Unexpected Flutter release tag"
+    )
+    tagged = gh("git/tags/" + RECOVERY_TAG)
+    handoff = json.loads(tagged["message"])
+    require(
+        tagged["object"]["sha"] == handoff["sourceCommit"] == RECOVERY_COMMIT
+        and handoff["version"] == "0.2.0",
+        "Wrong Flutter release",
+    )
+    qualified = verify(folder, int(handoff["qualificationRunId"]))
+    require(
+        qualified["sourceCommit"] == RECOVERY_COMMIT
+        and qualified["artifacts"] == handoff["inputArtifacts"],
+        "Local qualification does not match the original handoff",
+    )
+    release = find_release(tag)
+    require(release and not release["draft"], "Missing public release")
+    validate_release_owner(release, handoff)
+    WORK.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads(release_asset(tag, MANIFEST, required=True))
+    validate_public_manifest(manifest, handoff)
+    require(
+        manifest["pgpCryptographicallyVerified"] is True
+        and manifest["qualificationProfile"] == "hosted",
+        "Unverified release",
+    )
+    publish_flutter_archive(tag, manifest)
+
+
 def pub():
     tag, manifest, _ = published()
+    publish_flutter_archive(tag, manifest)
+
+
+def publish_flutter_archive(tag, manifest):
     archive, expected = pub_expected(tag, manifest)
     if pub_available(manifest, expected):
         print("Matching Flutter package already published.")
         return
+    require(
+        os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch",
+        "Recovery verifies existing pub.dev contents only. Publishing requires tag OIDC.",
+    )
     owner = json.loads(http("https://pub.dev/api/packages/ondevice_guard/publisher", limit=100000))
     require(owner.get("publisherId") == "dhruv.dev", "Unexpected Flutter publisher")
     # Ancestor Git ignore rules can hide every file even when .pubignore is present.
@@ -942,7 +1041,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=["identify", "stage", "central", "rust", "pub", "complete"],
+        choices=["identify", "stage", "central", "rust", "pub", "complete", "resume-flutter-020"],
     )
     parser.add_argument("--folder", type=pathlib.Path, default=ROOT / "artifacts/candidate")
     args = parser.parse_args()
@@ -951,6 +1050,8 @@ if __name__ == "__main__":
             identify()
         elif args.action == "stage":
             stage(args.folder)
+        elif args.action == "resume-flutter-020":
+            resume_flutter_020(args.folder)
         else:
             {"central": central, "rust": rust, "pub": pub, "complete": complete}[args.action]()
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:

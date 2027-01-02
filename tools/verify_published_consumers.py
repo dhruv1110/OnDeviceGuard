@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 from cd_common import command, write_json
-from check_native import check_native
+from check_native import check as check_native
 from ios_integration import cleanup_simulator, simulator_configuration
 from publish_release import WORK, published
 from release_common import ROOT, sha256
